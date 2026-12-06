@@ -6,6 +6,14 @@ Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
 - rozdzielone dostarczenie, przejęcie, próba kontaktu oraz wynik;
 - testy automatyczne i migracje SQLite.
 
+### Co można pokazać
+- **Tryb pokazu** (widok pacjenta): gotowe scenariusze odtwarzane jednym kliknięciem, w tym „Eskalacja do dyżuru” — A i B nie nawiązują kontaktu, dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt (co nie jest potwierdzeniem udzielenia pomocy).
+- **Tryb ręczny**: „Uruchom symulację” i reagowanie z widoków A, B oraz dyżuru demo.
+- **Utrata sensora w trybie ręcznym**: w widoku pacjenta, przed alertem, przycisk „Symuluj utratę sensora”. Trend się zatrzymuje, po 2 s bez próbek odczyt jest oznaczany jako nieaktualny i nie powstaje z niego alert.
+- **Wynik dyżuru po terminie**: po zapisanej próbie kontaktu dyżur może podać wynik także po upływie czasu; taki wynik jest zawsze oznaczony „po terminie”, a w historii zostaje wiersz o braku wyniku w terminie.
+
+Czasy w demo (np. 10 s na reakcję A, 20 s na krok dyżuru) są wyłącznie parametrami pokazu, nie zasadami klinicznymi.
+
 ## Uruchomienie lokalne
 Sklonuj repozytorium i otwórz jego folder w terminalu. Do dalszej pracy w Claude Code otwórz ten sam folder. Do uruchomienia demo potrzeba Node.js 24 lub nowszego, bez instalowania pakietów projektu.
 
@@ -16,11 +24,15 @@ node local.mjs
 
 Otwórz http://127.0.0.1:8787. Role można przełączać w kartach tej samej przeglądarki. Serwer wyłącznie lokalny, bez kluczy, kont i dostępu z innych urządzeń. Baza jest w pamięci, więc zatrzymanie procesu usuwa stan demo. Nie wystawiaj lokalnego adaptera do sieci: podstawia on jeden testowy identyfikator tylko po to, aby nie potrzebować logowania w tym pakiecie.
 
+## Testy na GitHubie
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs` na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
-- `drizzle/`: migracje; zachowaj kolejność istniejących.
+- `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
+- `.github/workflows/test.yml`: automatyczne testy na GitHubie.
 - `CLAUDE.md`: zakres, reguły bezpieczeństwa i kryteria odbioru.
 
-Pakiet nie zawiera konfiguracji publikacji, danych kont, danych pacjentów ani kluczy. Zmiany lokalne nie aktualizują hostowanego demo. To nie jest narzędzie kliniczne i nie zawiera integracji z prawdziwymi sensorami, dyżurami ani systemami alarmowymi.
+Pakiet nie zawiera konfiguracji publikacji, danych kont, danych pacjentów ani kluczy. Zmiany lokalne ani scalenie do `main` nie aktualizują hostowanego demo; aktualizacja wymaga osobnej decyzji właściciela i zastosowania nowych migracji w bazie. To nie jest narzędzie kliniczne i nie zawiera integracji z prawdziwymi sensorami, dyżurami ani systemami alarmowymi.
