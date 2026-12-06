@@ -1,4 +1,5 @@
 import {cgmMetrics} from "../lib/cgm-metrics.mjs";
+import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
 const error=(message,status)=>json({error:message},status);
@@ -178,12 +179,21 @@ function newPseudonym(){
 const CSV_COLUMNS=["pseudonym","synthetic","definitions","period_start","period_end","readings","expected_readings","sensor_active_percent","sufficient","insufficient_because",
   "pct_very_low","pct_low","pct_in_range","pct_tight_range","pct_high","pct_very_high","mean_mg_dl","sd_mg_dl","cv_percent","gmi_percent"];
 const csvCell=v=>{const t=v==null?"":String(v);return /[",;\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
-function researchCsv(m,pseudonym){
+function researchCsvRow(m,pseudonym){
   const r2=x=>x==null?null:Math.round(x*100)/100, day=t=>new Date(t).toISOString().slice(0,10), p=m.percent;
-  const row=[pseudonym,"true",m.definitions,day(m.start),day(m.end-1),m.readings,m.expectedReadings,r2(m.activePercent),m.sufficient?"true":"false",m.insufficientBecause.join("; "),
-    r2(p?.veryLow),r2(p?.low),r2(p?.inRange),r2(p?.tightRange),r2(p?.high),r2(p?.veryHigh),r2(m.mean),r2(m.sd),r2(m.cvPercent),r2(m.gmiPercent)];
-  return CSV_COLUMNS.join(",")+"\r\n"+row.map(csvCell).join(",")+"\r\n";
+  return [pseudonym,"true",m.definitions,day(m.start),day(m.end-1),m.readings,m.expectedReadings,r2(m.activePercent),m.sufficient?"true":"false",m.insufficientBecause.join("; "),
+    r2(p?.veryLow),r2(p?.low),r2(p?.inRange),r2(p?.tightRange),r2(p?.high),r2(p?.veryHigh),r2(m.mean),r2(m.sd),r2(m.cvPercent),r2(m.gmiPercent)].map(csvCell).join(",")+"\r\n";
 }
+// The fixed 14-day synthetic cohort (lib/synthetic-cgm.mjs), computed once: same seeds, same numbers.
+let cohortCache=null;
+function syntheticCohort(){
+  if(!cohortCache){
+    const start=SYNTHETIC_START,end=start+SYNTHETIC_DAYS*86400000;
+    cohortCache=SYNTHETIC_PROFILES.map(p=>({id:p.id,label:p.label,metrics:cgmMetrics(syntheticReadings(p),{start,end})}));
+  }
+  return cohortCache;
+}
+function researchCsv(m,pseudonym){return CSV_COLUMNS.join(",")+"\r\n"+researchCsvRow(m,pseudonym);}
 async function researchRow(db,owner){return db.prepare("SELECT * FROM research WHERE owner=?").bind(owner).first();}
 const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).slice(-20).reverse()}:{pseudonym:null,audit:[]};
 async function handle(request,env){
@@ -227,6 +237,9 @@ async function handle(request,env){
     return json(response(row,now));
   }
   if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
+  if(u.pathname==="/api/research/synthetic" && request.method==="GET")
+    return json({dataset:"synthetic-14d",days:SYNTHETIC_DAYS,participants:syntheticCohort().map(({id,label,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}})=>
+      ({id,label,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}}))});
   if(u.pathname==="/api/research/export"){
     if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
     if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
@@ -236,18 +249,23 @@ async function handle(request,env){
     let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
     if(args?.role!=="R")return error("Eksport do badania jest dostępny w widoku badacza.",403);
     if(args.format!=="csv"&&args.format!=="fhir")return error("Nieznany format eksportu.",400);
-    const state=response(await advanced(),now);
-    if(!state.summary)return error("Brak odczytów do eksportu. Uruchom symulację.",409);
+    const cohort=args.dataset==="synthetic-14d";
+    if(args.dataset!=null&&!cohort)return error("Nieznany zestaw danych.",400);
+    if(cohort&&args.format!=="csv")return error("Zestaw syntetyczny eksportujemy jako CSV.",400);
+    const state=cohort?null:response(await advanced(),now);
+    if(!cohort&&!state.summary)return error("Brak odczytów do eksportu. Uruchom symulację.",409);
     await db.prepare("INSERT INTO research(owner,pseudonym,created,audit) VALUES(?,?,?,?) ON CONFLICT(owner) DO NOTHING")
       .bind(owner,newPseudonym(),now,JSON.stringify([{at:now,role:"system",action:"pseudonym"}])).run();
     const before=await researchRow(db,owner);
-    const entry={at:now,role:"R",action:"export",format:args.format,definitions:state.summary.definitions,sufficient:state.summary.sufficient};
+    const entry=cohort?{at:now,role:"R",action:"export",format:"csv",dataset:"synthetic-14d",participants:syntheticCohort().length}:
+      {at:now,role:"R",action:"export",format:args.format,definitions:state.summary.definitions,sufficient:state.summary.sufficient};
     // Append only: the write succeeds only if nobody changed the list since we read it.
     const appended=await db.prepare("UPDATE research SET audit=? WHERE owner=? AND audit=?")
       .bind(JSON.stringify([...JSON.parse(before.audit),entry]),owner,before.audit).run();
     if(!appended.meta.changes)return error("Dziennik zmienił się w tej chwili. Spróbuj ponownie.",409);
-    const body=args.format==="csv"?researchCsv(state.summary,before.pseudonym):JSON.stringify(fhirBundle(state,{pseudonym:before.pseudonym}),null,2);
-    return json({format:args.format,filename:"glukocare-"+before.pseudonym+(args.format==="csv"?".csv":".fhir.json"),
+    const body=cohort?CSV_COLUMNS.join(",")+"\r\n"+syntheticCohort().map(p=>researchCsvRow(p.metrics,p.id)).join(""):
+      args.format==="csv"?researchCsv(state.summary,before.pseudonym):JSON.stringify(fhirBundle(state,{pseudonym:before.pseudonym}),null,2);
+    return json({format:args.format,filename:cohort?"glukocare-syntetyczny-14-dni.csv":"glukocare-"+before.pseudonym+(args.format==="csv"?".csv":".fhir.json"),
       contentType:args.format==="csv"?"text/csv; charset=utf-8":"application/fhir+json; charset=utf-8",body,...auditView(await researchRow(db,owner))});
   }
   const action=u.pathname.split("/").pop();
@@ -332,7 +350,7 @@ const page=String.raw`<!doctype html>
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
 .showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
-.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload{display:inline-block;margin-top:8px}#exportDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
+.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 6px}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
@@ -349,8 +367,13 @@ const page=String.raw`<!doctype html>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport trafia do dziennika dostępu. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
-<div class="actions"><button id="exportCsv">Eksport CSV</button><button id="exportFhir" class="secondary">Eksport FHIR</button></div>
+<div class="actions"><button id="exportCsv">CSV tej symulacji</button><button id="exportFhir" class="secondary">FHIR tej symulacji</button></div>
 <p class="notice" id="researchMsg" role="status" hidden></p><a class="lablink" id="exportDownload" hidden>Pobierz plik</a><pre class="export-out" id="exportOut" hidden></pre>
+<h3>Zestaw syntetyczny: 14 dni, 4 fikcyjne osoby</h3>
+<p class="sub">Krzywe wygenerowane programowo do pokazu metryk na pełnym okresie. Nie pochodzą od prawdziwych osób i nie modelują fizjologii.</p>
+<ul class="cohort" id="cohort"><li>Wczytywanie…</li></ul>
+<div class="actions"><button id="exportCohort" class="secondary">Eksport CSV zestawu</button></div>
+<p class="notice" id="cohortMsg" role="status" hidden></p><a class="lablink" id="cohortDownload" hidden>Pobierz plik</a><pre class="export-out" id="cohortOut" hidden></pre>
 <h3>Dziennik dostępu</h3><ol class="audit" id="audit"></ol></section>
 <section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p></div>
 <ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
@@ -645,18 +668,31 @@ function showResearch(d){
  el("researchId").textContent=d.pseudonym?"Pseudonim uczestnika: "+d.pseudonym:"Pseudonim powstanie przy pierwszym eksporcie.";
  el("audit").replaceChildren(...(d.audit.length?d.audit:[null]).map(a=>{
    const li=document.createElement("li");
-   li.textContent=!a?"Brak wpisów.":auditTime.format(a.at)+" · "+(a.action==="pseudonym"?"System: nadano pseudonim":"Badacz: eksport "+a.format.toUpperCase()+(a.sufficient?"":" (za mało danych do oceny)"));
+   li.textContent=!a?"Brak wpisów.":auditTime.format(a.at)+" · "+(a.action==="pseudonym"?"System: nadano pseudonim":
+     "Badacz: eksport "+a.format.toUpperCase()+(a.dataset?" (zestaw syntetyczny 14 dni)":a.sufficient?"":" (za mało danych do oceny)"));
    return li;
  }));
 }
-async function exportAs(format){
- const msg=el("researchMsg");msg.hidden=true;
+function showCohort(d){
+ const p=x=>dur.format(Math.round(x*10)/10)+"%";
+ el("cohort").replaceChildren(...d.participants.map(({id,label,metrics:m})=>{
+   const li=document.createElement("li");
+   li.textContent=id+" · "+label+": w zakresie "+p(m.percent.inRange)+", poniżej "+p(m.percent.below)+" (<54: "+p(m.percent.veryLow)+"), powyżej "+p(m.percent.above)+
+     " (>250: "+p(m.percent.veryHigh)+"), aktywność sensora "+p(m.activePercent)+". "+
+     (m.sufficient?"CV "+p(m.cvPercent)+", GMI "+dur.format(Math.round(m.gmiPercent*10)/10)+"%.":"Za mało danych do oceny ("+m.insufficientBecause.join(", ")+"), bez CV i GMI.");
+   return li;
+ }));
+}
+async function exportAs(format,dataset){
+ // The cohort export shows its result under the cohort, the simulation export under its own buttons.
+ const ids=dataset?{msg:"cohortMsg",out:"cohortOut",link:"cohortDownload"}:{msg:"researchMsg",out:"exportOut",link:"exportDownload"};
+ const msg=el(ids.msg);msg.hidden=true;
  try{
-   const r=await fetch("/api/research/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({role,format})});
+   const r=await fetch("/api/research/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dataset?{role,format,dataset}:{role,format})});
    const d=await r.json();
    if(!r.ok){msg.hidden=false;msg.textContent=d.error||"Eksport nie został wykonany.";return;}
-   el("exportOut").hidden=false;el("exportOut").textContent=d.body;showResearch(d);
-   const link=el("exportDownload");
+   el(ids.out).hidden=false;el(ids.out).textContent=d.body;showResearch(d);
+   const link=el(ids.link);
    try{link.href=URL.createObjectURL(new Blob([d.body],{type:d.contentType}));link.download=d.filename;link.hidden=false;}catch{link.hidden=true;}
  }catch{msg.hidden=false;msg.textContent="Brak połączenia z serwerem demo. Eksport nie został wykonany.";}
 }
@@ -664,6 +700,8 @@ if(role==="R"){
  el("research").hidden=false;
  el("exportCsv").onclick=()=>exportAs("csv");el("exportFhir").onclick=()=>exportAs("fhir");
  fetch("/api/research").then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{});
+ el("exportCohort").onclick=()=>exportAs("csv","synthetic-14d");
+ fetch("/api/research/synthetic").then(r=>r.ok?r.json():null).then(d=>d&&showCohort(d)).catch(()=>{});
 }
 el("failedContact").onclick=()=>sync(role==="D"?"desk-fail":"failed-contact");
 for(const [id,[mode]] of Object.entries(presets))el(id).onclick=()=>sync("start",mode);

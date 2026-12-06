@@ -513,7 +513,7 @@ console.log("PASS: case owner for every state, stage bar, empty desk queue copy"
   try{
    await call('/api/start',{who:'research-loss',method:'POST',body:{scenario:'sensor_loss'}});t+=60000;
    const l=(await call('/api/research/export',{who:'research-loss',method:'POST',body:{role:'R',format:'csv'}})).payload.body.trim().split('\r\n')[1];
-   assert.match(l,/,8,23,34\.78,false,"okres 0 dni < 14 dni; aktywność sensora 34\.8% < 70%",/);
+   assert.match(l,/,8,23,34\.78,false,"okres 0 dni < 14 dni; aktywność sensora 34,8% < 70%",/);
   }finally{Date.now=real;}
  }
  assert.equal(csv.payload.filename,'glukocare-'+pseudo+'.csv');
@@ -549,10 +549,30 @@ console.log("PASS: case owner for every state, stage bar, empty desk queue copy"
  const other=await call('/api/research/export',{who:'research-other',method:'POST',body:{role:'R',format:'csv'}});
  assert.notEqual(other.payload.pseudonym,pseudo);assert.equal(other.payload.audit.length,2);
 }
+{// Synthetic 14-day cohort: listed for everyone on the account, exported as CSV by the researcher, audited.
+ const who='research-cohort';
+ const list=(await call('/api/research/synthetic',{who})).payload;
+ assert.equal(list.dataset,'synthetic-14d');assert.deepEqual(list.participants.map(p=>p.id),['SYN-01','SYN-02','SYN-03','SYN-04']);
+ assert.deepEqual(list.participants.map(p=>p.metrics.sufficient),[true,true,true,false]);
+ const x=body=>call('/api/research/export',{who,method:'POST',body});
+ assert.equal((await x({role:'R',format:'fhir',dataset:'synthetic-14d'})).status,400);
+ assert.equal((await x({role:'R',format:'csv',dataset:'real'})).status,400);
+ assert.equal((await x({role:'B',format:'csv',dataset:'synthetic-14d'})).status,403);
+ const c=await x({role:'R',format:'csv',dataset:'synthetic-14d'}); // works without a running simulation
+ assert.equal(c.status,200);assert.equal(c.payload.filename,'glukocare-syntetyczny-14-dni.csv');
+ const lines=c.payload.body.trim().split('\r\n');
+ assert.equal(lines.length,5);assert.ok(lines.slice(1).every((l,i)=>l.startsWith('SYN-0'+(i+1)+',true,')));
+ assert.ok(lines[1].includes(',2026-01-05,2026-01-18,'));
+ assert.equal(c.payload.audit[0].dataset,'synthetic-14d');assert.equal(c.payload.audit[0].participants,4);
+}
 console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account or run ids, researcher only, append-only audit, isolation');
 
 {
+ const mk=(inRange,below,veryLow,above,veryHigh,active,sufficient)=>({percent:{inRange,below,veryLow,above,veryHigh},activePercent:active,sufficient,
+  insufficientBecause:sufficient?[]:['aktywność sensora 62,3% < 70%'],cvPercent:30.44,gmiPercent:6.84});
  const responses={'/api/research':{pseudonym:'GC-ABCD-EFGH',audit:[{at:1796500000000,role:'system',action:'pseudonym'}]},
+  '/api/research/synthetic':{participants:[{id:'SYN-01',label:'przebieg umiarkowany',metrics:mk(75.24,3.31,0.71,21.45,1.7,97.2,true)},
+   {id:'SYN-04',label:'przerwy w noszeniu sensora',metrics:mk(69.6,2.4,0.1,28,3.3,62.3,false)}]},
   '/api/research/export':{body:'pseudonym,synthetic\r\nGC-ABCD-EFGH,true\r\n',filename:'x.csv',contentType:'text/csv',pseudonym:'GC-ABCD-EFGH',
    audit:[{at:1796500001000,role:'R',action:'export',format:'csv',sufficient:false},{at:1796500000000,role:'system',action:'pseudonym'}]}};
  const researcher=vm.createContext({
@@ -568,10 +588,15 @@ console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account 
  assert.equal(get("researcher").attributes["aria-current"],"page");
  assert.equal(get("researchId").textContent,"Pseudonim uczestnika: GC-ABCD-EFGH");
  assert.match(get("audit").children[0].textContent,/ · System: nadano pseudonim$/);
+ assert.equal(get("cohort").children.length,2);
+ assert.equal(get("cohort").children[0].textContent,"SYN-01 · przebieg umiarkowany: w zakresie 75,2%, poniżej 3,3% (<54: 0,7%), powyżej 21,5% (>250: 1,7%), aktywność sensora 97,2%. CV 30,4%, GMI 6,8%.");
+ assert.match(get("cohort").children[1].textContent,/aktywność sensora 62,3%\. Za mało danych do oceny \(aktywność sensora 62,3% < 70%\), bez CV i GMI\.$/);
  await get("exportCsv").onclick();
  assert.equal(get("exportOut").hidden,false);assert.match(get("exportOut").textContent,/^pseudonym,synthetic/);
  assert.match(get("audit").children[0].textContent,/Badacz: eksport CSV \(za mało danych do oceny\)$/);
  assert.equal(get("exportDownload").download,"x.csv");
+ await get("exportCohort").onclick();
+ assert.equal(get("cohortOut").hidden,false);assert.match(get("cohortOut").textContent,/^pseudonym,synthetic/);
  responses['/api/research/export']={error:'Brak odczytów do eksportu. Uruchom symulację.'};
  const failing=researcher.fetch;researcher.fetch=async u=>u==='/api/research/export'?Response.json(responses[u],{status:409}):failing(u);
  vm.runInContext('fetch=globalThis.fetch',researcher);
