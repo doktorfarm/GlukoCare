@@ -1,4 +1,4 @@
-import {cgmMetrics} from "../lib/cgm-metrics.mjs";
+import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
@@ -189,7 +189,13 @@ let cohortCache=null;
 function syntheticCohort(){
   if(!cohortCache){
     const start=SYNTHETIC_START,end=start+SYNTHETIC_DAYS*86400000;
-    cohortCache=SYNTHETIC_PROFILES.map(p=>({id:p.id,label:p.label,metrics:cgmMetrics(syntheticReadings(p),{start,end})}));
+    const r0=v=>v==null?null:Math.round(v);
+    cohortCache=SYNTHETIC_PROFILES.map(p=>{
+      const readings=syntheticReadings(p);
+      // AGP as [p5,p25,p50,p75,p95] per 15-minute bin (UTC time of day, like the generator), or null for a sparse bin.
+      const agp=agpProfile(readings).map(b=>b.p50==null?null:[b.p5,b.p25,b.p50,b.p75,b.p95].map(r0));
+      return {id:p.id,label:p.label,metrics:cgmMetrics(readings,{start,end}),agp};
+    });
   }
   return cohortCache;
 }
@@ -238,8 +244,8 @@ async function handle(request,env){
   }
   if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
   if(u.pathname==="/api/research/synthetic" && request.method==="GET")
-    return json({dataset:"synthetic-14d",days:SYNTHETIC_DAYS,participants:syntheticCohort().map(({id,label,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}})=>
-      ({id,label,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}}))});
+    return json({dataset:"synthetic-14d",days:SYNTHETIC_DAYS,agpBinMin:15,participants:syntheticCohort().map(({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}})=>
+      ({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}}))});
   if(u.pathname==="/api/research/export"){
     if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
     if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
@@ -350,7 +356,7 @@ const page=String.raw`<!doctype html>
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
 .showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
-.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 6px}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
+.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 14px}.agp-figure{margin:8px 0 0}.agp{width:100%;height:auto;display:block;touch-action:pan-y}.agp-outer{fill:#6949d3;fill-opacity:.16;stroke:none}.agp-inner{fill:#6949d3;fill-opacity:.38;stroke:none}.agp-median{fill:none;stroke:#4a2fb8;stroke-width:2;stroke-linejoin:round}.agp-guide{stroke:#9aa6bd;stroke-width:1;stroke-dasharray:3 3}.agp-cursor{stroke:#33405e;stroke-width:1}.agp-axis{fill:#52647e;font:600 10px system-ui,sans-serif}.agp-key{margin:0 0 4px;font-size:.75rem;color:#52647e;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.agp-key .k{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:6px}.agp-key i{display:inline-block;width:14px;height:8px;border-radius:2px}.agp-grid{stroke:#e3e8f1;stroke-width:1}.k-guide{height:0!important;border-top:1px dashed #9aa6bd;border-radius:0!important}.k-outer{background:#6949d329}.k-inner{background:#6949d361}.k-median{height:2px!important;background:#4a2fb8}.agp-readout{margin:4px 0 0;font-size:.8125rem;color:#33405e;min-height:2.6em}.agp-table summary{font-size:.8125rem;color:#234da0;cursor:pointer}.agp-table table{width:100%;border-collapse:collapse;font-size:.75rem;margin-top:4px}.agp-table td,.agp-table th{padding:2px 4px;text-align:right;border-bottom:1px solid #e6ebf4}.agp-table td:first-child,.agp-table th:first-child{text-align:left}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
@@ -673,13 +679,54 @@ function showResearch(d){
    return li;
  }));
 }
+// AGP chart as SVG markup: 5–95 and 25–75 bands in one hue, median line, 70 and 180 mg/dL guides.
+// Only numbers from the server go into the markup.
+const AGP={w:320,h:150,l:30,r:8,t:8,b:20,lo:40,hi:400}; // the sensor range, so no band is clipped
+const agpX=i=>AGP.l+i*(AGP.w-AGP.l-AGP.r)/96, agpY=g=>AGP.t+(AGP.hi-Math.min(AGP.hi,Math.max(AGP.lo,g)))*(AGP.h-AGP.t-AGP.b)/(AGP.hi-AGP.lo);
+const hhmm=m=>String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+function agpRuns(agp){const runs=[];let cur=null;agp.forEach((b,i)=>{if(b){if(!cur)runs.push(cur=[]);cur.push([i,b]);}else cur=null;});return runs;}
+function agpSvg(agp,label){
+ const f=n=>Math.round(n*10)/10, mid=i=>agpX(i+.5);
+ const band=(lo,hi)=>agpRuns(agp).map(run=>"M"+run.map(([i,b])=>f(mid(i))+","+f(agpY(b[hi]))).join("L")+"L"+run.slice().reverse().map(([i,b])=>f(mid(i))+","+f(agpY(b[lo]))).join("L")+"Z").join("");
+ const line=agpRuns(agp).map(run=>"M"+run.map(([i,b])=>f(mid(i))+","+f(agpY(b[2]))).join("L")).join("");
+ const guide=(g,t,cls="agp-guide")=>'<line class="'+cls+'" x1="'+AGP.l+'" x2="'+(AGP.w-AGP.r)+'" y1="'+f(agpY(g))+'" y2="'+f(agpY(g))+'"/><text class="agp-axis" x="'+(AGP.l-4)+'" y="'+f(agpY(g)+4)+'" text-anchor="end">'+t+'</text>';
+ const ticks=[0,6,12,18,24].map(h=>'<text class="agp-axis" x="'+f(agpX(h*4))+'" y="'+(AGP.h-5)+'" text-anchor="'+(h===0?"start":h===24?"end":"middle")+'">'+String(h).padStart(2,"0")+':00</text>').join("");
+ return '<svg class="agp" viewBox="0 0 '+AGP.w+' '+AGP.h+'" role="img" aria-label="'+label+'">'+
+   '<path class="agp-outer" d="'+band(0,4)+'"/><path class="agp-inner" d="'+band(1,3)+'"/>'+guide(300,"300","agp-grid")+guide(70,"70")+guide(180,"180")+
+   '<path class="agp-median" d="'+line+'"/><line class="agp-cursor" id="agpCursor" x1="0" x2="0" y1="'+AGP.t+'" y2="'+(AGP.h-AGP.b)+'" visibility="hidden"/>'+ticks+'</svg>';
+}
+function agpReadout(agp,i){
+ const b=agp[i], when=hhmm(i*15)+"–"+hhmm(i*15+15);
+ return b?when+" · mediana "+b[2]+" · 25–75: "+b[1]+"–"+b[3]+" · 5–95: "+b[0]+"–"+b[4]+" mg/dL":when+" · za mało odczytów w tym przedziale";
+}
+function agpTable(agp){
+ const rows=[];for(let h=0;h<24;h++){const b=agp[h*4];rows.push("<tr><td>"+hhmm(h*60)+"</td>"+(b?b.map(v=>"<td>"+v+"</td>").join(""):'<td colspan="5">za mało odczytów</td>')+"</tr>");}
+ return '<details class="agp-table"><summary>Tabela wartości (pełne godziny)</summary><table><thead><tr><th>Godzina</th><th>5.</th><th>25.</th><th>Mediana</th><th>75.</th><th>95.</th></tr></thead><tbody>'+rows.join("")+"</tbody></table></details>";
+}
+function agpFigure(agp,id){
+ const fig=document.createElement("figure");fig.className="agp-figure";
+ fig.innerHTML='<p class="agp-key"><span class="k"><i class="k-outer"></i>5.–95. percentyl</span><span class="k"><i class="k-inner"></i>25.–75. percentyl</span><span class="k"><i class="k-median"></i>mediana</span><span class="k"><i class="k-guide"></i>70 i 180 mg/dL</span></p>'+
+   agpSvg(agp,"AGP "+id+" (dane syntetyczne): percentyle glukozy według pory dnia z 14 dni")+'<p class="agp-readout" aria-live="polite">Dotknij wykresu, aby zobaczyć wartości dla pory dnia (czas UTC).</p>'+agpTable(agp);
+ const show=e=>{
+   const svg=fig.querySelector("svg"),box=svg.getBoundingClientRect(),x=(e.clientX-box.left)*AGP.w/box.width;
+   const i=Math.max(0,Math.min(95,Math.floor((x-AGP.l)/((AGP.w-AGP.l-AGP.r)/96))));
+   const c=fig.querySelector(".agp-cursor");c.setAttribute("x1",agpX(i+.5));c.setAttribute("x2",agpX(i+.5));c.setAttribute("visibility","visible");
+   fig.querySelector(".agp-readout").textContent=agpReadout(agp,i);
+ };
+ // Mouse hover and a tap on a phone both show the values for that time of day.
+ fig.addEventListener?.("pointermove",e=>{if(e.target.closest?.("svg"))show(e);});
+ fig.addEventListener?.("pointerdown",e=>{if(e.target.closest?.("svg"))show(e);});
+ fig.addEventListener?.("pointerleave",()=>fig.querySelector(".agp-cursor").setAttribute("visibility","hidden"));
+ return fig;
+}
 function showCohort(d){
  const p=x=>dur.format(Math.round(x*10)/10)+"%";
- el("cohort").replaceChildren(...d.participants.map(({id,label,metrics:m})=>{
+ el("cohort").replaceChildren(...d.participants.map(({id,label,metrics:m,agp})=>{
    const li=document.createElement("li");
    li.textContent=id+" · "+label+": w zakresie "+p(m.percent.inRange)+", poniżej "+p(m.percent.below)+" (<54: "+p(m.percent.veryLow)+"), powyżej "+p(m.percent.above)+
      " (>250: "+p(m.percent.veryHigh)+"), aktywność sensora "+p(m.activePercent)+". "+
      (m.sufficient?"CV "+p(m.cvPercent)+", GMI "+dur.format(Math.round(m.gmiPercent*10)/10)+"%.":"Za mało danych do oceny ("+m.insufficientBecause.join(", ")+"), bez CV i GMI.");
+   if(Array.isArray(agp))li.append(agpFigure(agp,id));
    return li;
  }));
 }
