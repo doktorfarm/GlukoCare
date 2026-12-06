@@ -18,10 +18,11 @@
   }
 
   const notes = {
-    db: "Wersja hostowana w Claude. Stan demo jest zapisany prywatnie na Twoim koncie, więc te same widoki działają na Twoich innych urządzeniach.",
-    local: "Wersja hostowana w Claude bez zapisu na koncie: stan demo istnieje tylko w tej karcie i zniknie po jej zamknięciu.",
-    save: "Nie udało się zapisać stanu demo na koncie. Ta karta działa dalej, ale inne urządzenia mogą go nie widzieć.",
-    sync: "Utracono połączenie z zapisem na koncie. Ta karta działa dalej, ale zmiany z innych urządzeń mogą nie docierać.",
+    db: "Stan demo jest zapisany prywatnie na Twoim koncie Claude, więc te same widoki działają na Twoich innych urządzeniach.",
+    browser: "Stan demo jest zapisany tylko w tej przeglądarce: jej karty widzą tę samą symulację, inne urządzenia nie.",
+    local: "Stan demo istnieje tylko w tej karcie i zniknie po jej zamknięciu albo przełączeniu widoku.",
+    save: "Nie udało się zapisać stanu demo. Ta karta działa dalej, ale inne widoki mogą go nie widzieć.",
+    sync: "Utracono połączenie z zapisem stanu demo. Ta karta działa dalej, ale zmiany z innych widoków mogą nie docierać.",
   };
   const canon = v => JSON.stringify(v, v && typeof v === "object" ? Object.keys(v).sort() : undefined);
   let owner = "local-viewer", docRef = null, synced = "null", saving = Promise.resolve();
@@ -42,17 +43,22 @@
     saving = saving.then(() => docRef.set({ row, savedAt: Date.now() })).catch(() => note("save"));
   }
 
+  // Same-browser fallback (GitHub Pages, or Claude without the store): tabs share state.
+  function browserDoc() {
+    const KEY = "glukocare-demo";
+    try { localStorage.setItem(KEY + ":probe", "1"); localStorage.removeItem(KEY + ":probe"); } catch { return null; }
+    const snap = raw => ({ exists: raw != null, data: () => { try { return raw == null ? undefined : JSON.parse(raw); } catch { return undefined; } }, metadata: { hasPendingWrites: false } });
+    return {
+      get: async () => snap(localStorage.getItem(KEY)),
+      set: async body => localStorage.setItem(KEY, JSON.stringify(body)),
+      onSnapshot(next) { addEventListener("storage", e => { if (e.key === KEY && e.newValue != null) next(snap(e.newValue)); }); },
+    };
+  }
+
   const ready = new Promise(resolve => {
     let settled = false;
     const finish = m => { if (settled) return; settled = true; mode = m; resolve(m); note(m); };
-    setTimeout(() => finish("local"), 8000);
-    (async () => {
-      const use = window.claude && window.claude.use;
-      if (!use) return finish("local");
-      const [db, user] = await Promise.all([use("db"), use("user")]);
-      const id = user ? await user.id() : null;
-      if (!db || !id || settled) return finish("local");
-      const ref = db.doc("data/users/" + id + "/glukocare");
+    async function attach(ref, id, m) {
       const snap = await ref.get();
       if (settled) return;
       owner = id; docRef = ref;
@@ -62,8 +68,20 @@
         const body = s.data();
         if (body && body.row && canon(body.row) !== synced) apply(body);
       }, () => note("sync"));
-      finish("db");
-    })().catch(() => finish("local"));
+      finish(m);
+    }
+    const fallback = () => { const ref = browserDoc(); return ref ? attach(ref, "local-viewer", "browser").catch(() => finish("local")) : finish("local"); };
+    const use = window.claude && window.claude.use;
+    if (!use) { fallback(); return; }
+    const timer = setTimeout(fallback, 8000);
+    (async () => {
+      const [db, user] = await Promise.all([use("db"), use("user")]);
+      const id = user ? await user.id() : null;
+      if (settled) return;
+      if (!db || !id) { clearTimeout(timer); return fallback(); }
+      await attach(db.doc("data/users/" + id + "/glukocare"), id, "db");
+      clearTimeout(timer);
+    })().catch(() => { clearTimeout(timer); if (!settled) fallback(); });
   });
 
   const realFetch = window.fetch.bind(window);

@@ -27,8 +27,10 @@ Otwórz http://127.0.0.1:8787. Role można przełączać w kartach tej samej prz
 ## Wersja hostowana w Claude
 `node hosted/build.mjs` buduje do `hosted/dist/` wersję demo, którą można opublikować jako artefakt Claude (`index.html` i `worker.js`). To ten sam `worker/index.js`, uruchomiony w przeglądarce:
 - zapytania SQL obsługuje `hosted/minisql.js`, mały silnik z dokładnie tym podzbiorem SQL, którego używa worker; nieobsługiwane zapytanie kończy się błędem;
-- stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez zapisu na koncie demo działa tylko w bieżącej karcie i mówi o tym na stronie;
+- w Claude stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez bazy Claude (np. na GitHub Pages) stan jest w pamięci przeglądarki, więc widzą go karty tej samej przeglądarki, ale nie inne urządzenia; strona zawsze mówi, który tryb działa;
 - widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`; podgląd FHIR otwiera się w okienku.
+
+Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.yml` po każdej zmianie w `main`, dopiero gdy przejdą testy. Pages jest publiczne: każdy z adresem widzi demo (wyłącznie fikcyjne dane).
 
 `node tests/hosted.mjs` porównuje silnik z prawdziwym SQLite i uruchamia na nim cały zestaw `tests/smoke.mjs`. Zapis na koncie działa w trybie „ostatni zapis wygrywa”: dwie osoby klikające na dwóch urządzeniach w tej samej chwili nie mają tu takiej gwarancji jak atomowe zapytania w D1.
 
