@@ -20,7 +20,13 @@ if (res.status !== 200) throw new Error("hosted/build.mjs: worker did not serve 
 let html = await res.text();
 
 // 2. The worker as a classic script.
-let source = swap(read("worker/index.js"), "export default {", "const glukoWorkerExport={");
+// The worker's one import (the CGM metrics module) is inlined, with its exports made local.
+let metrics = swap(read("lib/cgm-metrics.mjs"), "export const DEFINITIONS", "const DEFINITIONS");
+metrics = swap(metrics, "export function cgmMetrics", "function cgmMetrics");
+if (/^\s*(import|export)\b/m.test(metrics)) throw new Error("hosted/build.mjs: lib/cgm-metrics.mjs gained an import/export the build does not handle");
+let source = swap(read("worker/index.js"), 'import {cgmMetrics} from "../lib/cgm-metrics.mjs";\n', metrics + "\n");
+if (/^\s*import\b/m.test(source)) throw new Error("hosted/build.mjs: worker/index.js has an import the build does not inline");
+source = swap(source, "export default {", "const glukoWorkerExport={");
 source = "window.glukoWorker=(()=>{\n" + source + "\nreturn glukoWorkerExport;\n})();\n";
 
 // 3. Glue: SQL engine + host script with the migrations, inlined before the app script.

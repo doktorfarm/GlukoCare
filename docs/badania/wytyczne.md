@@ -26,7 +26,7 @@ Brak nowszej wersji w wyszukiwaniu nie dowodzi, że jej nie ma.
 
 | Źródło | Znaczenie | Pewność | Sprawdzono |
 |---|---|---|---|
-| [HL7 FHIR Continuous Glucose Monitoring IG 1.0.0 (STU1), FHIR R4](https://hl7.org/fhir/uv/cgm/) | Profile surowych odczytów (mg/dl i mmol/l) oraz podsumowań: TIR, GMI, CV, dni noszenia, % aktywności sensora, raport PDF. Operacja `$submit-cgm-bundle`, autoryzacja zwykle przez SMART on FHIR. Docelowy format eksportu w GlukoCare. | S | 2026-12-06 |
+| [HL7 FHIR Continuous Glucose Monitoring IG 1.0.0 (STU1), FHIR R4](https://hl7.org/fhir/uv/cgm/) | Profile surowych odczytów (mg/dl i mmol/l) oraz podsumowań: TIR, GMI, CV, dni noszenia, % aktywności sensora, raport PDF. Operacja `$submit-cgm-bundle`, autoryzacja zwykle przez SMART on FHIR. Docelowy format eksportu w GlukoCare. Kody LOINC i identyfikatory profili w `worker/index.js` skopiowano ze źródła IG (github.com/HL7/cgm, `input/fsh/profiles.fsh`, wersja 1.0.0, FHIR 4.0.1). **Uwaga:** w źródle IG przy kodach dla „very low” (104642-4) i „low” (104641-6) komentarze mówią odwrotnie („level 1” i „level 2”). Używamy przypisania z IG, ale przed eksportem do badania trzeba je sprawdzić w LOINC. | PT (źródło IG) | 2026-12-06 |
 | gematik HDDT IG 0.1.0 (ballot) | Niemiecki przykład wykorzystania profili CGM HL7 w programie chorób przewlekłych. Wzorzec, nie wymóg w PL. | S | 2026-12-06 |
 
 ## Przepisy (UE i Polska)

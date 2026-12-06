@@ -42,7 +42,9 @@ Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.y
 - zatrzymuje się na bramkach (komisja bioetyczna, DPIA, status wyrobu medycznego) zamiast je obchodzić.
 
 ### Metryki CGM do badań
-`lib/cgm-metrics.mjs` liczy z odczytów CGM: odsetek odczytów w zakresach (<54, 54–69, 70–180 i 70–140, 181–250, >250 mg/dl albo odpowiednie progi w mmol/l), średnią, SD, CV, GMI, aktywność sensora oraz to, czy danych jest wystarczająco (14 dni, ≥70%). Definicje są wersjonowane i mają źródła (`docs/badania/wytyczne.md`). Moduł podaje liczby, nie ocenia leczenia konkretnego dziecka. Testy: `node tests/metrics.mjs`, tylko dane syntetyczne. Moduł nie jest jeszcze podłączony do widoków ani eksportu FHIR.
+`lib/cgm-metrics.mjs` liczy z odczytów CGM: odsetek odczytów w zakresach (<54, 54–69, 70–180 i 70–140, 181–250, >250 mg/dl albo odpowiednie progi w mmol/l), średnią, SD, CV, GMI, aktywność sensora oraz to, czy danych jest wystarczająco (14 dni, ≥70%). Definicje są wersjonowane i mają źródła (`docs/badania/wytyczne.md`). Moduł podaje liczby, nie ocenia leczenia konkretnego dziecka. Testy: `node tests/metrics.mjs`, tylko dane syntetyczne. W demo pod wykresem widać podsumowanie z odczytów symulatora. Ponieważ pokaz trwa kilka sekund, zawsze jest ono oznaczone jako „za mało danych do oceny” i nie pokazuje CV ani GMI. Utrata sensora obniża „aktywność sensora”, zamiast znikać z wyników.
+
+„Podgląd danych FHIR demo” używa profili HL7 FHIR CGM IG 1.0.0: zawiera fikcyjnego pacjenta bez identyfikatorów, odczyty oraz panel podsumowania z sześcioma metrykami, a każdy zasób jest oznaczony jako syntetyczny. To pakiet `collection` do podglądu. Nie jest to transakcja `$submit-cgm-bundle` i nie przeszedł walidatora HL7.
 
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
 

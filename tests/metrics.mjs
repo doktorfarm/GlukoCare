@@ -73,6 +73,13 @@ check("data sufficiency: 14 days and ≥70% of expected readings", () => {
   if (!m13.insufficientBecause.some(r => r.includes("dni"))) throw new Error("reason names the period");
 });
 
+check("sub-minute intervals (the demo samples every 0.4 s) count expected readings exactly", () => {
+  const m = cgmMetrics(series([100, 100, 100], 400 / 60000), { start: T0, end: T0 + 1200, intervalMin: 400 / 60000 });
+  eq(m.expectedReadings, 3, "expected");
+  near(m.activePercent, 100, "active");
+  eq(m.start, T0, "period start echoed"); eq(m.end, T0 + 1200, "period end echoed");
+});
+
 check("15-minute sensors: expected readings follow intervalMin", () => {
   const m = cgmMetrics(series([120, 120, 120, 120], 15), { start: T0, end: T0 + 60 * MIN, intervalMin: 15 });
   eq(m.expectedReadings, 4, "expected");
