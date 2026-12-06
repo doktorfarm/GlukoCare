@@ -16,7 +16,8 @@ Brak nowszej wersji w wyszukiwaniu nie dowodzi, że jej nie ma.
 | ISPAD Clinical Practice Consensus Guidelines 2024, *Horm Res Paediatr* 2024;97(6). Rozdział „Diabetes Technologies: Glucose Monitoring”, [PMC11854985](https://pmc.ncbi.nlm.nih.gov/articles/PMC11854985/) | CGM jako zalecana metoda monitorowania. Osoby z CGM potrzebują też dostępu do glukometru. | S | 2026-12-06 |
 | ISPAD 2024, rozdział „Glycemic Targets”, [PMC11854972](https://pmc.ncbi.nlm.nih.gov/articles/PMC11854972/), [Karger](https://karger.com/hrp/article/97/6/546/918393) | Cel HbA1c ≤6,5% (48 mmol/mol), gdy da się go bezpiecznie osiągnąć; ≤7,0% (53 mmol/mol) w innych warunkach. TIR i „time in tight range” wśród metryk. | S | 2026-12-06 |
 | ISPAD 2022, cele CGM dla osób <25 r.ż., [PMC10107615](https://pmc.ncbi.nlm.nih.gov/articles/10107615/) | TIR 3,9–10 mmol/l >70%; <3,9 <4%; <3,0 <1%; >10 <25%; >13,9 <5%; CV ≤36%; profil 14-dniowy. W wynikach nie widać, by rozdział z 2024 zmienił te progi. | S | 2026-12-06 |
-| Międzynarodowy konsensus TIR (Battelino i wsp., *Diabetes Care* 2019) | Definicje zakresów 70–180 mg/dl, TBR, TAR, minimalna ilość danych. Nie znaleziono aktualizacji z lat 2025–2026 dla osób <25 r.ż. | M (definicje S) | 2026-12-06 |
+| Międzynarodowy konsensus TIR (Battelino i wsp., *Diabetes Care* 2019;42(8):1593–1603, doi:10.2337/dci19-0028), [PMC6973648](https://pmc.ncbi.nlm.nih.gov/articles/PMC6973648) | Zakresy: hipoglikemia poziomu 2 <54 mg/dl, poziomu 1 54–69; TIR 70–180; hiperglikemia poziomu 1 181–250, poziomu 2 >250 (S); 14 dni noszenia (S). Wymóg ≥70% aktywnego CGM: M, nie potwierdzono w tekście. Nie znaleziono aktualizacji z lat 2025–2026 dla osób <25 r.ż. Używane w `lib/cgm-metrics.mjs`. | S / M | 2026-12-06 |
+| GMI (Bergenstal i wsp., *Diabetes Care* 2018;41(11):2275–2280, doi:10.2337/dc18-1581) | GMI (%) = 3,31 + 0,02392 × średnia glikemia (mg/dl). Wzór potwierdzony tylko w dokumencie wtórnym (plan analizy statystycznej NCT05362058), nie w artykule. Używane w `lib/cgm-metrics.mjs`. | S | 2026-12-06 |
 | ADA Standards of Care in Diabetes—2026, *Diabetes Care* 49(Suppl 1), wydane 8.12.2025, [komunikat ADA](https://diabetes.org/newsroom/press-releases/american-diabetes-association-releases-standards-care-diabetes-2026), sekcja 14 (doi 10.2337/dc26-S014) | Sekcja 14 „Children and Adolescents” z akceptacją ISPAD. Rekomendacja 7.15: CGM od rozpoznania u osób na insulinie (poziom A). | S | 2026-12-06 |
 | ADA Standards of Care—2027 | Spodziewane około grudnia 2026. Przy następnej funkcji sprawdź, czy już wyszły. | do sprawdzenia | 2026-12-06 |
 | Konsensus 2025, *Diabetes Technol Ther*: CGM w stadium 2 T1D u dzieci | Czas >140 mg/dl jako możliwy marker progresji. Dotyczy badań przesiewowych, nie leczenia. | S | 2026-12-06 |
@@ -42,6 +43,7 @@ Brak nowszej wersji w wyszukiwaniu nie dowodzi, że jej nie ma.
 | Normy: IEC 62304 (cykl życia oprogramowania), ISO 14971 (ryzyko), IEC 62366-1 (użyteczność), IEC 82304-1 | Punkt odniesienia dla dokumentacji, gdy projekt wyjdzie poza prototyp. | M | 2026-12-06 |
 
 ## Wyszukiwania bez wyniku (2026-12-06)
+- Pełne teksty PMC (konsensus 2019, GMI 2018): host niedostępny z sesji, więc nie otwarto; do potwierdzenia przez osobę z dostępem.
 - Aktualizacja konsensusu ATTD TIR na lata 2025–2026 dla osób <25 r.ż.: nie znaleziono.
 - ADA Standards of Care 2027: nie znaleziono, prawdopodobnie jeszcze nie wydane.
 - Polskie przepisy o klasyfikacji badań nieinterwencyjnych z użyciem aplikacji: nie znaleziono.

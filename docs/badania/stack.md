@@ -11,7 +11,7 @@ To propozycja do decyzji właściciela, nie wybór dokonany. Agent `glukocare-ba
   - testy `tests/smoke.mjs` i `tests/hosted.mjs` bez zależności npm, CI na Node 24, publikacja demo na GitHub Pages.
 
 ## Kierunek dla wersji badawczej (propozycja, kolejność wg wartości dla badania)
-1. **Moduł metryk CGM** (czyste funkcje, bez zależności): TIR, TBR (<70 i <54 mg/dl), TAR (>180 i >250 mg/dl), średnia, GMI, CV, odsetek aktywności sensora. Definicje i progi z `wytyczne.md` są zapisane jako wersjonowana konfiguracja ze źródłem. Testy obejmują granice zakresów, luki w danych i jednostki (mg/dl i mmol/l).
+1. **Moduł metryk CGM** — *zrobione 2026-12-06: `lib/cgm-metrics.mjs`, testy `tests/metrics.mjs`; jeszcze niepodłączone do widoków ani eksportu FHIR* (czyste funkcje, bez zależności): TIR, TBR (<70 i <54 mg/dl), TAR (>180 i >250 mg/dl), średnia, GMI, CV, odsetek aktywności sensora. Definicje i progi z `wytyczne.md` są zapisane jako wersjonowana konfiguracja ze źródłem. Testy obejmują granice zakresów, luki w danych i jednostki (mg/dl i mmol/l).
 2. **Eksport FHIR zgodny z HL7 CGM IG 1.0.0**: obecny eksport demo przechodzi na profile IG, czyli surowe odczyty i obserwacje podsumowań. Dochodzi walidacja zgodności z profilami w testach, na danych syntetycznych.
 3. **Pseudonimizacja i eksport do badania**: stały pseudonim na uczestnika, minimalny zestaw pól, wersja definicji metryk w każdym eksporcie, format CSV i FHIR Bundle.
 4. **Ślad audytowy**: kto, co i kiedy zobaczył lub zmienił. Wpisy wyłącznie dopisywane. Rozszerza istniejącą historię zdarzeń alertu.

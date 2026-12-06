@@ -1,0 +1,121 @@
+// Tests for lib/cgm-metrics.mjs on synthetic readings only.
+import { cgmMetrics, DEFINITIONS } from "../lib/cgm-metrics.mjs";
+
+const MIN = 60000, DAY = 86400000, T0 = Date.UTC(2026, 0, 1);
+let failures = 0;
+function check(name, fn) {
+  try { fn(); console.log("PASS: " + name); }
+  catch (e) { failures++; console.log("FAIL: " + name + "\n  " + e.message); }
+}
+function eq(a, b, msg) { if (a !== b) throw new Error(`${msg}: expected ${b}, got ${a}`); }
+function near(a, b, msg, eps = 1e-9) { if (Math.abs(a - b) > eps) throw new Error(`${msg}: expected ${b}, got ${a}`); }
+const series = (vals, step = 5) => vals.map((value, i) => ({ t: T0 + i * step * MIN, value }));
+const short = { start: T0, end: T0 + DAY };
+
+check("range boundaries in mg/dL: 54, 70, 140, 180, 250 fall on the documented side", () => {
+  const vals = [53, 54, 69, 70, 140, 141, 180, 181, 250, 251];
+  const m = cgmMetrics(series(vals), short);
+  const p = m.percent;
+  near(p.veryLow, 10, "veryLow (53)");
+  near(p.low, 20, "low (54, 69)");
+  near(p.inRange, 40, "inRange (70, 140, 141, 180)");
+  near(p.tightRange, 20, "tight (70, 140)");
+  near(p.high, 20, "high (181, 250)");
+  near(p.veryHigh, 10, "veryHigh (251)");
+  near(p.below + p.inRange + p.above, 100, "bands sum to 100");
+});
+
+check("mmol/L uses mmol/L thresholds: 3.9 and 10.0 are in range, 3.0 is level 1, 13.9 is level 1", () => {
+  const m = cgmMetrics(series([2.9, 3.0, 3.8, 3.9, 7.8, 7.9, 10.0, 10.1, 13.9, 14.0]), { ...short, unit: "mmol/L" });
+  const p = m.percent;
+  near(p.veryLow, 10, "veryLow (2.9)");
+  near(p.low, 20, "low (3.0, 3.8)");
+  near(p.inRange, 40, "inRange (3.9, 7.8, 7.9, 10.0)");
+  near(p.tightRange, 20, "tight (3.9, 7.8)");
+  near(p.high, 20, "high (10.1, 13.9)");
+  near(p.veryHigh, 10, "veryHigh (14.0)");
+});
+
+check("mean, population SD, CV and GMI", () => {
+  const m = cgmMetrics(series([100, 200, 100, 200]), short);
+  near(m.mean, 150, "mean");
+  near(m.sd, 50, "population SD");
+  near(m.cvPercent, 100 / 3, "CV");
+  near(m.gmiPercent, 3.31 + 0.02392 * 150, "GMI from mg/dL");
+  const mm = cgmMetrics(series([150 / DEFINITIONS.mgdlPerMmol]), { ...short, unit: "mmol/L" });
+  near(mm.gmiPercent, 3.31 + 0.02392 * 150, "GMI from mmol/L", 1e-9);
+});
+
+check("data sufficiency: 14 days and ≥70% of expected readings", () => {
+  const start = T0, end = T0 + 14 * DAY, expected = 14 * 288;
+  const full = Array.from({ length: expected }, (_, i) => ({ t: start + i * 5 * MIN, value: 120 }));
+  const m = cgmMetrics(full, { start, end });
+  eq(m.expectedReadings, expected, "expected readings at 5 min");
+  near(m.activePercent, 100, "active");
+  eq(m.sufficient, true, "sufficient with full data");
+
+  const at70 = full.slice(0, Math.ceil(expected * 0.7));
+  eq(cgmMetrics(at70, { start, end }).sufficient, true, "exactly 70% is sufficient");
+  const under = full.slice(0, Math.ceil(expected * 0.7) - 1);
+  const mu = cgmMetrics(under, { start, end });
+  eq(mu.sufficient, false, "just under 70% is not sufficient");
+  if (!mu.insufficientBecause.some(r => r.includes("aktywność sensora"))) throw new Error("reason names sensor activity");
+
+  // 6-minute sampling gives 3360 expected readings in 14 days, so 2352 readings is exactly 70%.
+  const six = Array.from({ length: 2352 }, (_, i) => ({ t: start + i * 6 * MIN, value: 120 }));
+  const m70 = cgmMetrics(six, { start, end, intervalMin: 6 });
+  near(m70.activePercent, 70, "exactly 70% active", 1e-9);
+  eq(m70.sufficient, true, "exactly 70.0% meets the ≥70% rule");
+  eq(cgmMetrics(six.slice(1), { start, end, intervalMin: 6 }).sufficient, false, "one reading fewer does not");
+
+  const m13 = cgmMetrics(full.slice(0, 13 * 288), { start, end: T0 + 13 * DAY });
+  eq(m13.sufficient, false, "13 days is not sufficient");
+  if (!m13.insufficientBecause.some(r => r.includes("dni"))) throw new Error("reason names the period");
+});
+
+check("15-minute sensors: expected readings follow intervalMin", () => {
+  const m = cgmMetrics(series([120, 120, 120, 120], 15), { start: T0, end: T0 + 60 * MIN, intervalMin: 15 });
+  eq(m.expectedReadings, 4, "expected");
+  near(m.activePercent, 100, "active");
+});
+
+check("gaps lower activity but not the band percentages; duplicates and out-of-period readings are not counted", () => {
+  const r = series([60, 120, 120, 200]);
+  const withDup = [...r, { t: r[1].t, value: 300 }, { t: T0 - MIN, value: 40 }, { t: T0 + DAY, value: 40 }];
+  const m = cgmMetrics(withDup, short);
+  eq(m.readings, 4, "valid readings");
+  eq(m.duplicates, 1, "duplicates");
+  eq(m.outsidePeriod, 2, "outside [start, end)");
+  near(m.percent.inRange, 50, "inRange from valid readings only");
+  near(m.activePercent, (4 / 288) * 100, "activity reflects the gap");
+  eq(m.sufficient, false, "one day with gaps is insufficient");
+});
+
+check("no readings: counts and reasons, no invented metrics", () => {
+  const m = cgmMetrics([], short);
+  eq(m.readings, 0, "readings");
+  eq(m.mean, null, "mean");
+  eq(m.percent, null, "percent");
+  eq(m.sufficient, false, "sufficient");
+});
+
+check("invalid input fails loudly", () => {
+  const bad = [
+    () => cgmMetrics([{ t: T0, value: NaN }], short),
+    () => cgmMetrics([{ t: T0, value: -5 }], short),
+    () => cgmMetrics([{ value: 100 }], short),
+    () => cgmMetrics([], { start: T0, end: T0 }),
+    () => cgmMetrics([], { ...short, unit: "mg/dl" }),
+    () => cgmMetrics([], { ...short, intervalMin: 0 }),
+  ];
+  bad.forEach((f, i) => { let threw = false; try { f(); } catch { threw = true; } if (!threw) throw new Error("case " + i + " did not throw"); });
+});
+
+check("definitions are versioned, cite sources and cannot be changed at runtime", () => {
+  if (!DEFINITIONS.id || DEFINITIONS.sources.length < 3) throw new Error("id and sources");
+  eq(cgmMetrics([], short).definitions, DEFINITIONS.id, "result carries the definitions id");
+  eq(Object.isFrozen(DEFINITIONS), true, "frozen");
+  eq(Object.isFrozen(DEFINITIONS.thresholds["mg/dL"]), true, "thresholds frozen too");
+});
+
+if (failures) { console.log(failures + " metrics test(s) failed"); process.exit(1); }
