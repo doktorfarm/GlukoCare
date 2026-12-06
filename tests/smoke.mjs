@@ -409,3 +409,44 @@ assert.equal(get("sensorLoss").hidden,true);
 vm.runInContext('render({phase:"monitoring",run:"m",samples:[109],totalSamples:23,now:14})',roleView);
 assert.equal(get("sensorLoss").hidden,true);
 console.log("PASS: sensor-loss button only for the patient in manual monitoring, waiting copy, stale reading");
+const own=v=>JSON.parse(vm.runInContext('JSON.stringify(ownership('+JSON.stringify(v)+'))',ctx));
+const stg=v=>JSON.parse(vm.runInContext('JSON.stringify(stages('+JSON.stringify(v)+'))',ctx));
+for(const [v,expected] of [
+ [{phase:"idle"},null],[{phase:"monitoring"},null],[{phase:"sensor_stale"},null],
+ [{phase:"alert"},["open","Sprawa otwarta · czeka na opiekuna A"]],
+ [{phase:"backup"},["open","Sprawa otwarta · czeka na opiekuna B"]],
+ [{phase:"accepted",acceptedBy:"B"},["open","Sprawa otwarta · prowadzi: opiekun B"]],
+ [{phase:"contacted",acceptedBy:"B"},["closed","Sprawa zamknięta: kontakt potwierdzony przez opiekuna B"]],
+ [{phase:"no_contact"},["open","Sprawa otwarta · nikt jej nie prowadzi"]],
+ [{phase:"unclaimed",deskPhase:"waiting"},["open","Sprawa otwarta · czeka na dyżur demo"]],
+ [{phase:"unclaimed",deskPhase:"unattended"},["open","Sprawa otwarta · nikt jej nie prowadzi"]],
+ [{phase:"no_contact",deskPhase:"owned"},["open","Sprawa otwarta · prowadzi: dyżur demo"]],
+ [{phase:"no_contact",deskPhase:"attempted"},["open","Sprawa otwarta · prowadzi: dyżur demo"]],
+ [{phase:"no_contact",deskPhase:"no_result"},["open","Sprawa otwarta · dyżur nie podał wyniku w terminie"]],
+ [{phase:"no_contact",deskPhase:"unresolved"},["open","Sprawa otwarta · dyżur nie nawiązał kontaktu"]],
+ [{phase:"no_contact",deskPhase:"confirmed"},["closed","Sprawa zamknięta: kontakt potwierdzony przez dyżur demo"]],
+ [{phase:"no_contact",deskPhase:"confirmed",deskLate:true},["closed","Sprawa zamknięta: kontakt potwierdzony przez dyżur demo (po terminie)"]]
+])assert.deepEqual(own(v),expected,JSON.stringify(v));
+assert.equal(stg({phase:"monitoring"}),null);
+assert.deepEqual(stg({phase:"alert"}),[["Alert","now"],["Przejęcie",""],["Kontakt",""]]);
+assert.deepEqual(stg({phase:"accepted",acceptedBy:"A"}),[["Alert","done"],["Przejęcie","now"],["Kontakt",""]]);
+assert.deepEqual(stg({phase:"contacted",acceptedBy:"A",accepted:5}),[["Alert","done"],["Przejęcie","done"],["Kontakt","done"]]);
+assert.deepEqual(stg({phase:"no_contact",failedA:3,failedB:6}),[["Alert","done"],["Przejęcie","done"],["Kontakt","now"]]);
+assert.deepEqual(stg({phase:"unclaimed",deskPhase:"waiting"}),[["Alert","done"],["Przejęcie","missed"],["Dyżur","now"],["Kontakt",""]]);
+assert.deepEqual(stg({phase:"no_contact",deskPhase:"waiting",timedB:9}),[["Alert","done"],["Przejęcie","done"],["Dyżur","now"],["Kontakt",""]]);
+assert.deepEqual(stg({phase:"no_contact",deskPhase:"unresolved",failedB:4}),[["Alert","done"],["Przejęcie","done"],["Dyżur","now"],["Kontakt",""]]);
+assert.deepEqual(stg({phase:"no_contact",deskPhase:"confirmed",failedB:4}).map(x=>x[1]),["done","done","done","done"]);
+assert.deepEqual(stg({phase:"unclaimed",deskPhase:"confirmed"}).map(x=>x[1]),["done","missed","done","done"]);
+vm.runInContext('render({phase:"idle",samples:[],now:20})',ctx);
+assert.equal(get("owner").hidden,true);assert.equal(get("stages").hidden,true);
+vm.runInContext('render({phase:"backup",target:"B",samples:[],now:21})',ctx);
+assert.equal(get("owner").hidden,false);assert.equal(get("owner").dataset.state,"open");
+assert.equal(get("owner").textContent,"Sprawa otwarta · czeka na opiekuna B");
+assert.equal(get("stages").hidden,false);assert.equal(get("stages").children.length,3);
+vm.runInContext('render({phase:"alert",target:"A",samples:[],now:22})',deskView);
+assert.equal(get("headline").textContent,"Kolejka dyżuru jest pusta");
+assert.equal(get("primary").hidden,true);
+vm.runInContext('render({phase:"contacted",acceptedBy:"A",samples:[],now:23})',deskView);
+assert.equal(get("headline").textContent,"Kontakt potwierdzony");
+assert.equal(get("owner").dataset.state,"closed");
+console.log("PASS: case owner for every state, stage bar, empty desk queue copy");
