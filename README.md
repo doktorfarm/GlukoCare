@@ -52,6 +52,8 @@ Zakładka „Badacz” (`?widok=badacz`, w wersji hostowanej `#badacz`) pozwala 
 - eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta, identyfikatora symulacji i surowych odczytów; identyfikatory zasobów FHIR są nowe przy każdym eksporcie;
 - każdy eksport trafia do dziennika dostępu widocznego w tej zakładce; wpisów nie da się zmienić ani usunąć przez API, a równoczesne eksporty nie gubią wpisów.
 
+W tej samej zakładce jest **zestaw syntetyczny: 14 dni, 4 fikcyjne osoby** (`lib/synthetic-cgm.mjs`). Krzywe są generowane programowo z ustalonym ziarnem, więc zawsze dają te same liczby. Nie pochodzą od prawdziwych osób i nie modelują fizjologii. Zestaw pokazuje metryki na pełnym okresie: trzy przypadki z wystarczającymi danymi (przebieg umiarkowany, częste niskie w nocy, wysokie po posiłkach) i jeden z przerwami w noszeniu sensora (aktywność 62%, czyli „za mało danych do oceny”). Można go wyeksportować jako jeden plik CSV; eksport trafia do dziennika.
+
 Widoki w demo nie są logowaniem: każdy na tym samym koncie może przełączyć się na „Badacza”. Prawdziwe badanie wymaga kont, kontroli dostępu i oddzielenia tabeli pseudonimów od danych (`docs/badania/bramki.md`).
 
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.

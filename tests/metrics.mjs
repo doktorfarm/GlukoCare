@@ -1,5 +1,6 @@
 // Tests for lib/cgm-metrics.mjs on synthetic readings only.
 import { cgmMetrics, DEFINITIONS } from "../lib/cgm-metrics.mjs";
+import { SYNTHETIC_PROFILES, SYNTHETIC_START, SYNTHETIC_DAYS, syntheticReadings } from "../lib/synthetic-cgm.mjs";
 
 const MIN = 60000, DAY = 86400000, T0 = Date.UTC(2026, 0, 1);
 let failures = 0;
@@ -60,6 +61,7 @@ check("data sufficiency: 14 days and ≥70% of expected readings", () => {
   const mu = cgmMetrics(under, { start, end });
   eq(mu.sufficient, false, "just under 70% is not sufficient");
   if (!mu.insufficientBecause.some(r => r.includes("aktywność sensora"))) throw new Error("reason names sensor activity");
+  if (!mu.insufficientBecause.includes("aktywność sensora 70% < 70%") && !mu.insufficientBecause.some(r => /^aktywność sensora \d+,\d% < 70%$/.test(r))) throw new Error("reason uses a decimal comma: " + mu.insufficientBecause);
 
   // 6-minute sampling gives 3360 expected readings in 14 days, so 2352 readings is exactly 70%.
   const six = Array.from({ length: 2352 }, (_, i) => ({ t: start + i * 6 * MIN, value: 120 }));
@@ -123,6 +125,35 @@ check("definitions are versioned, cite sources and cannot be changed at runtime"
   eq(cgmMetrics([], short).definitions, DEFINITIONS.id, "result carries the definitions id");
   eq(Object.isFrozen(DEFINITIONS), true, "frozen");
   eq(Object.isFrozen(DEFINITIONS.thresholds["mg/dL"]), true, "thresholds frozen too");
+});
+
+check("synthetic 14-day cohort: deterministic, sensor-like values, gaps where declared", () => {
+  eq(SYNTHETIC_DAYS, 14, "days");
+  for (const p of SYNTHETIC_PROFILES) {
+    const a = syntheticReadings(p), b = syntheticReadings(p);
+    eq(JSON.stringify(a), JSON.stringify(b), p.id + " same seed, same data");
+    if (!a.every(r => Number.isInteger(r.value) && r.value >= 40 && r.value <= 400)) throw new Error(p.id + " values are integers in 40–400");
+    if (!a.every((r, i) => i === 0 || r.t > a[i - 1].t)) throw new Error(p.id + " timestamps strictly increase");
+    if (!a.every(r => (r.t - SYNTHETIC_START) % (5 * MIN) === 0 && r.t < SYNTHETIC_START + 14 * DAY)) throw new Error(p.id + " 5-minute grid inside 14 days");
+    for (const [fromHour, hours] of p.gaps) {
+      const inGap = a.filter(r => r.t >= SYNTHETIC_START + fromHour * 3600000 && r.t < SYNTHETIC_START + (fromHour + hours) * 3600000);
+      eq(inGap.length, 0, p.id + " no readings in declared gap at hour " + fromHour);
+    }
+  }
+  const other = syntheticReadings({ ...SYNTHETIC_PROFILES[0], seed: 999 });
+  if (JSON.stringify(other) === JSON.stringify(syntheticReadings(SYNTHETIC_PROFILES[0]))) throw new Error("a different seed gives different data");
+});
+
+check("synthetic cohort shows distinct, sufficient and insufficient cases", () => {
+  const start = SYNTHETIC_START, end = start + 14 * DAY;
+  const m = Object.fromEntries(SYNTHETIC_PROFILES.map(p => [p.id, cgmMetrics(syntheticReadings(p), { start, end })]));
+  for (const id of ["SYN-01", "SYN-02", "SYN-03"]) eq(m[id].sufficient, true, id + " sufficient");
+  eq(m["SYN-04"].sufficient, false, "SYN-04 insufficient");
+  if (!m["SYN-04"].insufficientBecause.every(r => r.includes("aktywność sensora"))) throw new Error("SYN-04 fails on sensor activity only");
+  const below = id => m[id].percent.below, above = id => m[id].percent.above;
+  if (!(below("SYN-02") > below("SYN-01") && below("SYN-02") > below("SYN-03"))) throw new Error("SYN-02 has the most time below range");
+  if (!(above("SYN-03") > above("SYN-01") && above("SYN-03") > above("SYN-02"))) throw new Error("SYN-03 has the most time above range");
+  if (!(m["SYN-02"].percent.veryLow > 1)) throw new Error("SYN-02 includes level 2 lows");
 });
 
 if (failures) { console.log(failures + " metrics test(s) failed"); process.exit(1); }
