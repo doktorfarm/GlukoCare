@@ -1,0 +1,1 @@
+ALTER TABLE demo ADD COLUMN scenario TEXT NOT NULL DEFAULT 'manual';
