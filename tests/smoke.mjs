@@ -219,6 +219,21 @@ assert.deepEqual({...sqlite.prepare("SELECT desk_taken,desk_attempt,desk_result,
  {desk_taken:null,desk_attempt:null,desk_result:null,desk_ended:null});
 assert.equal((await state()).deskPhase,null);
 console.log('PASS: desk step windows, exact desk boundary, B blocked in desk queue, no late desk takeover, contacted never queued, restart clears desk');
+assert.match(page.payload,/id="goDesk"/);
+const deskShow=await preset('desk');
+assert.equal(deskShow.deskPhase,null);
+now+=16099;assert.equal((await state()).deskPhase,null);
+now+=1;trace=await state();
+assert.equal(trace.phase,'no_contact');assert.equal(trace.deskPhase,'waiting');assert.equal(trace.deskStart,now);
+now+=2400;assert.equal((await state()).deskPhase,'owned');
+now+=2800;assert.equal((await state()).deskPhase,'attempted');
+now+=2799;trace=await state();assert.equal(trace.deskPhase,'attempted');assert.equal(trace.scenarioComplete,false);
+now+=1;trace=await state();
+assert.equal(trace.deskPhase,'confirmed');assert.equal(trace.contacted,null);assert.equal(trace.scenarioComplete,true);
+assert.equal(trace.deskEnded,now);assert.ok(trace.deskStart<trace.deskTaken&&trace.deskTaken<trace.deskAttempt&&trace.deskAttempt<trace.deskEnded);
+assert.deepEqual(trace.timeline.filter(x=>x.actor!=='System').map(x=>x.actor),['Opiekun A','Opiekun A','Opiekun B','Opiekun B','Dyżur demo','Dyżur demo','Dyżur demo']);
+assert.equal((await post('desk-accept',deskShow.run,'D')).status,409);
+console.log('PASS: scripted desk escalation, ordered desk steps, contact is not help, show is read-only');
 Date.now=original;
 console.log('PASS: JS, login, origin, isolation, two views, atomic acceptance, separate contact, restart, scanner and synthetic FHIR');
 
@@ -314,4 +329,9 @@ for(const [deskPhase,action] of [["waiting","desk-accept"],["owned","desk-attemp
  assert.equal(get("failedContact").hidden,deskPhase!=="attempted");
 }
 assert.match(get("headline").textContent,/Kontakt potwierdzony przez dyżur demo/);
+assert.equal(get("scanner").dataset.signal,"ack");
+assert.match(get("flowText").textContent,/Dyżur demo potwierdził kontakt\. To nie jest potwierdzenie udzielenia pomocy/);
+vm.runInContext('render({phase:"no_contact",deskPhase:"unresolved",samples:[],now:3})',deskView);
+assert.equal(get("scanner").dataset.signal,"no_contact");
+assert.match(get("flowText").textContent,/Sprawa pozostaje otwarta/);
 console.log("PASS: desk UI exposes only the next allowed action");

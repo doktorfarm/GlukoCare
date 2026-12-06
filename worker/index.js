@@ -41,6 +41,18 @@ const catalog={
     [13700,"Opiekun B","Przejmuje alert",{phase:"accepted",acceptedBy:"B",accepted:true}],
     [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa pozostaje otwarta.",{phase:"no_contact",failedB:true}]
   ],
+  desk:[
+    [0,"System","Uruchomiono fikcyjny sensor"],
+    [6400,"System","Alert zapisany na serwerze",{phase:"alert",received:true}],
+    [7200,"System","Telefon A potwierdził odbiór alertu"],
+    [8900,"Opiekun A","Przejmuje alert",{phase:"accepted",acceptedBy:"A",accepted:true}],
+    [11300,"Opiekun A","Nie nawiązano kontaktu. Sprawa wraca do kolejki B.",{phase:"backup",acceptedBy:null,accepted:null,failedA:true,backupAt:true}],
+    [13700,"Opiekun B","Przejmuje alert",{phase:"accepted",acceptedBy:"B",accepted:true}],
+    [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa trafia do kolejki dyżuru demo.",{phase:"no_contact",failedB:true,deskPhase:"waiting",deskStart:true}],
+    [18500,"Dyżur demo","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
+    [21300,"Dyżur demo","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
+    [24100,"Dyżur demo","Potwierdza kontakt. To nie jest potwierdzenie udzielenia pomocy.",{deskPhase:"confirmed",deskEnded:true}]
+  ],
   sensor_loss:[
     [0,"System","Uruchomiono fikcyjny sensor"],
     [2800,"Sensor demo","Ostatnia odebrana próbka"],
@@ -51,14 +63,14 @@ function scripted(row,now,since,index){
   const scenario=row.scenario, events=catalog[scenario], timeline=[];
   const maxIndex=scenario==="sensor_loss"?Math.min(index,7):index;
   const state={run:row.run,scenario,now,started:row.started,phase:"monitoring",received:null,accepted:null,contacted:null,
-    acceptedBy:null,samples:values.slice(0,maxIndex+1),sampleMs:interval,totalSamples:values.length,
+    acceptedBy:null,deskPhase:null,samples:values.slice(0,maxIndex+1),sampleMs:interval,totalSamples:values.length,
     sampleObservedAt:row.started+maxIndex*interval,timeline,scenarioComplete:since>=events.at(-1)[0]};
   for(const [offset,actor,label,patch] of events){
     if(offset>since)break;
     const at=row.started+offset;
     timeline.push({at,offset,actor,label});
     for(const [key,value] of Object.entries(patch??{})){
-      state[key]=value===true&&["received","accepted","contacted","backupAt","failedA","failedB"].includes(key)?at:value;
+      state[key]=value===true&&["received","accepted","contacted","backupAt","failedA","failedB","deskStart","deskTaken","deskAttempt","deskEnded"].includes(key)?at:value;
     }
   }
   return state;
@@ -212,7 +224,7 @@ const page=String.raw`<!doctype html>
 @media(prefers-reduced-motion:reduce){.radial-bar,.node-body,.node-glow,.flow-line{transition:none!important}.flow-move{display:none}.scanner:is([data-signal="scan"],[data-signal="alert"]) .radial-bar{transform:scaleY(var(--hi))}}
 .chart{max-height:180px}.chart .axis{fill:#4c5c76;font:600 13px system-ui,sans-serif}.chart .trend-fill{fill:url(#trendArea);stroke:none}.chart .sample-marker{stroke-width:1.55}.trend-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:6px 0 0;color:var(--muted);font-size:.875rem;line-height:1.3}
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
-.showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
+.showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
@@ -223,6 +235,7 @@ const page=String.raw`<!doctype html>
 <div class="preset-grid">
 <button id="goQuick">Szybka reakcja</button><button id="goDelivery">Alert nie dotarł</button>
 <button id="goContact">Przejęty bez kontaktu</button><button id="goSensor">Utrata danych z sensora</button>
+<button id="goDesk">Eskalacja do dyżuru</button>
 </div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
 
 
@@ -274,7 +287,7 @@ const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const SVG_NS="http://www.w3.org/2000/svg";
 const tz=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"Europe/Warsaw"});
 const dur=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:1});
-const presets={goQuick:["quick","Szybka reakcja"],goDelivery:["delivery","Alert nie dotarł"],goContact:["no_contact","Przejęty bez kontaktu"],goSensor:["sensor_loss","Utrata danych z sensora"],goUnknown:["unknown","Brak potwierdzenia dostawy"]};
+const presets={goQuick:["quick","Szybka reakcja"],goDelivery:["delivery","Alert nie dotarł"],goContact:["no_contact","Przejęty bez kontaktu"],goSensor:["sensor_loss","Utrata danych z sensora"],goDesk:["desk","Eskalacja do dyżuru"],goUnknown:["unknown","Brak potwierdzenia dostawy"]};
 const labels=Object.fromEntries(Object.values(presets));
 let lastTimeline="";
 const deskCopy={
@@ -301,7 +314,7 @@ const copy={
  contacted:["Kontakt potwierdzony","Symulowany kontakt został zapisany i jest widoczny we wszystkich widokach."]
 };
 function scannerState(){
- const mode=!online?"lost":({monitoring:"scan",sensor_stale:"stale",alert:"alert",backup:"alert",unclaimed:"unclaimed",no_contact:"no_contact",accepted:"ack",contacted:"ack"}[model?.phase]||"idle");
+ const mode=!online?"lost":model?.deskPhase==="confirmed"?"ack":({monitoring:"scan",sensor_stale:"stale",alert:"alert",backup:"alert",unclaimed:"unclaimed",no_contact:"no_contact",accepted:"ack",contacted:"ack"}[model?.phase]||"idle");
  const node=el("scanner");
  if(node.dataset.signal===mode)return;
  node.dataset.signal=mode;
@@ -312,10 +325,11 @@ function controls(){
  const phase=online?(model?.phase||"idle"):"lost";
  const graphPhase=phase==="backup"?"alert":phase;
  const graph=el("flowGraph");
- const graphKey=phase+(model?.failedA?":A":"")+(model?.deliveryA||"");
+ const graphKey=phase+(model?.failedA?":A":"")+(model?.deliveryA||"")+":"+(model?.deskPhase||"");
  if(graph.dataset.key!==graphKey){
   graph.dataset.key=graphKey;graph.dataset.result=phase;graph.dataset.flow=graphPhase;
   el("flowText").textContent={idle:"Uruchom symulację, aby zobaczyć przepływ.",monitoring:"Sensor demo przekazuje odczyt do serwera.",sensor_stale:"Nie docierają nowe odczyty. Ostatnia próbka zachowała swój czas.",alert:"Alert jest widoczny we wszystkich widokach.",backup:model?.deliveryA==="failed"?"Potwierdzony błąd dostawy do A. System próbuje u B.":model?.deliveryA==="unknown"?"Brak potwierdzenia dostawy do A. System próbuje u B.":model?.failedA?"Opiekun A nie nawiązał kontaktu. Teraz alert czeka na B.":"Brak reakcji opiekuna A. Teraz alert czeka na opiekuna B.",no_contact:"Nie potwierdzono kontaktu. Sprawa pozostaje otwarta.",unclaimed:"Żaden opiekun nie przejął alertu.",accepted:"Opiekun przejął alert. Kontakt nie jest jeszcze potwierdzony.",contacted:"Potwierdzenie kontaktu jest już widoczne u pacjenta.",lost:"Brak połączenia. Schemat nie pokazuje aktualnego stanu."}[phase];
+  if(online&&model?.deskPhase==="confirmed")el("flowText").textContent="Dyżur demo potwierdził kontakt. To nie jest potwierdzenie udzielenia pomocy.";
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
