@@ -1,0 +1,47 @@
+# Rejestr źródeł: wytyczne, standardy, przepisy
+
+Stan na **2026-12-06**. Agent `glukocare-badania` aktualizuje ten plik przy każdej funkcji, która z niego korzysta.
+
+Oznaczenia pewności:
+- **PT** potwierdzone w pełnym tekście,
+- **S** potwierdzone w streszczeniu lub wynikach wyszukiwania, pełny tekst nieotwarty,
+- **M** z wiedzy modelu, do sprawdzenia.
+
+Brak nowszej wersji w wyszukiwaniu nie dowodzi, że jej nie ma.
+
+## Wytyczne kliniczne
+
+| Źródło | Co z niego bierzemy | Pewność | Sprawdzono |
+|---|---|---|---|
+| ISPAD Clinical Practice Consensus Guidelines 2024, *Horm Res Paediatr* 2024;97(6). Rozdział „Diabetes Technologies: Glucose Monitoring”, [PMC11854985](https://pmc.ncbi.nlm.nih.gov/articles/PMC11854985/) | CGM jako zalecana metoda monitorowania. Osoby z CGM potrzebują też dostępu do glukometru. | S | 2026-12-06 |
+| ISPAD 2024, rozdział „Glycemic Targets”, [PMC11854972](https://pmc.ncbi.nlm.nih.gov/articles/PMC11854972/), [Karger](https://karger.com/hrp/article/97/6/546/918393) | Cel HbA1c ≤6,5% (48 mmol/mol), gdy da się go bezpiecznie osiągnąć; ≤7,0% (53 mmol/mol) w innych warunkach. TIR i „time in tight range” wśród metryk. | S | 2026-12-06 |
+| ISPAD 2022, cele CGM dla osób <25 r.ż., [PMC10107615](https://pmc.ncbi.nlm.nih.gov/articles/10107615/) | TIR 3,9–10 mmol/l >70%; <3,9 <4%; <3,0 <1%; >10 <25%; >13,9 <5%; CV ≤36%; profil 14-dniowy. W wynikach nie widać, by rozdział z 2024 zmienił te progi. | S | 2026-12-06 |
+| Międzynarodowy konsensus TIR (Battelino i wsp., *Diabetes Care* 2019) | Definicje zakresów 70–180 mg/dl, TBR, TAR, minimalna ilość danych. Nie znaleziono aktualizacji z lat 2025–2026 dla osób <25 r.ż. | M (definicje S) | 2026-12-06 |
+| ADA Standards of Care in Diabetes—2026, *Diabetes Care* 49(Suppl 1), wydane 8.12.2025, [komunikat ADA](https://diabetes.org/newsroom/press-releases/american-diabetes-association-releases-standards-care-diabetes-2026), sekcja 14 (doi 10.2337/dc26-S014) | Sekcja 14 „Children and Adolescents” z akceptacją ISPAD. Rekomendacja 7.15: CGM od rozpoznania u osób na insulinie (poziom A). | S | 2026-12-06 |
+| ADA Standards of Care—2027 | Spodziewane około grudnia 2026. Przy następnej funkcji sprawdź, czy już wyszły. | do sprawdzenia | 2026-12-06 |
+| Konsensus 2025, *Diabetes Technol Ther*: CGM w stadium 2 T1D u dzieci | Czas >140 mg/dl jako możliwy marker progresji. Dotyczy badań przesiewowych, nie leczenia. | S | 2026-12-06 |
+
+## Standardy wymiany danych
+
+| Źródło | Znaczenie | Pewność | Sprawdzono |
+|---|---|---|---|
+| [HL7 FHIR Continuous Glucose Monitoring IG 1.0.0 (STU1), FHIR R4](https://hl7.org/fhir/uv/cgm/) | Profile surowych odczytów (mg/dl i mmol/l) oraz podsumowań: TIR, GMI, CV, dni noszenia, % aktywności sensora, raport PDF. Operacja `$submit-cgm-bundle`, autoryzacja zwykle przez SMART on FHIR. Docelowy format eksportu w GlukoCare. | S | 2026-12-06 |
+| gematik HDDT IG 0.1.0 (ballot) | Niemiecki przykład wykorzystania profili CGM HL7 w programie chorób przewlekłych. Wzorzec, nie wymóg w PL. | S | 2026-12-06 |
+
+## Przepisy (UE i Polska)
+
+| Źródło | Znaczenie dla projektu | Pewność | Sprawdzono |
+|---|---|---|---|
+| MDR 2017/745: reguła 11 (oprogramowanie), art. 5 ust. 5 (wyroby wytwarzane i używane w tej samej placówce) | Oprogramowanie generujące alerty glikemiczne do decyzji klinicznych najpewniej jest wyrobem medycznym (klasa co najmniej IIa). Wyjątek „in-house” ma własne warunki. Rozstrzyga regulatory/prawnik, nie agent. | M | 2026-12-06 |
+| Propozycja Komisji z grudnia 2025: zmiana MDR/IVDR | Może zmienić ścieżkę dla oprogramowania. Status legislacyjny do sprawdzenia. | S | 2026-12-06 |
+| AI Act 2024/1689 + porozumienie polityczne w sprawie „Digital Omnibus” (7.05.2026) | Dotyczy tylko funkcji opartych na AI/ML. Dla wyrobów z załącznika I wymogi wysokiego ryzyka przesunięte z 2.08.2027 na 2.08.2028, według [Taylor Wessing](https://www.taylorwessing.com/de/global-data-hub/2026/the-digital-omnibus-proposal/gdh---the-digital-omnibus-changes-to-the-ai-act) i [MedTech Europe](https://www.medtecheurope.org/?p=19055). Potwierdzić w Dz.Urz. UE. | S | 2026-12-06 |
+| EHDS, rozporządzenie (UE) 2025/327, w mocy od 26.03.2025 | Wtórne wykorzystanie danych do badań: rozdział IV stosowany od 2029 według jednego źródła, inne podaje 2031. Na razie bez wpływu na prototyp. | S | 2026-12-06 |
+| RODO art. 9 i art. 35 (DPIA), art. 89 (badania naukowe) | Dane o zdrowiu dzieci to szczególna kategoria danych. DPIA jest wymagana przed przetwarzaniem prawdziwych danych. | M | 2026-12-06 |
+| Ustawa z 9.03.2023 o badaniach klinicznych produktów leczniczych (Dz.U. 2023 poz. 605) | Dotyczy leków. Dla badania z udziałem aplikacji ścieżkę (badanie wyrobu, eksperyment medyczny, badanie obserwacyjne) ustala komisja bioetyczna lub prawnik. Nie znaleziono źródła klasyfikującego badania obserwacyjne. | S | 2026-12-06 |
+| Komisje bioetyczne: rozporządzenie Dz.U. 2024 poz. 1699 oraz rozporządzenie MZ z 20.11.2026 zmieniające regulamin Naczelnej Komisji Bioetycznej | Właściwa komisja i skład. Treści zmiany z 2026 nie otwarto. | S | 2026-12-06 |
+| Normy: IEC 62304 (cykl życia oprogramowania), ISO 14971 (ryzyko), IEC 62366-1 (użyteczność), IEC 82304-1 | Punkt odniesienia dla dokumentacji, gdy projekt wyjdzie poza prototyp. | M | 2026-12-06 |
+
+## Wyszukiwania bez wyniku (2026-12-06)
+- Aktualizacja konsensusu ATTD TIR na lata 2025–2026 dla osób <25 r.ż.: nie znaleziono.
+- ADA Standards of Care 2027: nie znaleziono, prawdopodobnie jeszcze nie wydane.
+- Polskie przepisy o klasyfikacji badań nieinterwencyjnych z użyciem aplikacji: nie znaleziono.

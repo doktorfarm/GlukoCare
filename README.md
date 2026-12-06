@@ -34,8 +34,17 @@ Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.y
 
 `node tests/hosted.mjs` porównuje silnik z prawdziwym SQLite i uruchamia na nim cały zestaw `tests/smoke.mjs`. Zapis na koncie działa w trybie „ostatni zapis wygrywa”: dwie osoby klikające na dwóch urządzeniach w tej samej chwili nie mają tu takiej gwarancji jak atomowe zapytania w D1.
 
+## Agent do rozwoju wersji badawczej
+`.claude/agents/glukocare-badania.md` to agent Claude Code, który pomaga rozwijać GlukoCare w stronę aplikacji do badań w klinice diabetologii dziecięcej. W Claude Code w tym folderze poproś np. „użyj agenta glukocare-badania, żeby zaplanował moduł metryk CGM”. Agent:
+- czyta `CLAUDE.md` i trzy pliki w `docs/badania/`: rejestr źródeł z datami (`wytyczne.md`), bramki przed użyciem prawdziwych danych (`bramki.md`) i propozycję stosu technologicznego (`stack.md`);
+- przed funkcją opartą na wytycznych sprawdza w sieci, czy źródło jest aktualne, i aktualizuje rejestr;
+- dodaje test przed zmianą i w podsumowaniu oddziela to, co sprawdzone, od tego, czego nie sprawdzono;
+- zatrzymuje się na bramkach (komisja bioetyczna, DPIA, status wyrobu medycznego) zamiast je obchodzić.
+
+`node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
+
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
