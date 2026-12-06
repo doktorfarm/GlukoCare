@@ -235,6 +235,7 @@ assert.deepEqual({...sqlite.prepare("SELECT desk_taken,desk_attempt,desk_result,
 assert.equal((await state()).deskPhase,null);
 console.log('PASS: desk step windows, exact desk boundary, B blocked in desk queue, no late desk takeover, contacted never queued, restart clears desk');
 assert.match(page.payload,/id="goDesk"/);
+assert.match(page.payload,/\.tabs a\{[^}]*min-height:44px/);
 const deskShow=await preset('desk');
 assert.equal(deskShow.deskPhase,null);
 now+=16099;assert.equal((await state()).deskPhase,null);
