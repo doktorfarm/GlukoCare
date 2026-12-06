@@ -235,7 +235,7 @@ const page=String.raw`<!doctype html>
 .chart{max-height:180px}.chart .axis{fill:#4c5c76;font:600 13px system-ui,sans-serif}.chart .trend-fill{fill:url(#trendArea);stroke:none}.chart .sample-marker{stroke-width:1.55}.trend-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:6px 0 0;color:var(--muted);font-size:.875rem;line-height:1.3}
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
 .showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
-.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
+.owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
@@ -250,12 +250,13 @@ const page=String.raw`<!doctype html>
 </div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
 
 
-<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p></div>
+<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p></div>
+<ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
 <p class="scenario-tag" id="scenarioTag" hidden></p>
 <p class="notice" id="lateA" hidden>Spóźniony alert: sprawa jest już u opiekuna B. Nie możesz jej przejąć.</p>
 <p class="demo-timer" id="demoTimer" hidden></p><p class="network" id="network" role="status" hidden></p><div class="actions" id="actions"><button id="primary" hidden></button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="failedContact" class="secondary" hidden>Nie udało się skontaktować</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button></div>
 <div id="showTimeline" hidden><h3>Oś zdarzeń</h3><ol class="timeline" id="timeline"></ol></div>
-<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
+<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
 <section class="scanner" id="scanner" data-signal="idle" aria-label="Skaner sygnału demonstracyjnego">
 <div><span class="scanner-kicker">SYGNAŁ Z SYMULATORA</span><strong>Skaner CGM</strong><small id="signalText">Gotowy do symulacji</small></div>
 <svg class="radial-eq" viewBox="0 0 120 120" aria-hidden="true">
@@ -412,6 +413,29 @@ function plot(v){
  }
  frame=requestAnimationFrame(step);
 }
+function ownership(v){
+ const p=v.phase,d=v.deskPhase;
+ if(!p||["idle","monitoring","sensor_stale"].includes(p))return null;
+ if(p==="contacted")return ["closed","Sprawa zamknięta: kontakt potwierdzony przez opiekuna "+(v.acceptedBy||"A")];
+ if(d==="confirmed")return ["closed","Sprawa zamknięta: kontakt potwierdzony przez dyżur demo"+(v.deskLate?" (po terminie)":"")];
+ if(d==="owned"||d==="attempted")return ["open","Sprawa otwarta · prowadzi: dyżur demo"];
+ if(d==="no_result")return ["open","Sprawa otwarta · dyżur nie podał wyniku w terminie"];
+ if(d==="waiting")return ["open","Sprawa otwarta · czeka na dyżur demo"];
+ if(d==="unresolved")return ["open","Sprawa otwarta · dyżur nie nawiązał kontaktu"];
+ if(p==="accepted")return ["open","Sprawa otwarta · prowadzi: opiekun "+(v.acceptedBy||"A")];
+ if(p==="alert")return ["open","Sprawa otwarta · czeka na opiekuna A"];
+ if(p==="backup")return ["open","Sprawa otwarta · czeka na opiekuna B"];
+ return ["open","Sprawa otwarta · nikt jej nie prowadzi"];
+}
+function stages(v){
+ const p=v.phase,d=v.deskPhase;
+ if(!p||["idle","monitoring","sensor_stale"].includes(p))return null;
+ const names=d?["Alert","Przejęcie","Dyżur","Kontakt"]:["Alert","Przejęcie","Kontakt"];
+ const closed=p==="contacted"||d==="confirmed";
+ const now=closed?names.length:d?2:p==="accepted"?1:(p==="no_contact"||p==="unclaimed")?names.length-1:0;
+ const tookOver=Boolean(v.acceptedBy||v.accepted||v.firstAccepted||v.failedA||v.failedB||v.timedA||v.timedB);
+ return names.map((name,i)=>[name,i<now?(name==="Przejęcie"&&!tookOver?"missed":"done"):i===now?"now":""]);
+}
 function render(v){
  model=v;
  const variant=v.scenario||"";
@@ -433,9 +457,24 @@ function render(v){
      [el("headline").textContent,el("detail").textContent]=deskCopy[v.deskPhase];
      if(v.deskLate)el("headline").textContent+=" (po terminie)";
      if(v.deskPhase==="no_result"&&v.deskAttempt)el("detail").textContent="Termin minął. Dyżur może jeszcze zapisać wynik, ale zostanie oznaczony jako spóźniony. Do tego czasu sprawa pozostaje otwarta.";
+   }else if(role==="D"&&!["idle","contacted"].includes(v.phase)){
+     el("headline").textContent="Kolejka dyżuru jest pusta";
+     el("detail").textContent="Dyżur demo dostaje sprawę dopiero wtedy, gdy opiekunowie A i B nie potwierdzą kontaktu w swoim czasie.";
    }
  }
  el("statusCard").dataset.desk=v.deskPhase||"";
+ const own=ownership(v),ownNode=el("owner");
+ ownNode.hidden=!own;if(own){ownNode.dataset.state=own[0];ownNode.textContent=own[1];}
+ const steps=stages(v),stageNode=el("stages"),stageKey=JSON.stringify(steps);
+ stageNode.hidden=!steps;
+ if(steps&&stageNode.dataset.key!==stageKey){
+   stageNode.dataset.key=stageKey;
+   stageNode.replaceChildren(...steps.map(([name,state])=>{
+     const li=document.createElement("li");li.textContent=name;li.setAttribute("data-state",state);
+     if(state==="now")li.setAttribute("aria-current","step");
+     return li;
+   }));
+ }
  el("scenarioTag").hidden=!variant;
  if(variant)el("scenarioTag").textContent=labels[variant]+(v.scenarioComplete?" · koniec pokazu":" · odtwarzanie demo");
  el("lateA").hidden=!(v.lateA&&role==="A");
