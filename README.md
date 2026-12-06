@@ -41,10 +41,13 @@ Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.y
 - dodaje test przed zmianą i w podsumowaniu oddziela to, co sprawdzone, od tego, czego nie sprawdzono;
 - zatrzymuje się na bramkach (komisja bioetyczna, DPIA, status wyrobu medycznego) zamiast je obchodzić.
 
+### Metryki CGM do badań
+`lib/cgm-metrics.mjs` liczy z odczytów CGM: odsetek odczytów w zakresach (<54, 54–69, 70–180 i 70–140, 181–250, >250 mg/dl albo odpowiednie progi w mmol/l), średnią, SD, CV, GMI, aktywność sensora oraz to, czy danych jest wystarczająco (14 dni, ≥70%). Definicje są wersjonowane i mają źródła (`docs/badania/wytyczne.md`). Moduł podaje liczby, nie ocenia leczenia konkretnego dziecka. Testy: `node tests/metrics.mjs`, tylko dane syntetyczne. Moduł nie jest jeszcze podłączony do widoków ani eksportu FHIR.
+
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.

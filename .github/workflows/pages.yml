@@ -26,6 +26,7 @@ jobs:
           node-version: 24
       - run: node tests/smoke.mjs
       - run: node tests/hosted.mjs
+      - run: node tests/metrics.mjs
       - run: node hosted/build.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
