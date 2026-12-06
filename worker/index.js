@@ -124,13 +124,18 @@ const CGM_IG="http://hl7.org/fhir/uv/cgm/StructureDefinition/";
 const FHIR_BASE="https://glukocare.demo/fhir/";
 const loinc=(code,display)=>({coding:[{system:"http://loinc.org",code,display}]});
 const pct=v=>({value:Math.round(v*100)/100,unit:"%",system:"http://unitsofmeasure.org",code:"%"});
-function fhirBundle(state){
+// With {pseudonym}, builds the research export instead: the Patient carries only the pseudonym, there are no raw
+// readings, and every id is a fresh random UUID, so nothing links the export to the run or to the preview above.
+function fhirBundle(state,{pseudonym}={}){
   if(!state.samples?.length||state.started==null)return {resourceType:"Bundle",type:"collection",entry:[]};
+  const research=pseudonym!=null;
   const tag={tag:[{system:"urn:glukocare:demo",code:"synthetic",display:"Synthetic observation – not for clinical use"}]};
-  const pid="demo-"+state.run, subject={reference:"Patient/"+pid};
+  const idOf=suffix=>research?crypto.randomUUID():state.run+"-"+suffix;
+  const pid=research?crypto.randomUUID():"demo-"+state.run, subject={reference:"Patient/"+pid};
   const entry=(resource)=>({fullUrl:FHIR_BASE+resource.resourceType+"/"+resource.id,resource});
-  const out=[entry({resourceType:"Patient",id:pid,meta:tag,name:[{text:"Pacjent fikcyjny (demo)"}]})];
-  state.samples.forEach((value,i)=>out.push(entry({
+  const out=[entry(research?{resourceType:"Patient",id:pid,meta:tag,identifier:[{system:"urn:glukocare:demo:pseudonym",value:pseudonym}]}:
+    {resourceType:"Patient",id:pid,meta:tag,name:[{text:"Pacjent fikcyjny (demo)"}]})];
+  if(!research)state.samples.forEach((value,i)=>out.push(entry({
     resourceType:"Observation",id:state.run+"-"+i,status:"final",meta:{...tag,profile:[CGM_IG+"cgm-sensor-reading-mass-per-volume"]},
     code:loinc("99504-3","Glucose [Mass/volume] in Interstitial fluid"),subject,
     effectiveDateTime:new Date(state.started+i*interval).toISOString(),
@@ -138,7 +143,7 @@ function fhirBundle(state){
   })));
   const m=state.summary, day=t=>new Date(t).toISOString().slice(0,10);
   const period={start:day(m.start),end:day(m.end-1)};
-  const summary=(id,profile,code,extra)=>({resourceType:"Observation",id:state.run+"-"+id,status:"final",
+  const summary=(id,profile,code,extra)=>({resourceType:"Observation",id:idOf(id),status:"final",
     meta:{...tag,profile:[CGM_IG+profile]},code,subject,effectivePeriod:period,...extra});
   const members=[
     summary("mean","cgm-summary-mean-glucose-mass-per-volume",loinc("97507-8","Glucose [Mass/volume] in Serum or Plasma by Continuous glucose monitoring"),
@@ -162,6 +167,25 @@ function fhirBundle(state){
   for(const r of members)out.push(entry(r));
   return {resourceType:"Bundle",type:"collection",timestamp:new Date(state.now).toISOString(),entry:out};
 }
+// Research export (demo). Roles here are views chosen in the page, not authentication: a real study needs
+// real accounts and access control (docs/badania/bramki.md). Exports hold only summary metrics under a pseudonym.
+const PSEUDO_ALPHABET="0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32: no I, L, O, U
+function newPseudonym(){
+  const b=crypto.getRandomValues(new Uint8Array(8));
+  const c=[...b].map(x=>PSEUDO_ALPHABET[x%32]).join("");
+  return "GC-"+c.slice(0,4)+"-"+c.slice(4);
+}
+const CSV_COLUMNS=["pseudonym","synthetic","definitions","period_start","period_end","readings","expected_readings","sensor_active_percent","sufficient","insufficient_because",
+  "pct_very_low","pct_low","pct_in_range","pct_tight_range","pct_high","pct_very_high","mean_mg_dl","sd_mg_dl","cv_percent","gmi_percent"];
+const csvCell=v=>{const t=v==null?"":String(v);return /[",;\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+function researchCsv(m,pseudonym){
+  const r2=x=>x==null?null:Math.round(x*100)/100, day=t=>new Date(t).toISOString().slice(0,10), p=m.percent;
+  const row=[pseudonym,"true",m.definitions,day(m.start),day(m.end-1),m.readings,m.expectedReadings,r2(m.activePercent),m.sufficient?"true":"false",m.insufficientBecause.join("; "),
+    r2(p?.veryLow),r2(p?.low),r2(p?.inRange),r2(p?.tightRange),r2(p?.high),r2(p?.veryHigh),r2(m.mean),r2(m.sd),r2(m.cvPercent),r2(m.gmiPercent)];
+  return CSV_COLUMNS.join(",")+"\r\n"+row.map(csvCell).join(",")+"\r\n";
+}
+async function researchRow(db,owner){return db.prepare("SELECT * FROM research WHERE owner=?").bind(owner).first();}
+const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).slice(-20).reverse()}:{pseudonym:null,audit:[]};
 async function handle(request,env){
   const u=new URL(request.url);
   const owner=request.headers.get("oai-authenticated-user-id");
@@ -201,6 +225,30 @@ async function handle(request,env){
       row=await get();
     }
     return json(response(row,now));
+  }
+  if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
+  if(u.pathname==="/api/research/export"){
+    if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+    if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+      return error("Niedozwolone źródło żądania.",403);
+    const raw=await request.text();
+    if(raw.length>150)return error("Nieprawidłowe żądanie.",400);
+    let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
+    if(args?.role!=="R")return error("Eksport do badania jest dostępny w widoku badacza.",403);
+    if(args.format!=="csv"&&args.format!=="fhir")return error("Nieznany format eksportu.",400);
+    const state=response(await advanced(),now);
+    if(!state.summary)return error("Brak odczytów do eksportu. Uruchom symulację.",409);
+    await db.prepare("INSERT INTO research(owner,pseudonym,created,audit) VALUES(?,?,?,?) ON CONFLICT(owner) DO NOTHING")
+      .bind(owner,newPseudonym(),now,JSON.stringify([{at:now,role:"system",action:"pseudonym"}])).run();
+    const before=await researchRow(db,owner);
+    const entry={at:now,role:"R",action:"export",format:args.format,definitions:state.summary.definitions,sufficient:state.summary.sufficient};
+    // Append only: the write succeeds only if nobody changed the list since we read it.
+    const appended=await db.prepare("UPDATE research SET audit=? WHERE owner=? AND audit=?")
+      .bind(JSON.stringify([...JSON.parse(before.audit),entry]),owner,before.audit).run();
+    if(!appended.meta.changes)return error("Dziennik zmienił się w tej chwili. Spróbuj ponownie.",409);
+    const body=args.format==="csv"?researchCsv(state.summary,before.pseudonym):JSON.stringify(fhirBundle(state,{pseudonym:before.pseudonym}),null,2);
+    return json({format:args.format,filename:"glukocare-"+before.pseudonym+(args.format==="csv"?".csv":".fhir.json"),
+      contentType:args.format==="csv"?"text/csv; charset=utf-8":"application/fhir+json; charset=utf-8",body,...auditView(await researchRow(db,owner))});
   }
   const action=u.pathname.split("/").pop();
   if(u.pathname!=="/api/"+action || !["start","sensor-loss","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail"].includes(action))return error("Brak takiego adresu.",404);
@@ -284,10 +332,10 @@ const page=String.raw`<!doctype html>
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
 .showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
-.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
+.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload{display:inline-block;margin-top:8px}#exportDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
-<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a></nav>
+<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
 <p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
 <p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
@@ -298,6 +346,12 @@ const page=String.raw`<!doctype html>
 </div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
 
 
+<section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
+<p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
+<p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport trafia do dziennika dostępu. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
+<div class="actions"><button id="exportCsv">Eksport CSV</button><button id="exportFhir" class="secondary">Eksport FHIR</button></div>
+<p class="notice" id="researchMsg" role="status" hidden></p><a class="lablink" id="exportDownload" hidden>Pobierz plik</a><pre class="export-out" id="exportOut" hidden></pre>
+<h3>Dziennik dostępu</h3><ol class="audit" id="audit"></ol></section>
 <section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p></div>
 <ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
 <p class="scenario-tag" id="scenarioTag" hidden></p>
@@ -339,14 +393,15 @@ const page=String.raw`<!doctype html>
 <script>
 const el=id=>document.getElementById(id);
 const view=new URL(location.href).searchParams.get("widok");
-const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":null;
+const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
 const carer=role!==null;
-el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":"patient").setAttribute("aria-current","page");
+el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
 let model=null,reading="",busy=false,online=false;
 let frame=null,activeRun=null,drawIndex=-1;
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const SVG_NS="http://www.w3.org/2000/svg";
 const tz=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"Europe/Warsaw"});
+const auditTime=new Intl.DateTimeFormat("pl-PL",{dateStyle:"short",timeStyle:"medium",timeZone:"Europe/Warsaw"});
 const dur=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:1});
 const presets={goQuick:["quick","Szybka reakcja"],goDelivery:["delivery","Alert nie dotarł"],goContact:["no_contact","Przejęty bez kontaktu"],goSensor:["sensor_loss","Utrata danych z sensora"],goDesk:["desk","Eskalacja do dyżuru"],goUnknown:["unknown","Brak potwierdzenia dostawy"]};
 const labels=Object.fromEntries(Object.values(presets));
@@ -586,6 +641,30 @@ async function sync(action,scenario){
 el("primary").onclick=()=>sync(el("primary").dataset.action);
 el("restart").onclick=()=>sync("start");
 el("sensorLoss").onclick=()=>sync("sensor-loss");
+function showResearch(d){
+ el("researchId").textContent=d.pseudonym?"Pseudonim uczestnika: "+d.pseudonym:"Pseudonim powstanie przy pierwszym eksporcie.";
+ el("audit").replaceChildren(...(d.audit.length?d.audit:[null]).map(a=>{
+   const li=document.createElement("li");
+   li.textContent=!a?"Brak wpisów.":auditTime.format(a.at)+" · "+(a.action==="pseudonym"?"System: nadano pseudonim":"Badacz: eksport "+a.format.toUpperCase()+(a.sufficient?"":" (za mało danych do oceny)"));
+   return li;
+ }));
+}
+async function exportAs(format){
+ const msg=el("researchMsg");msg.hidden=true;
+ try{
+   const r=await fetch("/api/research/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({role,format})});
+   const d=await r.json();
+   if(!r.ok){msg.hidden=false;msg.textContent=d.error||"Eksport nie został wykonany.";return;}
+   el("exportOut").hidden=false;el("exportOut").textContent=d.body;showResearch(d);
+   const link=el("exportDownload");
+   try{link.href=URL.createObjectURL(new Blob([d.body],{type:d.contentType}));link.download=d.filename;link.hidden=false;}catch{link.hidden=true;}
+ }catch{msg.hidden=false;msg.textContent="Brak połączenia z serwerem demo. Eksport nie został wykonany.";}
+}
+if(role==="R"){
+ el("research").hidden=false;
+ el("exportCsv").onclick=()=>exportAs("csv");el("exportFhir").onclick=()=>exportAs("fhir");
+ fetch("/api/research").then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{});
+}
 el("failedContact").onclick=()=>sync(role==="D"?"desk-fail":"failed-contact");
 for(const [id,[mode]] of Object.entries(presets))el(id).onclick=()=>sync("start",mode);
 addEventListener("focus",()=>sync());document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync();});

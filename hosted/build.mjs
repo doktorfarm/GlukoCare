@@ -37,7 +37,7 @@ const glue = mini + "\n" + host;
 if (/<\/script|<!--/i.test(glue)) throw new Error("hosted/build.mjs: inline glue must not contain </script or <!--");
 
 // 4. Hosted-only page changes: views on #hash (no query strings here) and the glue.
-for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
+for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
 html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
   'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
 html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n<script>\nconst el=");

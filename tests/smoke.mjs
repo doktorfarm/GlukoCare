@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -486,3 +486,96 @@ vm.runInContext('render({phase:"contacted",acceptedBy:"A",samples:[],now:23})',d
 assert.equal(get("headline").textContent,"Kontakt potwierdzony");
 assert.equal(get("owner").dataset.state,"closed");
 console.log("PASS: case owner for every state, stage bar, empty desk queue copy");
+
+// Research export: pseudonym, minimal content, role, append-only audit, isolation.
+{
+ const who='research-owner', R={who,method:'POST'};
+ const exp=(body,opts={})=>call('/api/research/export',{...R,...opts,body});
+ assert.deepEqual((await call('/api/research',{who})).payload,{pseudonym:null,audit:[]});
+ assert.equal((await exp({role:'R',format:'csv'})).status,409); // no readings yet
+ assert.equal((await call('/api/research',{who})).payload.pseudonym,null); // a refused export creates nothing
+ const run=(await call('/api/start',{who,method:'POST'})).payload.run;
+ assert.equal((await exp({role:'A',format:'csv'})).status,403);
+ assert.equal((await exp({role:null,format:'csv'})).status,403);
+ assert.equal((await exp({role:'R',format:'xlsx'})).status,400);
+ assert.equal((await exp({role:'R',format:'csv'},{origin:'https://other.invalid'})).status,403);
+ assert.equal((await call('/api/research/export',{who})).status,405);
+ const csv=await exp({role:'R',format:'csv'});
+ assert.equal(csv.status,200);
+ const pseudo=csv.payload.pseudonym;
+ assert.match(pseudo,/^GC-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/);
+ const [head,line]=csv.payload.body.trim().split('\r\n');
+ assert.equal(head,'pseudonym,synthetic,definitions,period_start,period_end,readings,expected_readings,sensor_active_percent,sufficient,insufficient_because,pct_very_low,pct_low,pct_in_range,pct_tight_range,pct_high,pct_very_high,mean_mg_dl,sd_mg_dl,cv_percent,gmi_percent');
+ assert.ok(line.startsWith(pseudo+',true,attd-2019+ispad-2022/v1,'));
+ assert.equal(line.split(',').length,20);
+ {// Two reasons are joined with ';' and the cell is quoted (scripted sensor loss: 8 of 23 readings).
+  const real=Date.now;let t=real();Date.now=()=>t;
+  try{
+   await call('/api/start',{who:'research-loss',method:'POST',body:{scenario:'sensor_loss'}});t+=60000;
+   const l=(await call('/api/research/export',{who:'research-loss',method:'POST',body:{role:'R',format:'csv'}})).payload.body.trim().split('\r\n')[1];
+   assert.match(l,/,8,23,34\.78,false,"okres 0 dni < 14 dni; aktywność sensora 34\.8% < 70%",/);
+  }finally{Date.now=real;}
+ }
+ assert.equal(csv.payload.filename,'glukocare-'+pseudo+'.csv');
+ for(const secret of [who,run])assert.equal(csv.payload.body.includes(secret),false,'export leaks '+secret);
+ const f1=await exp({role:'R',format:'fhir'}),f2=await exp({role:'R',format:'fhir'});
+ assert.equal(f1.payload.pseudonym,pseudo);
+ const b1=JSON.parse(f1.payload.body),b2=JSON.parse(f2.payload.body);
+ for(const secret of [who,run])assert.equal(f1.payload.body.includes(secret),false,'FHIR export leaks '+secret);
+ const pat=b1.entry.find(e=>e.resource.resourceType==='Patient').resource;
+ assert.deepEqual(pat.identifier,[{system:'urn:glukocare:demo:pseudonym',value:pseudo}]);assert.equal('name' in pat,false);
+ assert.equal(b1.entry.some(e=>e.resource.meta.profile?.[0]?.endsWith('cgm-sensor-reading-mass-per-volume')),false); // no raw readings
+ assert.equal(b1.entry.length,8); // Patient, panel, six members
+ const ids=b=>b.entry.map(e=>e.resource.id);
+ assert.ok(ids(b1).every(id=>/^[0-9a-f-]{36}$/.test(id)));
+ assert.equal(ids(b1).filter(id=>ids(b2).includes(id)).length,0); // two exports cannot be joined by id
+ const panel=b1.entry.find(e=>e.resource.meta.profile?.[0]?.endsWith('/cgm-summary')).resource;
+ assert.ok(panel.hasMember.every(r=>b1.entry.some(e=>'Observation/'+e.resource.id===r.reference)));
+ let log=(await call('/api/research',{who})).payload;
+ assert.deepEqual(log.audit.map(a=>a.action+':'+(a.format||'')),['export:fhir','export:fhir','export:csv','pseudonym:']);
+ assert.ok(log.audit.every(a=>a.role===(a.action==='pseudonym'?'system':'R')));
+ // Restart keeps the pseudonym and the audit; refused exports leave no entry.
+ await call('/api/start',{who,method:'POST'});
+ await exp({role:'A',format:'csv'});
+ log=(await call('/api/research',{who})).payload;
+ assert.equal(log.pseudonym,pseudo);assert.equal(log.audit.length,4);
+ // Concurrent exports: none is lost from the audit; a conflicting one is refused, not silently dropped.
+ const many=await Promise.all([1,2,3].map(()=>exp({role:'R',format:'csv'})));
+ const ok=many.filter(r=>r.status===200).length;
+ assert.ok(ok>=1);assert.ok(many.every(r=>r.status===200||r.status===409));
+ assert.equal((await call('/api/research',{who})).payload.audit.length,4+ok);
+ // Another account gets its own pseudonym and sees none of these entries.
+ await call('/api/start',{who:'research-other',method:'POST'});
+ const other=await call('/api/research/export',{who:'research-other',method:'POST',body:{role:'R',format:'csv'}});
+ assert.notEqual(other.payload.pseudonym,pseudo);assert.equal(other.payload.audit.length,2);
+}
+console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account or run ids, researcher only, append-only audit, isolation');
+
+{
+ const responses={'/api/research':{pseudonym:'GC-ABCD-EFGH',audit:[{at:1796500000000,role:'system',action:'pseudonym'}]},
+  '/api/research/export':{body:'pseudonym,synthetic\r\nGC-ABCD-EFGH,true\r\n',filename:'x.csv',contentType:'text/csv',pseudonym:'GC-ABCD-EFGH',
+   audit:[{at:1796500001000,role:'R',action:'export',format:'csv',sufficient:false},{at:1796500000000,role:'system',action:'pseudonym'}]}};
+ const researcher=vm.createContext({
+  document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+  addEventListener(){},setInterval(){},matchMedia:()=>({matches:true}),Blob,
+  AbortSignal,URL,location:{href:"https://demo.invalid/?widok=badacz"},
+  fetch:async u=>Response.json(responses[u]??{phase:"idle",samples:[],now:1})
+ });
+ get("research").hidden=true;
+ vm.runInContext(script,researcher);
+ await new Promise(setImmediate);await new Promise(setImmediate);
+ assert.equal(get("research").hidden,false);
+ assert.equal(get("researcher").attributes["aria-current"],"page");
+ assert.equal(get("researchId").textContent,"Pseudonim uczestnika: GC-ABCD-EFGH");
+ assert.match(get("audit").children[0].textContent,/ · System: nadano pseudonim$/);
+ await get("exportCsv").onclick();
+ assert.equal(get("exportOut").hidden,false);assert.match(get("exportOut").textContent,/^pseudonym,synthetic/);
+ assert.match(get("audit").children[0].textContent,/Badacz: eksport CSV \(za mało danych do oceny\)$/);
+ assert.equal(get("exportDownload").download,"x.csv");
+ responses['/api/research/export']={error:'Brak odczytów do eksportu. Uruchom symulację.'};
+ const failing=researcher.fetch;researcher.fetch=async u=>u==='/api/research/export'?Response.json(responses[u],{status:409}):failing(u);
+ vm.runInContext('fetch=globalThis.fetch',researcher);
+ await get("exportFhir").onclick();
+ assert.equal(get("researchMsg").hidden,false);assert.equal(get("researchMsg").textContent,"Brak odczytów do eksportu. Uruchom symulację.");
+}
+console.log('PASS: researcher view: pseudonym, audit list, export output and download, error message');

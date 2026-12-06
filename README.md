@@ -28,7 +28,7 @@ Otwórz http://127.0.0.1:8787. Role można przełączać w kartach tej samej prz
 `node hosted/build.mjs` buduje do `hosted/dist/` wersję demo, którą można opublikować jako artefakt Claude (`index.html` i `worker.js`). To ten sam `worker/index.js`, uruchomiony w przeglądarce:
 - zapytania SQL obsługuje `hosted/minisql.js`, mały silnik z dokładnie tym podzbiorem SQL, którego używa worker; nieobsługiwane zapytanie kończy się błędem;
 - w Claude stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez bazy Claude (np. na GitHub Pages) stan jest w pamięci przeglądarki, więc widzą go karty tej samej przeglądarki, ale nie inne urządzenia; strona zawsze mówi, który tryb działa;
-- widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`; podgląd FHIR otwiera się w okienku.
+- widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`, `#badacz`; pseudonim i dziennik eksportów są zapisywane razem ze stanem demo; podgląd FHIR otwiera się w okienku.
 
 Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.yml` po każdej zmianie w `main`, dopiero gdy przejdą testy. Pages jest publiczne: każdy z adresem widzi demo (wyłącznie fikcyjne dane).
 
@@ -45,6 +45,14 @@ Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.y
 `lib/cgm-metrics.mjs` liczy z odczytów CGM: odsetek odczytów w zakresach (<54, 54–69, 70–180 i 70–140, 181–250, >250 mg/dl albo odpowiednie progi w mmol/l), średnią, SD, CV, GMI, aktywność sensora oraz to, czy danych jest wystarczająco (14 dni, ≥70%). Definicje są wersjonowane i mają źródła (`docs/badania/wytyczne.md`). Moduł podaje liczby, nie ocenia leczenia konkretnego dziecka. Testy: `node tests/metrics.mjs`, tylko dane syntetyczne. W demo pod wykresem widać podsumowanie z odczytów symulatora. Ponieważ pokaz trwa kilka sekund, zawsze jest ono oznaczone jako „za mało danych do oceny” i nie pokazuje CV ani GMI. Utrata sensora obniża „aktywność sensora”, zamiast znikać z wyników.
 
 „Podgląd danych FHIR demo” używa profili HL7 FHIR CGM IG 1.0.0: zawiera fikcyjnego pacjenta bez identyfikatorów, odczyty oraz panel podsumowania z sześcioma metrykami, a każdy zasób jest oznaczony jako syntetyczny. To pakiet `collection` do podglądu. Nie jest to transakcja `$submit-cgm-bundle` i nie przeszedł walidatora HL7.
+
+### Eksport do badania (widok „Badacz”)
+Zakładka „Badacz” (`?widok=badacz`, w wersji hostowanej `#badacz`) pozwala pobrać podsumowanie bieżącej symulacji jako CSV albo FHIR (profile HL7 CGM IG):
+- przy pierwszym eksporcie konto dostaje losowy pseudonim `GC-XXXX-XXXX`, który nie zmienia się przy ponownym uruchomieniu symulacji;
+- eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta, identyfikatora symulacji i surowych odczytów; identyfikatory zasobów FHIR są nowe przy każdym eksporcie;
+- każdy eksport trafia do dziennika dostępu widocznego w tej zakładce; wpisów nie da się zmienić ani usunąć przez API, a równoczesne eksporty nie gubią wpisów.
+
+Widoki w demo nie są logowaniem: każdy na tym samym koncie może przełączyć się na „Badacza”. Prawdziwe badanie wymaga kont, kontroli dostępu i oddzielenia tabeli pseudonimów od danych (`docs/badania/bramki.md`).
 
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
 
