@@ -45,12 +45,33 @@ assert.equal(caregiver.secondsLeft,10);
 assert.equal((await post('accept',start.run,'B')).status,409);
 const fhir=(await call('/api/demo/fhir')).payload;
 assert.equal(fhir.resourceType,'Bundle');assert.equal(fhir.type,'collection');
-assert.equal(fhir.entry.length,17);
-assert.equal(fhir.entry[16].resource.valueQuantity.value,59);
-assert.equal(fhir.entry[16].resource.effectiveDateTime,new Date(now).toISOString());
-assert.equal(Date.parse(fhir.entry[16].resource.effectiveDateTime)-Date.parse(fhir.entry[15].resource.effectiveDateTime),400);
-assert.equal(fhir.entry[16].resource.meta.tag[0].code,'synthetic');
-assert.equal('subject' in fhir.entry[16].resource,false);
+const IG='http://hl7.org/fhir/uv/cgm/StructureDefinition/';
+const byProfile=id=>fhir.entry.map(e=>e.resource).filter(r=>r.meta?.profile?.[0]===IG+id);
+const readings=byProfile('cgm-sensor-reading-mass-per-volume');
+assert.equal(readings.length,17);
+assert.equal(readings[16].valueQuantity.value,59);
+assert.equal(readings[16].effectiveDateTime,new Date(now).toISOString());
+assert.equal(Date.parse(readings[16].effectiveDateTime)-Date.parse(readings[15].effectiveDateTime),400);
+assert.equal(readings[16].code.coding[0].code,'99504-3');
+// Every resource is tagged synthetic; the only Patient is fictional, without identifiers, and every observation points to it.
+assert.ok(fhir.entry.every(e=>e.resource.meta.tag[0].code==='synthetic'));
+const patients=fhir.entry.filter(e=>e.resource.resourceType==='Patient');
+assert.equal(patients.length,1);assert.equal('identifier' in patients[0].resource,false);
+assert.ok(fhir.entry.filter(e=>e.resource.resourceType==='Observation').every(e=>e.resource.subject.reference==='Patient/'+patients[0].resource.id));
+assert.ok(fhir.entry.every(e=>e.fullUrl.endsWith('/'+e.resource.resourceType+'/'+e.resource.id)));
+// IG summary: panel with the six required members, each resolvable inside the bundle.
+const [panel]=byProfile('cgm-summary');
+assert.equal(panel.code.coding[0].code,'107931-8');
+const ids=new Set(fhir.entry.map(e=>e.resource.resourceType+'/'+e.resource.id));
+assert.equal(panel.hasMember.length,6);assert.ok(panel.hasMember.every(r=>ids.has(r.reference)));
+const [tir]=byProfile('cgm-summary-times-in-ranges');
+assert.deepEqual(tir.component.map(c=>c.code.coding[0].code),['104642-4','104641-6','97510-2','104640-8','104639-0']);
+// 17 readings: 109..70 is 14 in range, 66..59 is 3 in level 1 below.
+assert.deepEqual(tir.component.map(c=>c.valueQuantity.value),[0,17.65,82.35,0,0]);
+assert.equal(byProfile('cgm-summary-mean-glucose-mass-per-volume')[0].valueQuantity.value,Math.round(values17()*10)/10);
+assert.equal(byProfile('cgm-summary-sensor-active-percentage')[0].valueQuantity.value,100);
+assert.match(panel.note[0].text,/Dane niewystarczające do oceny: okres .* dni < 14 dni/);
+function values17(){const v=[109,108,106,103,100,98,95,92,89,85,82,78,74,70,66,62,59];return v.reduce((a,b)=>a+b)/v.length;}
 assert.equal((await post('contact')).status,409);
 now+=1250;
 const results=await Promise.all([post('accept'),post('accept')]);
@@ -149,7 +170,11 @@ const stale=await state();
 assert.equal(stale.phase,'sensor_stale');assert.equal(stale.sensorStale,true);
 assert.equal(stale.sampleObservedAt,lastFresh.sampleObservedAt);assert.equal(stale.samples.length,8);
 assert.deepEqual(stale.samples,lastFresh.samples);assert.equal(stale.received,null);
-assert.equal((await call('/api/demo/fhir')).payload.entry.length,8);
+{const b=(await call('/api/demo/fhir')).payload;
+ assert.equal(b.entry.filter(e=>e.resource.meta.profile?.[0]?.endsWith('cgm-sensor-reading-mass-per-volume')).length,8);
+ // Sensor loss shows as lower sensor activity (8 of 23 expected readings), not as missing time in range.
+ assert.equal(b.entry.find(e=>e.resource.code?.coding[0].code==='104637-4').resource.valueQuantity.value,34.78);
+ assert.equal(stale.summary.readings,8);assert.equal(stale.summary.expectedReadings,23);}
 await preset('quick');now+=8900;trace=await state();
 assert.equal(trace.acceptedBy,'A');assert.equal(trace.contacted,null);
 now+=2400;assert.equal((await state()).phase,'contacted');
@@ -265,7 +290,9 @@ assert.equal(loss.phase,'sensor_stale');assert.equal(loss.sensorStale,true);
 assert.equal(loss.samples.length,6);assert.equal(loss.sampleObservedAt,lossRun.started+5*400);
 now+=10000;loss=await state();
 assert.equal(loss.phase,'sensor_stale');assert.equal(loss.received,null);assert.equal(loss.alertAt,null);assert.equal(loss.target,null);
-assert.equal((await call('/api/demo/fhir')).payload.entry.length,6);
+{const b=(await call('/api/demo/fhir')).payload;
+ assert.equal(b.entry.filter(e=>e.resource.meta.profile?.[0]?.endsWith('cgm-sensor-reading-mass-per-volume')).length,6);
+ assert.equal(loss.summary.readings,6);assert.equal(Math.round(loss.summary.activePercent*100)/100,26.09);}
 assert.equal((await post('accept',lossRun.run,'A')).status,409);
 const lateLoss=(await call('/api/start',{method:'POST'})).payload;
 assert.equal((await state()).sensorLost,null);assert.equal((await state()).samples.length,1);
@@ -353,6 +380,15 @@ console.log("PASS: failed-contact button is visible only to the assigned demo ro
 vm.runInContext('render({phase:"accepted",scenario:"delivery",acceptedBy:"B",lateA:true,timeline:[],samples:[],run:"demo",now:2})',roleView);
 assert.equal(get("lateA").hidden,false);
 assert.equal(get("primary").hidden,true);
+// Metrics line: hidden without a summary; with too little data it names the reason and leaves out CV and GMI.
+assert.equal(get("metrics").hidden,true);
+vm.runInContext('render({phase:"monitoring",samples:[100],now:2,summary:{percent:{inRange:82.35,below:17.65,above:0},activePercent:100,sufficient:false,insufficientBecause:["okres 0 dni < 14 dni"],cvPercent:12,gmiPercent:6.1}})',ctx);
+assert.equal(get("metrics").hidden,false);
+assert.equal(get("metrics").textContent,"Z odczytów demo: w zakresie 70–180 mg/dL 82%, poniżej 70: 18%, powyżej 180: 0%. Aktywność sensora 100%. Za mało danych do oceny (okres 0 dni < 14 dni), więc bez CV i GMI.");
+vm.runInContext('render({phase:"monitoring",samples:[100],now:2,summary:{percent:{inRange:75,below:3,above:22},activePercent:93.4,sufficient:true,insufficientBecause:[],cvPercent:33.6,gmiPercent:6.84}})',ctx);
+assert.match(get("metrics").textContent,/Aktywność sensora 93%\. CV 34%, GMI 6\.8%\.$/);
+vm.runInContext('render({phase:"idle",samples:[],now:2})',ctx);
+assert.equal(get("metrics").hidden,true);
 vm.runInContext('render({phase:"sensor_stale",scenario:"sensor_loss",sensorStale:true,sampleObservedAt:1796500000000,timeline:[{at:1796500000000,offset:4800,actor:"System",label:"Brak nowych danych"}],samples:[109],totalSamples:23,run:"stale",now:3})',ctx);
 assert.equal(get("readingLabel").textContent,"Ostatni dostępny odczyt");
 assert.match(get("sampleClock").textContent,/Godzina ostatniej próbki/);

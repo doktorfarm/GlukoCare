@@ -1,3 +1,4 @@
+import {cgmMetrics} from "../lib/cgm-metrics.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
 const error=(message,status)=>json({error:message},status);
@@ -76,7 +77,17 @@ function scripted(row,now,since,index){
   }
   return state;
 }
-function response(row,now){
+// Summary of the synthetic readings, computed with lib/cgm-metrics.mjs. Coverage runs until now (capped at the
+// end of the stream), so a lost sensor lowers sensor activity instead of being hidden.
+function summarize(state,now){
+  if(!state.samples?.length||state.started==null)return state;
+  const end=Math.max(state.sampleObservedAt+interval,Math.min(now,state.started+state.totalSamples*interval));
+  const readings=state.samples.map((value,i)=>({t:state.started+i*interval,value}));
+  state.summary=cgmMetrics(readings,{start:state.started,end,intervalMin:interval/60000});
+  return state;
+}
+function response(row,now){return summarize(stateOf(row,now),now);}
+function stateOf(row,now){
   if(!row) return {phase:"idle",samples:[],sampleMs:interval,totalSamples:values.length,now};
   const lostIndex=row.sensor_lost==null?values.length-1:Math.floor((row.sensor_lost-row.started)/interval);
   const since=Math.max(0,now-row.started), index=Math.min(values.length-1,lostIndex,Math.floor(since/interval));
@@ -106,6 +117,51 @@ function response(row,now){
     secondsLeft:target?Math.max(0,Math.ceil((backupStarts+(target==="A"?0:DEMO_WINDOW)-now)/1000)):null
   };
 }
+// FHIR R4 preview following the HL7 CGM IG 1.0.0 profiles (http://hl7.org/fhir/uv/cgm), on synthetic data only.
+// Codes and profile ids are copied from the IG source (input/fsh/profiles.fsh). The Patient is fictional and has no
+// identifiers. This is a collection for preview, not the IG's $submit-cgm-bundle transaction.
+const CGM_IG="http://hl7.org/fhir/uv/cgm/StructureDefinition/";
+const FHIR_BASE="https://glukocare.demo/fhir/";
+const loinc=(code,display)=>({coding:[{system:"http://loinc.org",code,display}]});
+const pct=v=>({value:Math.round(v*100)/100,unit:"%",system:"http://unitsofmeasure.org",code:"%"});
+function fhirBundle(state){
+  if(!state.samples?.length||state.started==null)return {resourceType:"Bundle",type:"collection",entry:[]};
+  const tag={tag:[{system:"urn:glukocare:demo",code:"synthetic",display:"Synthetic observation – not for clinical use"}]};
+  const pid="demo-"+state.run, subject={reference:"Patient/"+pid};
+  const entry=(resource)=>({fullUrl:FHIR_BASE+resource.resourceType+"/"+resource.id,resource});
+  const out=[entry({resourceType:"Patient",id:pid,meta:tag,name:[{text:"Pacjent fikcyjny (demo)"}]})];
+  state.samples.forEach((value,i)=>out.push(entry({
+    resourceType:"Observation",id:state.run+"-"+i,status:"final",meta:{...tag,profile:[CGM_IG+"cgm-sensor-reading-mass-per-volume"]},
+    code:loinc("99504-3","Glucose [Mass/volume] in Interstitial fluid"),subject,
+    effectiveDateTime:new Date(state.started+i*interval).toISOString(),
+    valueQuantity:{value,unit:"mg/dl",system:"http://unitsofmeasure.org",code:"mg/dL"}
+  })));
+  const m=state.summary, day=t=>new Date(t).toISOString().slice(0,10);
+  const period={start:day(m.start),end:day(m.end-1)};
+  const summary=(id,profile,code,extra)=>({resourceType:"Observation",id:state.run+"-"+id,status:"final",
+    meta:{...tag,profile:[CGM_IG+profile]},code,subject,effectivePeriod:period,...extra});
+  const members=[
+    summary("mean","cgm-summary-mean-glucose-mass-per-volume",loinc("97507-8","Glucose [Mass/volume] in Serum or Plasma by Continuous glucose monitoring"),
+      {valueQuantity:{value:Math.round(m.mean*10)/10,unit:"mg/dl",system:"http://unitsofmeasure.org",code:"mg/dL"}}),
+    summary("tir","cgm-summary-times-in-ranges",loinc("106793-3","Continuous glucose monitoring time in ranges panel"),{component:[
+      // Slice-to-code pairs exactly as in the IG source.
+      {code:loinc("104642-4"),valueQuantity:pct(m.percent.veryLow)},
+      {code:loinc("104641-6"),valueQuantity:pct(m.percent.low)},
+      {code:loinc("97510-2","Continuous glucose monitoring time in range"),valueQuantity:pct(m.percent.inRange)},
+      {code:loinc("104640-8"),valueQuantity:pct(m.percent.high)},
+      {code:loinc("104639-0"),valueQuantity:pct(m.percent.veryHigh)}]}),
+    summary("gmi","cgm-summary-gmi",loinc("97506-0","Glucose management indicator by Continuous glucose monitoring"),{valueQuantity:pct(m.gmiPercent)}),
+    summary("cv","cgm-summary-coefficient-of-variation",loinc("104638-2","Coefficient of variation of glucose by Continuous glucose monitoring"),{valueQuantity:pct(m.cvPercent)}),
+    summary("days","cgm-summary-days-of-wear",loinc("104636-6","Continuous glucose monitoring duration of use"),
+      {valueQuantity:{value:Math.round(m.days*100)/100,unit:"days",system:"http://unitsofmeasure.org",code:"d"}}),
+    summary("active","cgm-summary-sensor-active-percentage",loinc("104637-4","Continuous glucose monitoring sensor wear time active"),{valueQuantity:pct(m.activePercent)})
+  ];
+  const note=[{text:"Definicje metryk: "+m.definitions+"."+(m.sufficient?"":" Dane niewystarczające do oceny: "+m.insufficientBecause.join("; ")+".")}];
+  out.push(entry(summary("summary","cgm-summary",loinc("107931-8","Continuous glucose monitoring summary panel - Reporting Period"),
+    {hasMember:members.map(r=>({reference:"Observation/"+r.id})),note})));
+  for(const r of members)out.push(entry(r));
+  return {resourceType:"Bundle",type:"collection",timestamp:new Date(state.now).toISOString(),entry:out};
+}
 async function handle(request,env){
   const u=new URL(request.url);
   const owner=request.headers.get("oai-authenticated-user-id");
@@ -133,15 +189,7 @@ async function handle(request,env){
     return row;
   }
   if(u.pathname==="/api/demo/fhir" && request.method==="GET"){
-    const current=response(await get(),now);
-    const entries=current.samples.map((value,i)=>({resource:{
-      resourceType:"Observation", id:current.run+"-"+i, status:"final",
-      meta:{tag:[{system:"urn:glukocare:demo",code:"synthetic",display:"Synthetic observation – not for clinical use"}]},
-      code:{text:"Glukoza śródmiąższowa z symulatora CGM"},
-      effectiveDateTime:new Date(current.started+i*interval).toISOString(),
-      valueQuantity:{value,unit:"mg/dL",system:"http://unitsofmeasure.org",code:"mg/dL"}
-    }}));
-    return Response.json({resourceType:"Bundle",type:"collection",entry:entries},{
+    return Response.json(fhirBundle(response(await get(),now)),{
       headers:{...headers,"Content-Type":"application/fhir+json; charset=utf-8"}
     });
   }
@@ -236,7 +284,7 @@ const page=String.raw`<!doctype html>
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
 .showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
-</style></head>
+.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a></nav>
@@ -272,6 +320,7 @@ const page=String.raw`<!doctype html>
 <g class="axis"><text x="1" y="23">110</text><text x="8" y="68">85</text><text x="8" y="113">60</text><text x="34" y="145">0 s</text><text x="196" y="145">4 s</text><text x="360" y="145">8 s</text></g>
 <g clip-path="url(#reveal)"><path id="trendFill" class="trend-fill"/><path id="history"/><g id="sampleMarkers"></g></g><circle id="point" r="4.3" visibility="hidden"/></svg>
 <p class="trend-meta"><span id="sampleInfo">Nowa próbka demo co 0,4 s</span><span>Kropki to próbki</span></p><p class="notice" id="sampleClock" hidden></p>
+<p class="metrics" id="metrics" aria-label="Podsumowanie odczytów demo" hidden></p>
 </section>
 <section class="card flow-card" id="flowGraph" data-flow="idle" aria-label="Schemat przepływu zdarzenia">
 <div class="row"><div><p class="label">PRZEPŁYW ZDARZENIA</p><h2>Od sensora do reakcji</h2></div></div>
@@ -463,6 +512,14 @@ function render(v){
    }
  }
  el("statusCard").dataset.desk=v.deskPhase||"";
+ const sm=v.summary,mNode=el("metrics");
+ mNode.hidden=!sm?.percent;
+ if(sm?.percent){
+   const p=x=>Math.round(x)+"%";
+   mNode.textContent="Z odczytów demo: w zakresie 70–180 mg/dL "+p(sm.percent.inRange)+", poniżej 70: "+p(sm.percent.below)+", powyżej 180: "+p(sm.percent.above)+
+     ". Aktywność sensora "+p(sm.activePercent)+"."+
+     (sm.sufficient?" CV "+p(sm.cvPercent)+", GMI "+sm.gmiPercent.toFixed(1)+"%.":" Za mało danych do oceny ("+sm.insufficientBecause.join(", ")+"), więc bez CV i GMI.");
+ }
  const own=ownership(v),ownNode=el("owner");
  ownNode.hidden=!own;if(own){ownNode.dataset.state=own[0];ownNode.textContent=own[1];}
  const steps=stages(v),stageNode=el("stages"),stageKey=JSON.stringify(steps);
