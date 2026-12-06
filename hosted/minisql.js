@@ -113,8 +113,9 @@ export function createMiniDb() {
       if (isKw("ON")) {
         i++; kw("CONFLICT");
         const target = names();
-        kw("DO"); kw("UPDATE"); kw("SET");
-        conflict = { target, set: assigns() };
+        kw("DO");
+        if (isKw("NOTHING")) { i++; conflict = { target, nothing: true }; }
+        else { kw("UPDATE"); kw("SET"); conflict = { target, set: assigns() }; }
       }
       return done({ k: "insert", table, cols, vals, conflict });
     }
@@ -184,6 +185,7 @@ export function createMiniDb() {
       const old = t.rows.get(pk);
       if (old) {
         if (!s.conflict || s.conflict.target.length !== 1 || s.conflict.target[0] !== t.pk) throw new Error("minisql: UNIQUE constraint failed: " + t.pk);
+        if (s.conflict.nothing) return { changes: 0, lastInsertRowid: 0 };
         const next = { ...old };
         for (const [c, e] of s.conflict.set) { if (!(c in old)) throw new Error("minisql: no such column: " + c); next[c] = evaluate(e, old, args, incoming); }
         t.rows.set(pk, next);

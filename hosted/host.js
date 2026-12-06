@@ -24,23 +24,28 @@
     save: "Nie udało się zapisać stanu demo. Ta karta działa dalej, ale inne widoki mogą go nie widzieć.",
     sync: "Utracono połączenie z zapisem stanu demo. Ta karta działa dalej, ale zmiany z innych widoków mogą nie docierać.",
   };
-  const canon = v => JSON.stringify(v, v && typeof v === "object" ? Object.keys(v).sort() : undefined);
+  // Stable JSON with keys sorted at every level (a replacer array would also drop nested keys).
+  const sortDeep = v => Array.isArray(v) ? v.map(sortDeep) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortDeep(v[k])])) : v;
+  const canon = v => JSON.stringify(sortDeep(v));
   let owner = "local-viewer", docRef = null, synced = "null", saving = Promise.resolve();
   let mode = "loading";
 
+  // The saved document holds this viewer's demo row and research row (pseudonym + audit list).
+  const snapshot = () => ({ row: store.getRow("demo", owner), research: store.getRow("research", owner) });
+  const own = r => r && typeof r === "object" && r.owner === owner;
   function apply(body) {
-    const row = body && body.row;
-    if (!row || typeof row !== "object" || row.owner !== owner) return;
-    store.putRow("demo", row);
-    synced = canon(store.getRow("demo", owner));
+    if (!body) return;
+    if (own(body.row)) store.putRow("demo", body.row);
+    if (own(body.research)) store.putRow("research", body.research);
+    synced = canon(snapshot());
   }
   function persist() {
     if (!docRef) return;
-    const row = store.getRow("demo", owner);
-    const now = canon(row);
-    if (!row || now === synced) return;
+    const snap = snapshot();
+    const now = canon(snap);
+    if ((!snap.row && !snap.research) || now === synced) return;
     synced = now;
-    saving = saving.then(() => docRef.set({ row, savedAt: Date.now() })).catch(() => note("save"));
+    saving = saving.then(() => docRef.set({ ...snap, savedAt: Date.now() })).catch(() => note("save"));
   }
 
   // Same-browser fallback (GitHub Pages, or Claude without the store): tabs share state.
@@ -66,7 +71,7 @@
       ref.onSnapshot(s => {
         if (s.metadata.hasPendingWrites || !s.exists) return;
         const body = s.data();
-        if (body && body.row && canon(body.row) !== synced) apply(body);
+        if (body && canon({ row: body.row ?? null, research: body.research ?? null }) !== synced) apply(body);
       }, () => note("sync"));
       finish(m);
     }
@@ -100,7 +105,7 @@
     return res;
   };
 
-  // The tabs use #pacjent, #opiekun, #rezerwowy, #dyzur here; the app reads its role once.
+  // The tabs use #pacjent, #opiekun, #rezerwowy, #dyzur, #badacz here; the app reads its role once.
   addEventListener("hashchange", () => location.reload());
 
   function note(kind) {
