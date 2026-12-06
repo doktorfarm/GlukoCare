@@ -94,8 +94,10 @@ function response(row,now){
   const deskPhase=deskStart===null?null:row.desk_result==="confirmed"?"confirmed":row.desk_result==="failed"?"unresolved":
     row.desk_taken===null?(now<deskDeadline?"waiting":"unattended"):
     now>=deskDeadline?"no_result":row.desk_attempt===null?"owned":"attempted";
+  const deskLate=row.desk_ended!=null&&row.desk_attempt!=null&&row.desk_ended>=row.desk_attempt+DESK_WINDOW;
+  const deskMissed=deskPhase==="no_result"||deskLate?deskDeadline:null;
   const familyDeadline=phase==="accepted"?row.accepted+FAMILY_CONTACT_WINDOW:null;
-  return {sensorLost:row.sensor_lost??null,sensorStale,deskPhase,deskStart,deskTaken:row.desk_taken,deskAttempt:row.desk_attempt,deskEnded:row.desk_ended,
+  return {sensorLost:row.sensor_lost??null,sensorStale,deskPhase,deskLate,deskMissed,deskStart,deskTaken:row.desk_taken,deskAttempt:row.desk_attempt,deskEnded:row.desk_ended,
     timedA:row.timed_a,timedB:row.timed_b,familySeconds:familyDeadline===null?null:Math.max(0,Math.ceil((familyDeadline-now)/1000)),
     deskSeconds:["waiting","owned","attempted"].includes(deskPhase)?Math.max(0,Math.ceil((deskDeadline-now)/1000)):null,
     run:row.run,now,started:row.started,sampleObservedAt:row.started+index*interval,samples:values.slice(0,index+1),sampleMs:interval,totalSamples:values.length,
@@ -180,7 +182,8 @@ async function handle(request,env){
       if(role!=="D")return error("Przełącz na fikcyjny Dyżur.",403);
       const state=response(row,now);
       const gate=({ "desk-accept":"waiting","desk-attempt":"owned","desk-confirm":"attempted","desk-fail":"attempted" })[action];
-      if(state.deskPhase!==gate)return error("Ten krok nie jest już dostępny.",409);
+      const lateResult=(action==="desk-confirm"||action==="desk-fail")&&state.deskPhase==="no_result"&&row.desk_attempt!=null;
+      if(state.deskPhase!==gate&&!lateResult)return error("Ten krok nie jest już dostępny.",409);
       const old=action==="desk-accept"?"desk_taken IS NULL":action==="desk-attempt"?"desk_taken IS NOT NULL AND desk_attempt IS NULL":"desk_attempt IS NOT NULL";
       const set=action==="desk-accept"?"desk_taken=?":action==="desk-attempt"?"desk_attempt=?":
         action==="desk-confirm"?"desk_ended=?,desk_result='confirmed'":"desk_ended=?,desk_result='failed'";
@@ -251,7 +254,7 @@ const page=String.raw`<!doctype html>
 <p class="notice" id="lateA" hidden>Spóźniony alert: sprawa jest już u opiekuna B. Nie możesz jej przejąć.</p>
 <p class="demo-timer" id="demoTimer" hidden></p><p class="network" id="network" role="status" hidden></p><div class="actions" id="actions"><button id="primary" hidden></button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="failedContact" class="secondary" hidden>Nie udało się skontaktować</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button></div>
 <div id="showTimeline" hidden><h3>Oś zdarzeń</h3><ol class="timeline" id="timeline"></ol></div>
-<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
+<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
 <section class="scanner" id="scanner" data-signal="idle" aria-label="Skaner sygnału demonstracyjnego">
 <div><span class="scanner-kicker">SYGNAŁ Z SYMULATORA</span><strong>Skaner CGM</strong><small id="signalText">Gotowy do symulacji</small></div>
 <svg class="radial-eq" viewBox="0 0 120 120" aria-hidden="true">
@@ -341,8 +344,8 @@ function controls(){
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
  for(const id of Object.keys(presets))el(id).disabled=busy||!online;
- const action=playing?null:role==="D"?(deskAction[model?.deskPhase]||null):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
- const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action];}
+ const action=playing?null:role==="D"?(deskAction[model?.deskPhase]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
+ const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
  const timer=el("demoTimer");
  const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft;
  timer.hidden=!online||seconds==null;
@@ -411,7 +414,7 @@ function plot(v){
 function render(v){
  model=v;
  const variant=v.scenario||"";
- const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.sensorLost,variant].join(":");
+ const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,variant].join(":");
  if(el("statusCard").dataset.copyKey!==copyKey){
    el("statusCard").dataset.copyKey=copyKey;el("statusCard").dataset.phase=v.phase;
    const [heading,detail]=copy[v.phase]||copy.idle;
@@ -425,7 +428,11 @@ function render(v){
      v.phase==="accepted"&&v.acceptedBy===role&&carer&&!variant?"Zapisz wynik próby kontaktu.":
      v.phase==="backup"&&v.failedA?"Opiekun A nie nawiązał kontaktu. Alert czeka teraz na B.":
      v.phase==="backup"&&v.timedA?"Opiekun A nie zapisał wyniku po przejęciu. Sprawa jest teraz u B.":detail;
-   if(v.deskPhase){[el("headline").textContent,el("detail").textContent]=deskCopy[v.deskPhase];}
+   if(v.deskPhase){
+     [el("headline").textContent,el("detail").textContent]=deskCopy[v.deskPhase];
+     if(v.deskLate)el("headline").textContent+=" (po terminie)";
+     if(v.deskPhase==="no_result"&&v.deskAttempt)el("detail").textContent="Termin minął. Dyżur może jeszcze zapisać wynik, ale zostanie oznaczony jako spóźniony. Do tego czasu sprawa pozostaje otwarta.";
+   }
  }
  el("scenarioTag").hidden=!variant;
  if(variant)el("scenarioTag").textContent=labels[variant]+(v.scenarioComplete?" · koniec pokazu":" · odtwarzanie demo");
@@ -447,13 +454,13 @@ function render(v){
  el("readingLabel").textContent=stale?"Ostatni dostępny odczyt":"Odczyt z symulatora";
  el("sampleClock").hidden=!stale;
  if(stale&&v.sampleObservedAt)el("sampleClock").textContent="Godzina ostatniej próbki: "+tz.format(v.sampleObservedAt);
- for(const id of ["sensorLost","received","backupAt","accepted","contacted","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskEnded"]){
+ for(const id of ["sensorLost","received","backupAt","accepted","contacted","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"]){
    const value=v[id];
    el(id).textContent=value?tz.format(value)+(id==="accepted"||id==="contacted"?" · "+dur.format((value-v.received)/1000)+" s":""):"—";
  }
  el("backupRow").hidden=!v.backupAt;
- for(const id of ["sensorLost","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskEnded"])el(id+"Row").hidden=!v[id];
- el("deskEndedLabel").textContent=v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu";
+ for(const id of ["sensorLost","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"])el(id+"Row").hidden=!v[id];
+ el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
  plot(v);if(stale)el("sampleInfo").textContent="Trend zatrzymany";controls();
 }
