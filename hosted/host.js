@@ -1,0 +1,133 @@
+// Hosted build glue (inlined by hosted/build.mjs before the app script).
+// Runs worker/index.js in the browser on hosted/minisql.js, keeps the viewer's
+// demo row in their private Claude artifact store (data/users/<id>/glukocare),
+// and follows changes made from the same account on other devices.
+(() => {
+  const MIGRATIONS = __MIGRATIONS__;
+  const ORIGIN = "https://glukocare.demo";
+  const store = createMiniDb();
+  for (const sql of MIGRATIONS) store.exec(sql);
+  const env = { DB: { prepare(q) { const s = store.prepare(q); return { bind(...a) { return { first: async () => s.get(...a) ?? null, run: async () => ({ meta: s.run(...a) }) }; } }; } } };
+
+  if (typeof Response.json !== "function") {
+    Response.json = (data, init = {}) => {
+      const h = new Headers(init.headers);
+      if (!h.has("Content-Type")) h.set("Content-Type", "application/json");
+      return new Response(JSON.stringify(data), { ...init, headers: h });
+    };
+  }
+
+  const notes = {
+    db: "Wersja hostowana w Claude. Stan demo jest zapisany prywatnie na Twoim koncie, więc te same widoki działają na Twoich innych urządzeniach.",
+    local: "Wersja hostowana w Claude bez zapisu na koncie: stan demo istnieje tylko w tej karcie i zniknie po jej zamknięciu.",
+    save: "Nie udało się zapisać stanu demo na koncie. Ta karta działa dalej, ale inne urządzenia mogą go nie widzieć.",
+    sync: "Utracono połączenie z zapisem na koncie. Ta karta działa dalej, ale zmiany z innych urządzeń mogą nie docierać.",
+  };
+  const canon = v => JSON.stringify(v, v && typeof v === "object" ? Object.keys(v).sort() : undefined);
+  let owner = "local-viewer", docRef = null, synced = "null", saving = Promise.resolve();
+  let mode = "loading";
+
+  function apply(body) {
+    const row = body && body.row;
+    if (!row || typeof row !== "object" || row.owner !== owner) return;
+    store.putRow("demo", row);
+    synced = canon(store.getRow("demo", owner));
+  }
+  function persist() {
+    if (!docRef) return;
+    const row = store.getRow("demo", owner);
+    const now = canon(row);
+    if (!row || now === synced) return;
+    synced = now;
+    saving = saving.then(() => docRef.set({ row, savedAt: Date.now() })).catch(() => note("save"));
+  }
+
+  const ready = new Promise(resolve => {
+    let settled = false;
+    const finish = m => { if (settled) return; settled = true; mode = m; resolve(m); note(m); };
+    setTimeout(() => finish("local"), 8000);
+    (async () => {
+      const use = window.claude && window.claude.use;
+      if (!use) return finish("local");
+      const [db, user] = await Promise.all([use("db"), use("user")]);
+      const id = user ? await user.id() : null;
+      if (!db || !id || settled) return finish("local");
+      const ref = db.doc("data/users/" + id + "/glukocare");
+      const snap = await ref.get();
+      if (settled) return;
+      owner = id; docRef = ref;
+      if (snap.exists) apply(snap.data());
+      ref.onSnapshot(s => {
+        if (s.metadata.hasPendingWrites || !s.exists) return;
+        const body = s.data();
+        if (body && body.row && canon(body.row) !== synced) apply(body);
+      }, () => note("sync"));
+      finish("db");
+    })().catch(() => finish("local"));
+  });
+
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, opts = {}) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (!url.startsWith("/api/")) return realFetch(input, opts);
+    await ready;
+    const method = (opts.method || "GET").toUpperCase();
+    const h = new Map();
+    for (const [k, v] of Object.entries(opts.headers || {})) h.set(k.toLowerCase(), String(v));
+    h.set("oai-authenticated-user-id", owner);
+    if (method !== "GET") h.set("origin", ORIGIN);
+    const req = { url: ORIGIN + url, method, headers: { get: k => h.get(String(k).toLowerCase()) ?? null }, text: async () => opts.body == null ? "" : String(opts.body) };
+    const res = await window.glukoWorker.fetch(req, env);
+    persist();
+    return res;
+  };
+
+  // The tabs use #pacjent, #opiekun, #rezerwowy, #dyzur here; the app reads its role once.
+  addEventListener("hashchange", () => location.reload());
+
+  function note(kind) {
+    const text = notes[kind];
+    if (!text) return;
+    const put = () => {
+      let p = document.getElementById("hostedNote");
+      if (!p) {
+        p = document.createElement("p");
+        p.id = "hostedNote"; p.className = "notice"; p.setAttribute("role", "status");
+        document.querySelector("footer")?.prepend(p);
+      }
+      p.textContent = text;
+    };
+    document.readyState === "loading" ? addEventListener("DOMContentLoaded", put) : put();
+  }
+
+  // FHIR preview: no new address can be opened here, so show the bundle in a dialog.
+  addEventListener("DOMContentLoaded", () => {
+    const link = document.querySelector('a[href="/api/demo/fhir"]');
+    if (!link) return;
+    link.removeAttribute("target");
+    link.addEventListener("click", async e => {
+      e.preventDefault();
+      const dlg = document.createElement("dialog");
+      dlg.className = "fhir-dialog";
+      dlg.setAttribute("aria-label", "Podgląd danych FHIR demo");
+      const pre = document.createElement("pre"), row = document.createElement("div");
+      const copy = document.createElement("button"), close = document.createElement("button");
+      copy.textContent = "Kopiuj"; close.textContent = "Zamknij"; close.className = "secondary";
+      row.className = "fhir-actions"; row.append(copy, close);
+      pre.textContent = "Wczytywanie…";
+      dlg.append(row, pre);
+      document.body.append(dlg);
+      close.onclick = () => dlg.close();
+      dlg.addEventListener("close", () => dlg.remove());
+      dlg.showModal();
+      try {
+        const text = JSON.stringify(await (await fetch("/api/demo/fhir")).json(), null, 2);
+        pre.textContent = text;
+        copy.onclick = async () => {
+          try { await navigator.clipboard.writeText(text); copy.textContent = "Skopiowano"; }
+          catch { copy.textContent = "Nie udało się skopiować"; }
+        };
+      } catch { pre.textContent = "Nie udało się wczytać danych demo."; }
+    });
+  });
+})();

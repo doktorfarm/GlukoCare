@@ -24,14 +24,23 @@ node local.mjs
 
 Otwórz http://127.0.0.1:8787. Role można przełączać w kartach tej samej przeglądarki. Serwer wyłącznie lokalny, bez kluczy, kont i dostępu z innych urządzeń. Baza jest w pamięci, więc zatrzymanie procesu usuwa stan demo. Nie wystawiaj lokalnego adaptera do sieci: podstawia on jeden testowy identyfikator tylko po to, aby nie potrzebować logowania w tym pakiecie.
 
+## Wersja hostowana w Claude
+`node hosted/build.mjs` buduje do `hosted/dist/` wersję demo, którą można opublikować jako artefakt Claude (`index.html` i `worker.js`). To ten sam `worker/index.js`, uruchomiony w przeglądarce:
+- zapytania SQL obsługuje `hosted/minisql.js`, mały silnik z dokładnie tym podzbiorem SQL, którego używa worker; nieobsługiwane zapytanie kończy się błędem;
+- stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez zapisu na koncie demo działa tylko w bieżącej karcie i mówi o tym na stronie;
+- widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`; podgląd FHIR otwiera się w okienku.
+
+`node tests/hosted.mjs` porównuje silnik z prawdziwym SQLite i uruchamia na nim cały zestaw `tests/smoke.mjs`. Zapis na koncie działa w trybie „ostatni zapis wygrywa”: dwie osoby klikające na dwóch urządzeniach w tej samej chwili nie mają tu takiej gwarancji jak atomowe zapytania w D1.
+
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs` na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
+- `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.
 - `CLAUDE.md`: zakres, reguły bezpieczeństwa i kryteria odbioru.
 
