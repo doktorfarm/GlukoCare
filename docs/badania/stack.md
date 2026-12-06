@@ -1,0 +1,24 @@
+# Stos technologiczny: obecny i proponowany kierunek
+
+To propozycja do decyzji właściciela, nie wybór dokonany. Agent `glukocare-badania` dopisuje tu decyzje z datą.
+
+## Obecnie (prototyp)
+- `worker/index.js` to jeden plik w stylu Cloudflare Worker: API, strona HTML i logika przepływu alertów.
+- Pozostałe elementy:
+  - baza SQLite/D1 z migracjami w `drizzle/`;
+  - lokalny adapter `local.mjs` na `node:sqlite`;
+  - wersja hostowana w `hosted/`, czyli ten sam worker w przeglądarce na `minisql`;
+  - testy `tests/smoke.mjs` i `tests/hosted.mjs` bez zależności npm, CI na Node 24, publikacja demo na GitHub Pages.
+
+## Kierunek dla wersji badawczej (propozycja, kolejność wg wartości dla badania)
+1. **Moduł metryk CGM** (czyste funkcje, bez zależności): TIR, TBR (<70 i <54 mg/dl), TAR (>180 i >250 mg/dl), średnia, GMI, CV, odsetek aktywności sensora. Definicje i progi z `wytyczne.md` są zapisane jako wersjonowana konfiguracja ze źródłem. Testy obejmują granice zakresów, luki w danych i jednostki (mg/dl i mmol/l).
+2. **Eksport FHIR zgodny z HL7 CGM IG 1.0.0**: obecny eksport demo przechodzi na profile IG, czyli surowe odczyty i obserwacje podsumowań. Dochodzi walidacja zgodności z profilami w testach, na danych syntetycznych.
+3. **Pseudonimizacja i eksport do badania**: stały pseudonim na uczestnika, minimalny zestaw pól, wersja definicji metryk w każdym eksporcie, format CSV i FHIR Bundle.
+4. **Ślad audytowy**: kto, co i kiedy zobaczył lub zmienił. Wpisy wyłącznie dopisywane. Rozszerza istniejącą historię zdarzeń alertu.
+5. **Role i dostęp**: dziecko, rodzic, zespół, badacz. Badacz widzi tylko dane pseudonimizowane.
+6. **Import (dopiero po bramce 2)**: odczyty CGM przez FHIR (`$submit-cgm-bundle`, SMART on FHIR) albo eksport plików z platform producentów. Bez kluczy w repozytorium.
+
+## Otwarte decyzje właściciela
+- Gdzie ma działać wersja z prawdziwymi danymi: serwery szpitala, chmura w UE czy dalej Cloudflare z regionem UE. Każda opcja ma inne konsekwencje dla umowy powierzenia i DPIA.
+- Czy zostajemy przy jednym pliku workera, czy wydzielamy moduły. Rekomendacja: wydzielić tylko moduł metryk i eksport, reszta bez zmian.
+- Czy do zbierania danych badawczych użyć narzędzia, którego klinika już używa (np. systemu eCRF uczelni), a GlukoCare traktować tylko jako źródło metryk i eksportu.
