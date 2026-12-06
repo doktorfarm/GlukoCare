@@ -1,0 +1,1 @@
+ALTER TABLE demo ADD COLUMN sensor_lost INTEGER;
