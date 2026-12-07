@@ -330,7 +330,7 @@ async function handle(request,env){
 }
 export default {async fetch(request,env){try{return await handle(request,env);}catch{return error("Serwer demo jest chwilowo niedostępny.",503);}}};
 const page=String.raw`<!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#eff5ff">
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18">
 <title>GlukoCare • Na żywo</title>
 <style>
 :root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -356,20 +356,76 @@ const page=String.raw`<!doctype html>
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
 .showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
-.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 14px}.agp-figure{margin:8px 0 0}.agp{width:100%;height:auto;display:block;touch-action:pan-y}.agp-outer{fill:#6949d3;fill-opacity:.16;stroke:none}.agp-inner{fill:#6949d3;fill-opacity:.38;stroke:none}.agp-median{fill:none;stroke:#4a2fb8;stroke-width:2;stroke-linejoin:round}.agp-guide{stroke:#9aa6bd;stroke-width:1;stroke-dasharray:3 3}.agp-cursor{stroke:#33405e;stroke-width:1}.agp-axis{fill:#52647e;font:600 10px system-ui,sans-serif}.agp-key{margin:0 0 4px;font-size:.75rem;color:#52647e;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.agp-key .k{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:6px}.agp-key i{display:inline-block;width:14px;height:8px;border-radius:2px}.agp-grid{stroke:#e3e8f1;stroke-width:1}.k-guide{height:0!important;border-top:1px dashed #9aa6bd;border-radius:0!important}.k-outer{background:#6949d329}.k-inner{background:#6949d361}.k-median{height:2px!important;background:#4a2fb8}.agp-readout{margin:4px 0 0;font-size:.8125rem;color:#33405e;min-height:2.6em}.agp-table summary{font-size:.8125rem;color:#234da0;cursor:pointer}.agp-table table{width:100%;border-collapse:collapse;font-size:.75rem;margin-top:4px}.agp-table td,.agp-table th{padding:2px 4px;text-align:right;border-bottom:1px solid #e6ebf4}.agp-table td:first-child,.agp-table th:first-child{text-align:left}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}</style></head>
+.research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 14px}.agp-figure{margin:8px 0 0}.agp{width:100%;height:auto;display:block;touch-action:pan-y}.agp-outer{fill:#6949d3;fill-opacity:.16;stroke:none}.agp-inner{fill:#6949d3;fill-opacity:.38;stroke:none}.agp-median{fill:none;stroke:#4a2fb8;stroke-width:2;stroke-linejoin:round}.agp-guide{stroke:#9aa6bd;stroke-width:1;stroke-dasharray:3 3}.agp-cursor{stroke:#33405e;stroke-width:1}.agp-axis{fill:#52647e;font:600 10px system-ui,sans-serif}.agp-key{margin:0 0 4px;font-size:.75rem;color:#52647e;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.agp-key .k{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:6px}.agp-key i{display:inline-block;width:14px;height:8px;border-radius:2px}.agp-grid{stroke:#e3e8f1;stroke-width:1}.k-guide{height:0!important;border-top:1px dashed #9aa6bd;border-radius:0!important}.k-outer{background:#6949d329}.k-inner{background:#6949d361}.k-median{height:2px!important;background:#4a2fb8}.agp-readout{margin:4px 0 0;font-size:.8125rem;color:#33405e;min-height:2.6em}.agp-table summary{font-size:.8125rem;color:#234da0;cursor:pointer}.agp-table table{width:100%;border-collapse:collapse;font-size:.75rem;margin-top:4px}.agp-table td,.agp-table th{padding:2px 4px;text-align:right;border-bottom:1px solid #e6ebf4}.agp-table td:first-child,.agp-table th:first-child{text-align:left}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}
+/* Dark theme (GlukoCare Studio). Overrides the light rules above; logic and markup ids are unchanged. */
+:root{color-scheme:dark;--text:#ece9fb;--muted:#aca6cc;--blue:#7c4ddb;--line:#2e2950;--red:#ff8fa3;--panel:#16132bcc;--panel-solid:#16132b;--edge:#a78bfa2e;--accent:#a78bfa;--magenta:#e879f9}
+html{background:#0b0a18}
+body{color:var(--text);background-color:transparent;background:radial-gradient(ellipse at 85% -10%,#5b21b655,transparent 55%),radial-gradient(ellipse at 0 100%,#a21caf33,transparent 50%),#0b0a18}
+.card,.scanner{background:var(--panel);border:1px solid var(--edge);box-shadow:0 18px 40px #0007,inset 0 1px 0 #ffffff0d;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.intro h1{background:linear-gradient(100deg,#f5f3ff 30%,#e9b6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.intro p,.sub,.label,.trend-meta,.scanner small,.scanner[data-signal="scan"] small,.scenario-tag,.notice,.metrics,.audit,.cohort,.agp-readout,.agp-key,.timeline li,.steps,.steps li,footer{color:var(--muted)}
+h2,h3,.value,.steps strong,.scanner strong,.timeline strong{color:var(--text)}
+.label,.scanner .scanner-kicker{color:#c4b5fd}
+.logo{background:linear-gradient(140deg,#8b5cf6,#d946ef);box-shadow:0 0 18px #c026d366}
+.badge,.pill{background:#a78bfa1f;color:#ddd6fe;border:1px solid var(--edge)}
+.tabs{background:#16132b99;border:1px solid var(--edge)}
+.tabs a{color:#bdb6dd}
+.tabs a[aria-current="page"]{background:linear-gradient(140deg,#7c3aed,#c026d3);color:#fff;box-shadow:0 4px 16px #a21caf55}
+button{background:linear-gradient(140deg,#7c3aed,#b324c8);color:#fff}
+button.secondary{background:#a78bfa1f;color:#e4dcff;border:1px solid var(--edge)}
+a:focus-visible,button:focus-visible{outline-color:#e879f9}
+.lablink,.agp-table summary{color:#c4b5fd}
+.network{color:var(--red)}
+.pipeline li,#stages li{background:#ffffff0d;color:#aca6cc}
+.pipeline .on{background:#7c3aed40;color:#ede9fe}
+#stages li[data-state="now"]{background:linear-gradient(140deg,#7c3aed,#b324c8);color:#fff}
+#stages li[data-state="done"]{background:#2dd4bf1f;color:#99f6e4}
+#stages li[data-state="missed"]{background:#ffffff0a;color:#8a84a8}
+.owner{background:#f43f5e24;color:#fecdd3}
+.owner[data-state="closed"]{background:#2dd4bf1f;color:#99f6e4}
+.alertcard[data-phase="alert"],.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f43f5e66;background:linear-gradient(160deg,#4c0519aa,var(--panel) 70%)}
+.alertcard[data-phase="sensor_stale"]{border-color:#fbbf2466;background:linear-gradient(160deg,#4a3410aa,var(--panel) 70%)}
+.alertcard[data-desk="confirmed"]{border-color:var(--edge);background:var(--panel)}
+.scanner{background:radial-gradient(ellipse at 87% 45%,#7c3aed33 0,transparent 60%),var(--panel)}
+.scanner[data-signal="alert"]{background:radial-gradient(ellipse at 87% 45%,#e11d4833 0,transparent 60%),var(--panel);border-color:#f43f5e66}
+.scanner[data-signal="alert"] small{color:var(--red)}
+.eq-grid{stroke:#a78bfa44}.radial-bar{stroke:#a78bfa}.eq-core{fill:#1d1838;stroke:#a78bfa55}.eq-wave{stroke:#e9d5ff}
+.scanner[data-signal="alert"] .radial-bar{stroke:#fb7185}.scanner[data-signal="ack"] .radial-bar{stroke:#c4b5fd}
+.flow-svg text{fill:#d6d1f0}.flow-line{stroke:#ffffff1f}.flow-move{stroke:#e879f9}.node-body{fill:#1d1838;stroke:#a78bfa66}.node-icon{stroke:#ddd6fe}
+.flow-card:is([data-flow="monitoring"],[data-flow="alert"],[data-flow="accepted"],[data-flow="contacted"]) .feed,.flow-card:is([data-flow="alert"],[data-flow="accepted"],[data-flow="contacted"]) .out{stroke:#c084fc}
+.flow-card:is([data-flow="accepted"],[data-flow="contacted"]) .reply{stroke:#e879f9}
+.chart line{stroke:#ffffff14}.chart path{stroke:#c4b5fd}.chart circle{fill:#16132b;stroke:#e879f9}.chart .axis{fill:#aca6cc}
+.reading-card[data-stale="true"] .value{color:#9b95b8}
+.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#8a84a8}
+.demo-timer{color:#d8b4fe}
+.preset-grid button{background:#a78bfa14;color:#ede9fe;border:1px solid var(--edge);display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.preset-grid button:hover{background:#a78bfa26}
+.preset-grid button small{font-weight:500;font-size:.8125rem;line-height:1.35;color:var(--muted)}
+.preset-variant{color:#d8b4fe}
+.timeline li{border-bottom-color:#ffffff12}.timeline time{color:#d8b4fe}
+.steps li{border-color:#ffffff12}
+.export-out{background:#0b0a18;color:#ddd6fe;border:1px solid var(--edge)}
+.agp-outer{fill:#a78bfa;fill-opacity:.2}.agp-inner{fill:#a78bfa;fill-opacity:.45}.agp-median{stroke:#f0abfc}.agp-grid{stroke:#ffffff14}.agp-guide{stroke:#8a84a8}.agp-cursor{stroke:#ece9fb}.agp-axis{fill:#aca6cc}
+.k-outer{background:#a78bfa33}.k-inner{background:#a78bfa73}.k-median{background:#f0abfc}.k-guide{border-top-color:#8a84a8}
+.agp-table td,.agp-table th{border-bottom-color:#ffffff12}
+/* Reading card wave: decorative, colour follows the real state set in data-wave. */
+.reading-card{position:relative;overflow:hidden;isolation:isolate}
+.reading-card>.wave{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;opacity:.9}
+.reading-card[data-wave="alert"]{border-color:#f43f5e66}
+.reading-card[data-wave="stale"],.reading-card[data-wave="lost"]{border-color:#8a84a855}
+/* TIR stacked bar per synthetic participant. */
+.agp-figure{max-width:560px}
+.tir{display:flex;gap:2px;height:12px;margin:6px 0 2px;border-radius:4px;overflow:hidden;max-width:420px}
+.tir i{display:block;min-width:0}
+.t-vlow,.tk-vlow{background:#b4233f}.t-low,.tk-low{background:#fb7185}.t-in,.tk-in{background:#34d399}.t-high,.tk-high{background:#fbbf24}.t-vhigh,.tk-vhigh{background:#f97316}
+.tir-key{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0;list-style:none;font-size:.75rem;color:var(--muted)}
+.tir-key li{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.tir-key i{width:10px;height:10px;border-radius:2px;display:inline-block}
+/* Wide screens: two columns, researcher panel and header full width. */
+@media(min-width:1024px){main{max-width:1180px}.cohort{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;padding-left:0;list-style:none}.cohort li{background:#ffffff08;border:1px solid var(--edge);border-radius:16px;padding:12px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;align-items:start}}
+</style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
-<section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
-<p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
-<p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
-<div class="preset-grid">
-<button id="goQuick">Szybka reakcja</button><button id="goDelivery">Alert nie dotarł</button>
-<button id="goContact">Przejęty bez kontaktu</button><button id="goSensor">Utrata danych z sensora</button>
-<button id="goDesk">Eskalacja do dyżuru</button>
-</div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
-
-
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport trafia do dziennika dostępu. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
@@ -377,10 +433,23 @@ const page=String.raw`<!doctype html>
 <p class="notice" id="researchMsg" role="status" hidden></p><a class="lablink" id="exportDownload" hidden>Pobierz plik</a><pre class="export-out" id="exportOut" hidden></pre>
 <h3>Zestaw syntetyczny: 14 dni, 4 fikcyjne osoby</h3>
 <p class="sub">Krzywe wygenerowane programowo do pokazu metryk na pełnym okresie. Nie pochodzą od prawdziwych osób i nie modelują fizjologii.</p>
+<ul class="tir-key" aria-label="Legenda pasków: odsetek odczytów w zakresach mg/dL"><li><i class="tk-vlow"></i>&lt;54</li><li><i class="tk-low"></i>54–69</li><li><i class="tk-in"></i>70–180</li><li><i class="tk-high"></i>181–250</li><li><i class="tk-vhigh"></i>&gt;250</li></ul>
 <ul class="cohort" id="cohort"><li>Wczytywanie…</li></ul>
 <div class="actions"><button id="exportCohort" class="secondary">Eksport CSV zestawu</button></div>
 <p class="notice" id="cohortMsg" role="status" hidden></p><a class="lablink" id="cohortDownload" hidden>Pobierz plik</a><pre class="export-out" id="cohortOut" hidden></pre>
 <h3>Dziennik dostępu</h3><ol class="audit" id="audit"></ol></section>
+<div class="cols"><div class="col">
+<section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
+<p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
+<p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
+<div class="preset-grid">
+<button id="goQuick">Szybka reakcja<small>A odbiera alert, przejmuje go i potwierdza kontakt.</small></button><button id="goDelivery">Alert nie dotarł<small>Błąd dostawy do A. Alert przejmuje B; spóźniony A tylko podgląda sprawę.</small></button>
+<button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button><button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
+<button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
+</div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
+
+
+
 <section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p></div>
 <ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
 <p class="scenario-tag" id="scenarioTag" hidden></p>
@@ -391,14 +460,15 @@ const page=String.raw`<!doctype html>
 <section class="scanner" id="scanner" data-signal="idle" aria-label="Skaner sygnału demonstracyjnego">
 <div><span class="scanner-kicker">SYGNAŁ Z SYMULATORA</span><strong>Skaner CGM</strong><small id="signalText">Gotowy do symulacji</small></div>
 <svg class="radial-eq" viewBox="0 0 120 120" aria-hidden="true">
-<defs><radialGradient id="halo"><stop offset="0" stop-color="#f6f1ff"/><stop offset=".58" stop-color="#eae1ff"/><stop offset="1" stop-color="#f5f0ff" stop-opacity="0"/></radialGradient></defs>
+<defs><radialGradient id="halo"><stop offset="0" stop-color="#7c3aed" stop-opacity=".45"/><stop offset=".58" stop-color="#5b21b6" stop-opacity=".25"/><stop offset="1" stop-color="#2e1065" stop-opacity="0"/></radialGradient></defs>
 <circle cx="60" cy="60" r="58" fill="url(#halo)"/><circle class="eq-grid" cx="60" cy="60" r="49"/><circle class="eq-grid" cx="60" cy="60" r="39"/>
 <g transform="rotate(0 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.68;--rate:720ms;--lag:-0ms"/></g><g transform="rotate(15 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.89;--rate:816ms;--lag:-131ms"/></g><g transform="rotate(30 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.99;--rate:912ms;--lag:-262ms"/></g><g transform="rotate(45 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.84;--rate:1008ms;--lag:-393ms"/></g><g transform="rotate(60 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.65;--rate:1104ms;--lag:-524ms"/></g><g transform="rotate(75 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.67;--rate:720ms;--lag:-655ms"/></g><g transform="rotate(90 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.35;--hi:0.88;--rate:816ms;--lag:-786ms"/></g><g transform="rotate(105 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.53;--hi:0.99;--rate:912ms;--lag:-917ms"/></g><g transform="rotate(120 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.35;--hi:0.86;--rate:1008ms;--lag:-1048ms"/></g><g transform="rotate(135 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.53;--hi:0.66;--rate:1104ms;--lag:-1179ms"/></g><g transform="rotate(150 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.36;--hi:0.66;--rate:720ms;--lag:-1310ms"/></g><g transform="rotate(165 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.52;--hi:0.86;--rate:816ms;--lag:-1441ms"/></g><g transform="rotate(180 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.36;--hi:0.99;--rate:912ms;--lag:-1572ms"/></g><g transform="rotate(195 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.51;--hi:0.87;--rate:1008ms;--lag:-1703ms"/></g><g transform="rotate(210 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.37;--hi:0.67;--rate:1104ms;--lag:-1834ms"/></g><g transform="rotate(225 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.50;--hi:0.66;--rate:720ms;--lag:-1965ms"/></g><g transform="rotate(240 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.38;--hi:0.85;--rate:816ms;--lag:-2096ms"/></g><g transform="rotate(255 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.49;--hi:0.99;--rate:912ms;--lag:-2227ms"/></g><g transform="rotate(270 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.39;--hi:0.89;--rate:1008ms;--lag:-2358ms"/></g><g transform="rotate(285 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.48;--hi:0.68;--rate:1104ms;--lag:-2489ms"/></g><g transform="rotate(300 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.40;--hi:0.65;--rate:720ms;--lag:-2620ms"/></g><g transform="rotate(315 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.47;--hi:0.83;--rate:816ms;--lag:-2751ms"/></g><g transform="rotate(330 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.41;--hi:0.99;--rate:912ms;--lag:-2882ms"/></g><g transform="rotate(345 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.46;--hi:0.90;--rate:1008ms;--lag:-3013ms"/></g>
 <rect class="eq-core" x="42" y="42" width="36" height="36" rx="13"/><path class="eq-wave" d="M47 61h6l4-7 5 13 4-6h7"/>
 </svg></section>
-<section class="card reading-card" id="readingCard" aria-label="Odczyt demonstracyjny"><div class="row"><div><p class="label" id="readingLabel">Odczyt z symulatora</p><div class="value"><span id="value">—</span> <small>mg/dL</small></div></div><span class="pill" id="networkBadge">Łączenie…</span></div>
+</div><div class="col">
+<section class="card reading-card" id="readingCard" aria-label="Odczyt demonstracyjny" data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"></canvas><div class="row"><div><p class="label" id="readingLabel">Odczyt z symulatora</p><div class="value"><span id="value">—</span> <small>mg/dL</small></div></div><span class="pill" id="networkBadge">Łączenie…</span></div>
 <svg id="trendChart" class="chart" viewBox="0 0 400 155" role="img" aria-label="Wykres fikcyjnych odczytów">
-<defs><clipPath id="reveal"><rect id="trendReveal" x="30" y="0" width="0" height="135"/></clipPath><linearGradient id="trendArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#7c5ce2" stop-opacity=".24"/><stop offset="1" stop-color="#aa91ef" stop-opacity=".02"/></linearGradient></defs>
+<defs><clipPath id="reveal"><rect id="trendReveal" x="30" y="0" width="0" height="135"/></clipPath><linearGradient id="trendArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c084fc" stop-opacity=".34"/><stop offset="1" stop-color="#7c3aed" stop-opacity=".02"/></linearGradient></defs>
 <line x1="33" x2="390" y1="19" y2="19"/><line x1="33" x2="390" y1="64" y2="64"/><line x1="33" x2="390" y1="109" y2="109"/>
 <g class="axis"><text x="1" y="23">110</text><text x="8" y="68">85</text><text x="8" y="113">60</text><text x="34" y="145">0 s</text><text x="196" y="145">4 s</text><text x="360" y="145">8 s</text></g>
 <g clip-path="url(#reveal)"><path id="trendFill" class="trend-fill"/><path id="history"/><g id="sampleMarkers"></g></g><circle id="point" r="4.3" visibility="hidden"/></svg>
@@ -408,7 +478,7 @@ const page=String.raw`<!doctype html>
 <section class="card flow-card" id="flowGraph" data-flow="idle" aria-label="Schemat przepływu zdarzenia">
 <div class="row"><div><p class="label">PRZEPŁYW ZDARZENIA</p><h2>Od sensora do reakcji</h2></div></div>
 <svg class="flow-svg" viewBox="0 0 420 146" aria-hidden="true">
-<defs><radialGradient id="nodeGlow"><stop offset="0" stop-color="#c5b4ff" stop-opacity=".85"/><stop offset="1" stop-color="#eee7ff" stop-opacity="0"/></radialGradient></defs>
+<defs><radialGradient id="nodeGlow"><stop offset="0" stop-color="#c084fc" stop-opacity=".7"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient></defs>
 <path class="flow-line feed" d="M61 70H157"/><path class="flow-line out" d="M194 70C250 70 247 37 318 37M194 70c56 0 53 43 124 43"/><path class="flow-line reply" d="M323 118c-77 0-84-30-135-39"/>
 <path class="flow-move feed" pathLength="100" d="M61 70H157"/><path class="flow-move out" pathLength="100" d="M194 70C250 70 247 37 318 37"/><path class="flow-move out" pathLength="100" d="M194 70c56 0 53 43 124 43"/><path class="flow-move reply" pathLength="100" d="M323 118c-77 0-84-30-135-39"/>
 <g class="flow-node sensor-node" transform="translate(46 70)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-9 0h5l2-5 4 9 2-4h5"/><text x="0" y="35" text-anchor="middle">Sensor</text></g>
@@ -418,6 +488,7 @@ const page=String.raw`<!doctype html>
 </svg>
 <p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
 </section>
+</div></div>
 <footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <a class="lablink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</footer></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -644,10 +715,51 @@ function render(v){
  for(const id of ["sensorLost","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"])el(id+"Row").hidden=!v[id];
  el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
+ setWave(waveState(v,online));
  plot(v);if(stale)el("sampleInfo").textContent="Trend zatrzymany";controls();
 }
+// Decorative wave behind the reading card. Its colour and motion come only from the real state:
+// open alert, someone owns it, flow closed, sensor data stale, server unreachable. It never implies an outcome.
+const WAVE={idle:[139,92,246,.3,.6,9],monitoring:[167,139,250,.5,1,11],owned:[192,132,252,.5,.8,10],alert:[251,113,133,.6,1.8,15],closed:[94,234,212,.35,.4,6],stale:[148,143,170,.35,0,3],lost:[148,143,170,.25,0,3]};
+function waveState(v,ok){
+ if(!ok)return "lost";
+ if(v?.sensorStale)return "stale";
+ const desk=v?.deskPhase;
+ if(desk)return desk==="confirmed"?"closed":desk==="owned"||desk==="attempted"?"owned":"alert";
+ const phase=v?.phase;
+ return phase==="contacted"?"closed":phase==="accepted"?"owned":["alert","backup","unclaimed","no_contact"].includes(phase)?"alert":phase==="monitoring"?"monitoring":"idle";
+}
+const waveCanvas=el("wave"),waveCtx=waveCanvas.getContext?.("2d");
+let waveRaf=0,waveT=0,waveLast=0;
+function drawWave(){
+ const [r,g,b,a,,amp]=WAVE[el("readingCard").dataset.wave]||WAVE.idle;
+ const dpr=Math.min(2,globalThis.devicePixelRatio||1),w=waveCanvas.clientWidth,h=waveCanvas.clientHeight;
+ if(!w||!h)return;
+ if(waveCanvas.width!==Math.round(w*dpr)||waveCanvas.height!==Math.round(h*dpr)){waveCanvas.width=Math.round(w*dpr);waveCanvas.height=Math.round(h*dpr);}
+ waveCtx.setTransform(dpr,0,0,dpr,0,0);waveCtx.clearRect(0,0,w,h);
+ for(let k=2;k>=0;k--){
+   waveCtx.beginPath();
+   for(let x=0;x<=w+6;x+=6){const y=h*(.7-k*.06)+Math.sin(x/(90+k*40)+waveT*(1+k*.35)+k*1.7)*amp*(1-k*.2);x?waveCtx.lineTo(x,y):waveCtx.moveTo(x,y);}
+   waveCtx.lineTo(w,h);waveCtx.lineTo(0,h);waveCtx.closePath();
+   waveCtx.fillStyle="rgba("+r+","+g+","+b+","+(a*(.22-k*.06))+")";waveCtx.fill();
+ }
+}
+function waveFrame(t){
+ waveRaf=0;
+ const speed=(WAVE[el("readingCard").dataset.wave]||WAVE.idle)[4],moving=speed>0&&!reduced.matches&&!document.hidden;
+ if(moving&&waveLast)waveT+=Math.min(.1,(t-waveLast)/1000)*speed;
+ waveLast=moving?t:0;
+ drawWave();
+ if(moving)waveRaf=requestAnimationFrame(waveFrame);
+}
+function kickWave(){if(waveCtx&&!waveRaf)waveRaf=requestAnimationFrame(waveFrame);}
+function setWave(state){
+ if(el("readingCard").dataset.wave===state)return;
+ el("readingCard").dataset.wave=state;kickWave();
+}
+if(waveCtx){addEventListener("resize",kickWave);document.addEventListener("visibilitychange",kickWave);reduced.addEventListener?.("change",kickWave);kickWave();}
 function network(ok){
- online=ok;el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
+ online=ok;setWave(waveState(model,ok));el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
  if(!ok)el("network").textContent="Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
  controls();
 }
@@ -719,6 +831,14 @@ function agpFigure(agp,id){
  fig.addEventListener?.("pointerleave",()=>fig.querySelector(".agp-cursor").setAttribute("visibility","hidden"));
  return fig;
 }
+// Stacked bar of the five disjoint bands; widths are the cohort metrics themselves, nothing is rounded into them.
+const TIR_BANDS=[["veryLow","t-vlow","<54"],["low","t-low","54–69"],["inRange","t-in","70–180"],["high","t-high","181–250"],["veryHigh","t-vhigh",">250"]];
+function tirBar(pc){
+ const f=x=>dur.format(Math.round(x*10)/10)+"%";
+ const label="Odsetek odczytów (mg/dL): "+TIR_BANDS.map(([k,,name])=>name+" "+f(pc[k])).join(", ");
+ return '<div class="tir" role="img" aria-label="'+label.replace(/</g,"&lt;").replace(/>/g,"&gt;")+'">'+
+  TIR_BANDS.filter(([k])=>pc[k]>0).map(([k,cls])=>'<i class="'+cls+'" style="flex:'+pc[k]+' 1 0"></i>').join("")+'</div>';
+}
 function showCohort(d){
  const p=x=>dur.format(Math.round(x*10)/10)+"%";
  el("cohort").replaceChildren(...d.participants.map(({id,label,metrics:m,agp})=>{
@@ -726,6 +846,7 @@ function showCohort(d){
    li.textContent=id+" · "+label+": w zakresie "+p(m.percent.inRange)+", poniżej "+p(m.percent.below)+" (<54: "+p(m.percent.veryLow)+"), powyżej "+p(m.percent.above)+
      " (>250: "+p(m.percent.veryHigh)+"), aktywność sensora "+p(m.activePercent)+". "+
      (m.sufficient?"CV "+p(m.cvPercent)+", GMI "+dur.format(Math.round(m.gmiPercent*10)/10)+"%.":"Za mało danych do oceny ("+m.insufficientBecause.join(", ")+"), bez CV i GMI.");
+   if(m.percent){const bar=document.createElement("div");bar.className="tir-wrap";bar.innerHTML=tirBar(m.percent);li.append(bar);}
    if(Array.isArray(agp))li.append(agpFigure(agp,id));
    return li;
  }));

@@ -623,3 +623,74 @@ console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account 
  assert.equal(get("researchMsg").hidden,false);assert.equal(get("researchMsg").textContent,"Brak odczytów do eksportu. Uruchom symulację.");
 }
 console.log('PASS: researcher view: pseudonym, audit list, export output and download, error message');
+{// Dark theme: zoomable, no external code, decorative wave driven only by real state, scenario descriptions, TIR bars.
+ const html=(await call('/')).payload;
+ const viewport=html.match(/<meta name="viewport" content="([^"]*)">/)[1];
+ assert.equal(viewport,"width=device-width, initial-scale=1");assert.doesNotMatch(viewport,/user-scalable|maximum-scale/);
+ assert.doesNotMatch(html,/<script[^>]+src=|<link[^>]+stylesheet|cdn\.|https?:\/\/[^"']*\.(js|css)\b/);
+ assert.match(html,/<meta name="theme-color" content="#0b0a18">/);
+ assert.match(html,/<section class="card reading-card" id="readingCard"[^>]*data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"><\/canvas>/);
+ assert.match(html,/\.reading-card>\.wave\{[^}]*pointer-events:none/);
+ assert.doesNotMatch(html,/Live Touch|Audit Log|\bSLA\b|24\/7|SUKCES|Incydent zamknięty|wraca do normy/);
+ // Each scenario button says what its script really does; no description claims help, resolution or messaging.
+ const desc=Object.fromEntries([...html.matchAll(/<button id="(go\w+)">[^<]+<small>([^<]+)<\/small><\/button>/g)].map(m=>[m[1],m[2]]));
+ assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goQuick","goSensor"]);
+ for(const text of Object.values(desc))assert.doesNotMatch(text,/pomoc|rozwiąz|sukces|SMS|norm|służb/i,text);
+ assert.match(desc.goContact,/otwarta/);assert.match(desc.goSensor,/nie powstaje z nieaktualnych/);
+ assert.match(desc.goDelivery,/Błąd dostawy do A/);assert.match(desc.goDelivery,/tylko podgląda/);
+ assert.match(desc.goDesk,/zapisuje próbę i potwierdza kontakt/);
+
+ const make=(canvas,reducedRef,frames)=>{
+  const els=new Map();
+  const g=id=>{if(!els.has(id))els.set(id,id==="wave"&&canvas?canvas:{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({get matches(){return reducedRef.value;},addEventListener(){}}),performance:{now:()=>0},
+   requestAnimationFrame:f=>{frames.push(f);return frames.length;},cancelAnimationFrame(){},Blob,AbortSignal,URL,location:{href:"https://demo.invalid/"},
+   fetch:async()=>Response.json({phase:"idle",samples:[],now:1})});
+  vm.runInContext(script,c);return {c,g};
+ };
+ {// State mapping: lost and stale win over every phase; open cases are "alert"; contact closes the flow but is not shown as help.
+  const {c,g}=make(null,{value:false},[]);
+  await new Promise(setImmediate);
+  const ws=(v,ok=true)=>vm.runInContext('waveState('+JSON.stringify(v)+','+ok+')',c);
+  assert.equal(ws({phase:"alert"},false),"lost");assert.equal(ws(null,false),"lost");
+  assert.equal(ws({phase:"monitoring",sensorStale:true}),"stale");assert.equal(ws({phase:"sensor_stale",sensorStale:true},false),"lost");
+  for(const phase of ["alert","backup","unclaimed","no_contact"])assert.equal(ws({phase}),"alert",phase);
+  assert.equal(ws({phase:"accepted"}),"owned");assert.equal(ws({phase:"contacted"}),"closed");
+  assert.equal(ws({phase:"monitoring"}),"monitoring");assert.equal(ws({phase:"idle"}),"idle");
+  for(const deskPhase of ["waiting","unresolved","unattended","no_result"])assert.equal(ws({phase:"no_contact",deskPhase}),"alert",deskPhase);
+  for(const deskPhase of ["owned","attempted"])assert.equal(ws({phase:"no_contact",deskPhase}),"owned",deskPhase);
+  assert.equal(ws({phase:"no_contact",deskPhase:"confirmed"}),"closed");
+  vm.runInContext('network(true);render({phase:"alert",samples:[],now:2})',c);assert.equal(g("readingCard").dataset.wave,"alert");
+  vm.runInContext('render({phase:"monitoring",sensorStale:true,samples:[],now:3})',c);assert.equal(g("readingCard").dataset.wave,"stale");
+  vm.runInContext('network(false)',c);assert.equal(g("readingCard").dataset.wave,"lost");
+  vm.runInContext('network(true)',c);assert.equal(g("readingCard").dataset.wave,"stale");
+ }
+ {// Animation: only with a canvas; reduced motion and frozen states draw one static frame and schedule nothing more.
+  const calls=[];const ctx2d=new Proxy({},{get:(_,k)=>(...a)=>{calls.push(k);}, set:()=>true});
+  const canvas={clientWidth:300,clientHeight:200,width:0,height:0,getContext:()=>ctx2d};
+  const reducedRef={value:true},frames=[];
+  const {c,g}=make(canvas,reducedRef,frames);
+  await new Promise(setImmediate);
+  const run=()=>{const f=frames.shift();f(1000);};
+  while(frames.length)run();
+  vm.runInContext('setWave("alert")',c);assert.equal(frames.length,1);calls.length=0;run();
+  assert.ok(calls.includes("fill"));assert.equal(frames.length,0,"reduced motion: no next frame");
+  assert.equal(canvas.width,Math.round(300*Math.min(2,globalThis.devicePixelRatio||1)));
+  reducedRef.value=false;vm.runInContext('kickWave()',c);run();assert.equal(frames.length,1,"moving alert wave keeps animating");
+  frames.length=0;vm.runInContext('waveRaf=0;setWave("stale")',c);run();assert.equal(frames.length,0,"stale data: wave is frozen");
+  vm.runInContext('setWave("lost")',c);run();assert.equal(frames.length,0,"no server: wave is frozen");
+  assert.equal(g("readingCard").dataset.wave,"lost");
+ }
+ {// TIR bar: one segment per non-empty band, widths are the metrics exactly, label in Polish with decimal commas.
+  const {c}=make(null,{value:false},[]);
+  const bar=vm.runInContext('tirBar({veryLow:0.71,low:2.6,inRange:75.24,high:19.75,veryHigh:1.7})',c);
+  assert.deepEqual([...bar.matchAll(/<i class="(t-\w+)" style="flex:([\d.]+) 1 0"><\/i>/g)].map(m=>[m[1],Number(m[2])]),
+   [["t-vlow",0.71],["t-low",2.6],["t-in",75.24],["t-high",19.75],["t-vhigh",1.7]]);
+  assert.match(bar,/role="img" aria-label="Odsetek odczytów \(mg\/dL\): &lt;54 0,7%, 54–69 2,6%, 70–180 75,2%, 181–250 19,8%, &gt;250 1,7%"/);
+  const sparse=vm.runInContext('tirBar({veryLow:0,low:0.1,inRange:37.6,high:39.8,veryHigh:22.6})',c);
+  assert.equal((sparse.match(/<i /g)||[]).length,4);assert.doesNotMatch(sparse,/t-vlow/);
+  assert.match(html,/<ul class="tir-key"[^>]*>(<li><i class="tk-\w+"><\/i>[^<]+<\/li>){5}<\/ul>/);
+ }
+}
+console.log('PASS: dark theme: zoomable, no external code, wave follows real state and respects reduced motion, scenario descriptions, TIR bars');
