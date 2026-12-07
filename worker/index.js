@@ -202,6 +202,35 @@ function syntheticCohort(){
 function researchCsv(m,pseudonym){return CSV_COLUMNS.join(",")+"\r\n"+researchCsvRow(m,pseudonym);}
 async function researchRow(db,owner){return db.prepare("SELECT * FROM research WHERE owner=?").bind(owner).first();}
 const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).slice(-20).reverse()}:{pseudonym:null,audit:[]};
+// Access policy: which view may read or change what. In the demo the user picks the view (X-GlukoCare-View header,
+// or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
+// the login session; viewOf changes and this table stays.
+const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R"};
+const ACCESS={live:["P","A","B","D"],research:["R"]};
+function viewOf(request,u){
+  const header=request.headers.get("X-GlukoCare-View");
+  if(header!=null)return Object.values(VIEW_CODES).includes(header)?header:null;
+  return Object.hasOwn(VIEW_CODES,u.searchParams.get("widok"))?VIEW_CODES[u.searchParams.get("widok")]:null;
+}
+function denied(view,area){
+  if(!view)return error("Brak widoku w żądaniu.",400);
+  if(ACCESS[area].includes(view))return null;
+  return error(area==="research"?"Dane badawcze są dostępne tylko w widoku badacza.":
+    "Widok badacza nie ma dostępu do odczytów ani historii zdarzeń, tylko do eksportu metryk pod pseudonimem.",403);
+}
+// Append-only access log. The write succeeds only if nobody changed the list since we read it;
+// a read is retried a few times, and data is never served if its log entry could not be written.
+async function appendAudit(db,owner,entry,now,attempts){
+  await db.prepare("INSERT INTO research(owner,pseudonym,created,audit) VALUES(?,?,?,?) ON CONFLICT(owner) DO NOTHING")
+    .bind(owner,newPseudonym(),now,JSON.stringify([{at:now,role:"system",action:"pseudonym"}])).run();
+  for(let i=0;i<attempts;i++){
+    const before=await researchRow(db,owner);
+    const appended=await db.prepare("UPDATE research SET audit=? WHERE owner=? AND audit=?")
+      .bind(JSON.stringify([...JSON.parse(before.audit),entry]),owner,before.audit).run();
+    if(appended.meta.changes)return before;
+  }
+  return null;
+}
 async function handle(request,env){
   const u=new URL(request.url);
   const owner=request.headers.get("oai-authenticated-user-id");
@@ -213,6 +242,7 @@ async function handle(request,env){
   }
   if(!env.DB) return error("Baza demo niedostępna.",503);
   const now=Date.now();
+  const view=viewOf(request,u);
   const db=env.DB.withSession?env.DB.withSession("first-primary"):env.DB;
   const get=()=>db.prepare("SELECT * FROM demo WHERE owner = ?").bind(owner).first();
   async function advanced(){
@@ -229,11 +259,13 @@ async function handle(request,env){
     return row;
   }
   if(u.pathname==="/api/demo/fhir" && request.method==="GET"){
+    const no=denied(view,"live");if(no)return no;
     return Response.json(fhirBundle(response(await get(),now)),{
       headers:{...headers,"Content-Type":"application/fhir+json; charset=utf-8"}
     });
   }
   if(u.pathname==="/api/state" && request.method==="GET"){
+    const no=denied(view,"live");if(no)return no;
     let row=await advanced();
     if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && now>=row.started+DELAY){
       await db.prepare("UPDATE demo SET received=? WHERE owner=? AND run=? AND received IS NULL AND sensor_lost IS NULL")
@@ -242,10 +274,14 @@ async function handle(request,env){
     }
     return json(response(row,now));
   }
+  if(u.pathname.startsWith("/api/research")){const no=denied(view,"research");if(no)return no;}
   if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
-  if(u.pathname==="/api/research/synthetic" && request.method==="GET")
+  if(u.pathname==="/api/research/synthetic" && request.method==="GET"){
+    if(!await appendAudit(db,owner,{at:now,role:"R",action:"read",dataset:"synthetic-14d"},now,3))
+      return error("Nie udało się zapisać odczytu w dzienniku. Dane nie zostały udostępnione.",409);
     return json({dataset:"synthetic-14d",days:SYNTHETIC_DAYS,agpBinMin:15,participants:syntheticCohort().map(({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}})=>
       ({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}}))});
+  }
   if(u.pathname==="/api/research/export"){
     if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
     if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
@@ -260,15 +296,10 @@ async function handle(request,env){
     if(cohort&&args.format!=="csv")return error("Zestaw syntetyczny eksportujemy jako CSV.",400);
     const state=cohort?null:response(await advanced(),now);
     if(!cohort&&!state.summary)return error("Brak odczytów do eksportu. Uruchom symulację.",409);
-    await db.prepare("INSERT INTO research(owner,pseudonym,created,audit) VALUES(?,?,?,?) ON CONFLICT(owner) DO NOTHING")
-      .bind(owner,newPseudonym(),now,JSON.stringify([{at:now,role:"system",action:"pseudonym"}])).run();
-    const before=await researchRow(db,owner);
     const entry=cohort?{at:now,role:"R",action:"export",format:"csv",dataset:"synthetic-14d",participants:syntheticCohort().length}:
       {at:now,role:"R",action:"export",format:args.format,definitions:state.summary.definitions,sufficient:state.summary.sufficient};
-    // Append only: the write succeeds only if nobody changed the list since we read it.
-    const appended=await db.prepare("UPDATE research SET audit=? WHERE owner=? AND audit=?")
-      .bind(JSON.stringify([...JSON.parse(before.audit),entry]),owner,before.audit).run();
-    if(!appended.meta.changes)return error("Dziennik zmienił się w tej chwili. Spróbuj ponownie.",409);
+    const before=await appendAudit(db,owner,entry,now,1);
+    if(!before)return error("Dziennik zmienił się w tej chwili. Spróbuj ponownie.",409);
     const body=cohort?CSV_COLUMNS.join(",")+"\r\n"+syntheticCohort().map(p=>researchCsvRow(p.metrics,p.id)).join(""):
       args.format==="csv"?researchCsv(state.summary,before.pseudonym):JSON.stringify(fhirBundle(state,{pseudonym:before.pseudonym}),null,2);
     return json({format:args.format,filename:cohort?"glukocare-syntetyczny-14-dni.csv":"glukocare-"+before.pseudonym+(args.format==="csv"?".csv":".fhir.json"),
@@ -282,6 +313,8 @@ async function handle(request,env){
   const raw=await request.text();
   if(raw.length>150)return error("Nieprawidłowe żądanie.",400);
   let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
+  {const no=denied(view,"live");if(no)return no;}
+  if((args?.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
   if(action==="start"){
     const run=crypto.randomUUID();
     const scenario=args?.scenario??"manual";
@@ -428,7 +461,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
-<p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport trafia do dziennika dostępu. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
+<p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
 <div class="actions"><button id="exportCsv">CSV tej symulacji</button><button id="exportFhir" class="secondary">FHIR tej symulacji</button></div>
 <p class="notice" id="researchMsg" role="status" hidden></p><a class="lablink" id="exportDownload" hidden>Pobierz plik</a><pre class="export-out" id="exportOut" hidden></pre>
 <h3>Zestaw syntetyczny: 14 dni, 4 fikcyjne osoby</h3>
@@ -489,12 +522,13 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
 </section>
 </div></div>
-<footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <a class="lablink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</footer></main>
+<footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <span id="fhirNote"><a class="lablink" id="fhirLink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</span></footer></main>
 <script>
 const el=id=>document.getElementById(id);
 const view=new URL(location.href).searchParams.get("widok");
 const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
 const carer=role!==null;
+const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
 let model=null,reading="",busy=false,online=false;
 let frame=null,activeRun=null,drawIndex=-1;
@@ -764,8 +798,8 @@ function network(ok){
  controls();
 }
 async function request(action,scenario){
- const opts={cache:"no-store",signal:AbortSignal.timeout(4500)};
- if(action){opts.method="POST";opts.headers={"Content-Type":"application/json"};opts.body=JSON.stringify({run:model?.run??null,role,scenario});}
+ const opts={cache:"no-store",signal:AbortSignal.timeout(4500),headers:{...viewHeader}};
+ if(action){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify({run:model?.run??null,role,scenario});}
  const res=await fetch("/api/"+(action||"state"),opts);
  if(res.status===409)return request();
  if(!res.ok)throw Error(res.status);
@@ -773,6 +807,7 @@ async function request(action,scenario){
 }
 let polling=false;
 async function sync(action,scenario){
+ if(role==="R")return; // the researcher view never reads the live simulation
  if(action&&busy)return;
  if(action){busy=true;controls();}else{if(busy||polling)return;polling=true;}
  try{const v=await request(action,scenario);if(!action&&busy)return; if(!model || v.now>=model.now){network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
@@ -787,6 +822,7 @@ function showResearch(d){
  el("audit").replaceChildren(...(d.audit.length?d.audit:[null]).map(a=>{
    const li=document.createElement("li");
    li.textContent=!a?"Brak wpisów.":auditTime.format(a.at)+" · "+(a.action==="pseudonym"?"System: nadano pseudonim":
+     a.action==="read"?"Badacz: odczyt zestawu syntetycznego 14 dni":
      "Badacz: eksport "+a.format.toUpperCase()+(a.dataset?" (zestaw syntetyczny 14 dni)":a.sufficient?"":" (za mało danych do oceny)"));
    return li;
  }));
@@ -856,7 +892,7 @@ async function exportAs(format,dataset){
  const ids=dataset?{msg:"cohortMsg",out:"cohortOut",link:"cohortDownload"}:{msg:"researchMsg",out:"exportOut",link:"exportDownload"};
  const msg=el(ids.msg);msg.hidden=true;
  try{
-   const r=await fetch("/api/research/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dataset?{role,format,dataset}:{role,format})});
+   const r=await fetch("/api/research/export",{method:"POST",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify(dataset?{role,format,dataset}:{role,format})});
    const d=await r.json();
    if(!r.ok){msg.hidden=false;msg.textContent=d.error||"Eksport nie został wykonany.";return;}
    el(ids.out).hidden=false;el(ids.out).textContent=d.body;showResearch(d);
@@ -864,12 +900,18 @@ async function exportAs(format,dataset){
    try{link.href=URL.createObjectURL(new Blob([d.body],{type:d.contentType}));link.download=d.filename;link.hidden=false;}catch{link.hidden=true;}
  }catch{msg.hidden=false;msg.textContent="Brak połączenia z serwerem demo. Eksport nie został wykonany.";}
 }
+el("fhirLink").href="/api/demo/fhir?widok="+({A:"opiekun",B:"rezerwowy",D:"dyzur",R:"badacz"}[role]||"pacjent");
 if(role==="R"){
  el("research").hidden=false;
+ // Only pseudonymised metrics in this view: the live cards and the FHIR preview with raw readings stay hidden.
+ for(const id of ["showcase","statusCard","scanner","readingCard","flowGraph","fhirNote"])el(id).hidden=true;
  el("exportCsv").onclick=()=>exportAs("csv");el("exportFhir").onclick=()=>exportAs("fhir");
- fetch("/api/research").then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{});
  el("exportCohort").onclick=()=>exportAs("csv","synthetic-14d");
- fetch("/api/research/synthetic").then(r=>r.ok?r.json():null).then(d=>d&&showCohort(d)).catch(()=>{});
+ // Read the cohort first: the server logs that read, so the audit list fetched next already shows it.
+ fetch("/api/research/synthetic",{headers:viewHeader}).then(async r=>{
+   const d=await r.json().catch(()=>null);
+   if(r.ok)showCohort(d);else{el("cohort").replaceChildren();el("cohortMsg").hidden=false;el("cohortMsg").textContent=d?.error||"Nie udało się wczytać zestawu.";}
+ }).catch(()=>{}).finally(()=>fetch("/api/research",{headers:viewHeader}).then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{}));
 }
 el("failedContact").onclick=()=>sync(role==="D"?"desk-fail":"failed-contact");
 for(const [id,[mode]] of Object.entries(presets))el(id).onclick=()=>sync("start",mode);
@@ -883,5 +925,5 @@ async function tick(){
  nextPoll=Date.now()+pollingDelay();
  await sync();
 }
-sync();setInterval(tick,100);
+if(role!=="R"){sync();setInterval(tick,100);}
 </script></body></html>`;

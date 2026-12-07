@@ -10,8 +10,11 @@ const original=Date.now;
 let now=Date.now();
 Date.now=()=>now;
 let pending=0;
-const call=async(path,{who='test',device='patient-browser',method='GET',origin='https://demo.invalid',body}={})=>{
- const r=await worker.fetch(new Request('https://demo.invalid'+path,{method,headers:{'User-Agent':device,...(who?{'oai-authenticated-user-id':who}:{}),...(method==='POST'?{'Origin':origin,'Content-Type':'application/json'}:{})},body:method==='POST'?JSON.stringify(body??{}):undefined}),env);
+// The view header defaults to the role in the body (patient when there is none), or to R for research addresses;
+// pass view:null to send none.
+const call=async(path,{who='test',device='patient-browser',method='GET',origin='https://demo.invalid',body,
+  view=path.startsWith('/api/research')?'R':(body&&typeof body==='object'&&body.role!=null?body.role:'P')}={})=>{
+ const r=await worker.fetch(new Request('https://demo.invalid'+path,{method,headers:{'User-Agent':device,...(view?{'X-GlukoCare-View':view}:{}),...(who?{'oai-authenticated-user-id':who}:{}),...(method==='POST'?{'Origin':origin,'Content-Type':'application/json'}:{})},body:method==='POST'?JSON.stringify(body??{}):undefined}),env);
  return {status:r.status,payload:(r.headers.get('content-type').includes('json')?await r.json():await r.text())};
 };
 let page=await call('/');assert.equal(page.status,200);new vm.Script(page.payload.match(/<script>([\s\S]*?)<\/script>/)[1]);
@@ -694,3 +697,70 @@ console.log('PASS: researcher view: pseudonym, audit list, export output and dow
  }
 }
 console.log('PASS: dark theme: zoomable, no external code, wave follows real state and respects reduced motion, scenario descriptions, TIR bars');
+{// Access policy: the researcher gets no readings, timeline or FHIR preview; other views get no research data;
+ // the body role must match the view; every read of the cohort is logged before the data leaves the server.
+ const who='access-'+Math.random();
+ Date.now=()=>now; // an earlier block restores the real clock
+ const post=(path,body,view)=>call(path,{who,method:'POST',body,view});
+ for(const path of ['/api/state','/api/demo/fhir']){
+  const r=await call(path,{who,view:'R'});assert.equal(r.status,403,path);
+  assert.match(r.payload.error,/Widok badacza nie ma dostępu do odczytów/);assert.equal(r.payload.samples,undefined);
+  assert.equal((await call(path,{who,view:null})).status,400,path+' without a view');
+  assert.equal((await call(path,{who,view:'X'})).status,400,path+' unknown view');
+ }
+ assert.equal((await call('/api/demo/fhir?widok=badacz',{who,view:null})).status,403);
+ const fhirAsLink=await call('/api/demo/fhir?widok=pacjent',{who,view:null});assert.equal(fhirAsLink.status,200);
+ assert.equal((await call('/api/demo/fhir?widok=pacjent',{who,view:'R'})).status,403,'the header wins over the link parameter');
+ assert.equal((await call('/api/state?widok=pacjent',{who,view:'X'})).status,400,'an unknown header is not rescued by the link parameter');
+ for(const view of ['P','A','B','D']){
+  assert.equal((await call('/api/state',{who,view})).status,200,view);
+  for(const path of ['/api/research','/api/research/synthetic']){
+   const r=await call(path,{who,view});assert.equal(r.status,403,view+' '+path);assert.equal(r.payload.error,"Dane badawcze są dostępne tylko w widoku badacza.");
+  }
+  assert.equal((await post('/api/research/export',{role:'R',format:'csv',dataset:'synthetic-14d'},view)).status,403,view+' export');
+ }
+ assert.equal((await post('/api/start',{run:null,role:'R',scenario:'quick'},'R')).status,403,'researcher cannot drive the simulation');
+ assert.equal((await post('/api/start',{run:null,role:'A'},'P')).status,403,'body role must match the view');
+ assert.equal((await post('/api/start',{run:null,role:null},'A')).status,403,'carer view cannot act as the patient');
+ const started=await post('/api/start',{run:null,role:null},'P');assert.equal(started.status,200);
+ now+=7000;await call('/api/state',{who});
+ assert.equal((await post('/api/accept',{run:started.payload.run,role:'B'},'A')).status,403);
+ {const acc=await post('/api/accept',{run:started.payload.run,role:'A'},'A');assert.equal(acc.status,200,JSON.stringify(acc.payload).slice(0,200));}
+ // Researcher: a cohort read is logged first; the export of this simulation still carries metrics only.
+ const before=(await call('/api/research',{who})).payload.audit.length;
+ const cohort=await call('/api/research/synthetic',{who});assert.equal(cohort.status,200);assert.equal(cohort.payload.participants.length,4);
+ const log=(await call('/api/research',{who})).payload.audit;
+ assert.equal(log.length,before+2,'pseudonym on first use, then the read');
+ assert.deepEqual(log[0],{at:now,role:'R',action:'read',dataset:'synthetic-14d'});
+ await call('/api/research/synthetic',{who});assert.equal((await call('/api/research',{who})).payload.audit.length,before+3,'every read is logged');
+ const exp=await post('/api/research/export',{role:'R',format:'csv'},'R');assert.equal(exp.status,200);
+ assert.doesNotMatch(exp.payload.body,new RegExp(started.payload.run));
+ assert.equal((await post('/api/research/export',{role:'R',format:'csv'},'A')).status,403,'export needs the researcher view too');
+ // No data without its log entry: if the append keeps failing, the cohort is not served.
+ const failing={DB:{prepare(q){const s=env.DB.prepare(q);return /^UPDATE research/.test(q)?{bind:()=>({run:async()=>({meta:{changes:0}}),first:async()=>null})}:s;}}};
+ const r=await worker.fetch(new Request('https://demo.invalid/api/research/synthetic',{headers:{'oai-authenticated-user-id':who,'X-GlukoCare-View':'R'}}),failing);
+ assert.equal(r.status,409);const body=await r.json();assert.equal(body.participants,undefined);assert.match(body.error,/Dane nie zostały udostępnione/);
+ Date.now=original;
+}
+{// Client: the researcher view never polls the live state and hides live cards and the FHIR link; every request names its view.
+ const html=(await call('/')).payload;const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const run=async href=>{
+  const els=new Map();const urls=[];
+  const g=id=>{if(!els.has(id))els.set(id,{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,location:{href},
+   fetch:async(u,o={})=>{urls.push([u,o.headers?.["X-GlukoCare-View"]]);return Response.json(u==='/api/research/synthetic'?{participants:[]}:u==='/api/research'?{pseudonym:null,audit:[]}:{phase:"idle",samples:[],now:1});}});
+  vm.runInContext(script,c);for(let i=0;i<4;i++)await new Promise(setImmediate);
+  return {g,urls,c};
+ };
+ const r=await run("https://demo.invalid/?widok=badacz");
+ assert.deepEqual(r.urls,[['/api/research/synthetic','R'],['/api/research','R']],'cohort read first, then the log; never /api/state');
+ for(const id of ["showcase","statusCard","scanner","readingCard","flowGraph","fhirNote"])assert.equal(r.g(id).hidden,true,id);
+ assert.equal(r.g("fhirLink").href,"/api/demo/fhir?widok=badacz");
+ vm.runInContext('sync("start")',r.c);await new Promise(setImmediate);assert.equal(r.urls.length,2,'no actions from the researcher view');
+ const a=await run("https://demo.invalid/?widok=opiekun");
+ assert.deepEqual(a.urls[0],['/api/state','A']);assert.equal(a.g("fhirLink").href,"/api/demo/fhir?widok=opiekun");
+ const p=await run("https://demo.invalid/");assert.deepEqual(p.urls[0],['/api/state','P']);assert.equal(p.g("fhirLink").href,"/api/demo/fhir?widok=pacjent");
+ assert.match(html,/Badacz: odczyt zestawu syntetycznego 14 dni/);
+}
+console.log('PASS: access policy: researcher without readings, others without research data, role matches view, every cohort read logged first');
