@@ -1,5 +1,5 @@
 // Tests for lib/cgm-metrics.mjs on synthetic readings only.
-import { cgmMetrics, DEFINITIONS } from "../lib/cgm-metrics.mjs";
+import { cgmMetrics, DEFINITIONS, agpProfile } from "../lib/cgm-metrics.mjs";
 import { SYNTHETIC_PROFILES, SYNTHETIC_START, SYNTHETIC_DAYS, syntheticReadings } from "../lib/synthetic-cgm.mjs";
 
 const MIN = 60000, DAY = 86400000, T0 = Date.UTC(2026, 0, 1);
@@ -154,6 +154,32 @@ check("synthetic cohort shows distinct, sufficient and insufficient cases", () =
   if (!(below("SYN-02") > below("SYN-01") && below("SYN-02") > below("SYN-03"))) throw new Error("SYN-02 has the most time below range");
   if (!(above("SYN-03") > above("SYN-01") && above("SYN-03") > above("SYN-02"))) throw new Error("SYN-03 has the most time above range");
   if (!(m["SYN-02"].percent.veryLow > 1)) throw new Error("SYN-02 includes level 2 lows");
+});
+
+check("AGP: time-of-day bins, type-7 percentiles, sparse bins are null", () => {
+  // Day k at 08:05 has value 100+k for k=0..10 (11 readings in the 08:00 bin); one reading at 09:00 only.
+  const r = Array.from({ length: 11 }, (_, k) => ({ t: T0 + k * DAY + (8 * 60 + 5) * MIN, value: 100 + k }));
+  r.push({ t: T0 + 9 * 60 * MIN, value: 300 });
+  const agp = agpProfile(r);
+  eq(agp.length, 96, "96 bins of 15 min");
+  const b = agp[32];
+  eq(b.minute, 480, "bin 32 starts at 08:00"); eq(b.n, 11, "readings in bin");
+  near(b.p50, 105, "median"); near(b.p25, 102.5, "p25"); near(b.p75, 107.5, "p75"); near(b.p5, 100.5, "p5"); near(b.p95, 109.5, "p95");
+  eq(agp[36].n, 1, "09:00 bin has one reading"); eq(agp[36].p50, null, "too few readings → null, not a number");
+  eq(agp[0].n, 0, "empty bin");
+  const shifted = agpProfile(r, { offsetMin: 60 });
+  eq(shifted[36].n, 11, "offset 60 min moves 08:05 UTC into the 09:00 bin");
+  let threw = false; try { agpProfile(r, { binMin: 7 }); } catch { threw = true; }
+  eq(threw, true, "bin size must divide the day");
+});
+
+check("AGP of the synthetic cohort: ordered percentiles, meals visible in the median", () => {
+  for (const p of SYNTHETIC_PROFILES) {
+    const agp = agpProfile(syntheticReadings(p));
+    for (const b of agp) if (b.p50 != null && !(b.p5 <= b.p25 && b.p25 <= b.p50 && b.p50 <= b.p75 && b.p75 <= b.p95)) throw new Error(p.id + " percentiles out of order at " + b.minute);
+    const at = m => agp[m / 15].p50;
+    if (!(at(8 * 60 + 30) > at(5 * 60))) throw new Error(p.id + " breakfast peak above early morning");
+  }
 });
 
 if (failures) { console.log(failures + " metrics test(s) failed"); process.exit(1); }

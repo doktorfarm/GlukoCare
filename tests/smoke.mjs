@@ -554,6 +554,12 @@ console.log("PASS: case owner for every state, stage bar, empty desk queue copy"
  const list=(await call('/api/research/synthetic',{who})).payload;
  assert.equal(list.dataset,'synthetic-14d');assert.deepEqual(list.participants.map(p=>p.id),['SYN-01','SYN-02','SYN-03','SYN-04']);
  assert.deepEqual(list.participants.map(p=>p.metrics.sufficient),[true,true,true,false]);
+ assert.equal(list.agpBinMin,15);
+ for(const p of list.participants){
+  assert.equal(p.agp.length,96);
+  assert.ok(p.agp.every(b=>b===null||(b.length===5&&b.every((v,i)=>Number.isInteger(v)&&(i===0||v>=b[i-1])))),p.id+' AGP bins are ordered integer percentiles');
+ }
+ assert.ok(list.participants[3].agp.filter(Boolean).length===96); // gaps are spread over days, so every bin still has data
  const x=body=>call('/api/research/export',{who,method:'POST',body});
  assert.equal((await x({role:'R',format:'fhir',dataset:'synthetic-14d'})).status,400);
  assert.equal((await x({role:'R',format:'csv',dataset:'real'})).status,400);
@@ -589,6 +595,19 @@ console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account 
  assert.equal(get("researchId").textContent,"Pseudonim uczestnika: GC-ABCD-EFGH");
  assert.match(get("audit").children[0].textContent,/ · System: nadano pseudonim$/);
  assert.equal(get("cohort").children.length,2);
+ {// AGP helpers: readout text, sparse bins, SVG markup with bands, median and guides, hourly table.
+  const agp=Array.from({length:96},(_,i)=>i===10?null:[60+i,90+i,120+i,150+i,200+i]);
+  assert.equal(vm.runInContext('agpReadout('+JSON.stringify(agp)+',34)',researcher),"08:30–08:45 · mediana 154 · 25–75: 124–184 · 5–95: 94–234 mg/dL");
+  assert.equal(vm.runInContext('agpReadout('+JSON.stringify(agp)+',10)',researcher),"02:30–02:45 · za mało odczytów w tym przedziale");
+  assert.equal(vm.runInContext('agpRuns('+JSON.stringify(agp)+').map(r=>r.length).join()',researcher),"10,85"); // the gap splits the bands
+  const svg=vm.runInContext('agpSvg('+JSON.stringify(agp)+',"AGP test")',researcher);
+  for(const cls of ['agp-outer','agp-inner','agp-median','agp-guide','agp-cursor'])assert.ok(svg.includes('class="'+cls+'"'),cls);
+  assert.equal((svg.match(/class="agp-guide"/g)||[]).length,2); // 70 and 180 only; 300 is a plain grid line
+  assert.equal((svg.match(/<text class="agp-axis"[^>]*>(\d\d:00)</g)||[]).length,5);
+  assert.equal(vm.runInContext('agpY(400)===AGP.t&&agpY(40)===AGP.h-AGP.b&&agpY(500)===agpY(400)',researcher),true);
+  const table=vm.runInContext('agpTable('+JSON.stringify(agp)+')',researcher);
+  assert.equal((table.match(/<tr><td>/g)||[]).length,24);assert.ok(table.includes('<tr><td>08:00</td><td>92</td><td>122</td><td>152</td><td>182</td><td>232</td></tr>'));
+ }
  assert.equal(get("cohort").children[0].textContent,"SYN-01 · przebieg umiarkowany: w zakresie 75,2%, poniżej 3,3% (<54: 0,7%), powyżej 21,5% (>250: 1,7%), aktywność sensora 97,2%. CV 30,4%, GMI 6,8%.");
  assert.match(get("cohort").children[1].textContent,/aktywność sensora 62,3%\. Za mało danych do oceny \(aktywność sensora 62,3% < 70%\), bez CV i GMI\.$/);
  await get("exportCsv").onclick();
