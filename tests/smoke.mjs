@@ -588,7 +588,7 @@ console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account 
   document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true}),Blob,
   AbortSignal,URL,location:{href:"https://demo.invalid/?widok=badacz"},
-  fetch:async u=>Response.json(responses[u]??{phase:"idle",samples:[],now:1})
+  fetch:async u=>Response.json(responses[u.split('?')[0]]??{phase:"idle",samples:[],now:1})
  });
  get("research").hidden=true;
  vm.runInContext(script,researcher);
@@ -731,7 +731,7 @@ console.log('PASS: dark theme: zoomable, no external code, wave follows real sta
  const cohort=await call('/api/research/synthetic',{who});assert.equal(cohort.status,200);assert.equal(cohort.payload.participants.length,4);
  const log=(await call('/api/research',{who})).payload.audit;
  assert.equal(log.length,before+2,'pseudonym on first use, then the read');
- assert.deepEqual(log[0],{at:now,role:'R',action:'read',dataset:'synthetic-14d'});
+ assert.deepEqual(log[0],{at:now,role:'R',action:'read',dataset:'synthetic-14d',timeZone:'Europe/Warsaw'});
  await call('/api/research/synthetic',{who});assert.equal((await call('/api/research',{who})).payload.audit.length,before+3,'every read is logged');
  const exp=await post('/api/research/export',{role:'R',format:'csv'},'R');assert.equal(exp.status,200);
  assert.doesNotMatch(exp.payload.body,new RegExp(started.payload.run));
@@ -749,12 +749,12 @@ console.log('PASS: dark theme: zoomable, no external code, wave follows real sta
   const g=id=>{if(!els.has(id))els.set(id,{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
   const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
    addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,location:{href},
-   fetch:async(u,o={})=>{urls.push([u,o.headers?.["X-GlukoCare-View"]]);return Response.json(u==='/api/research/synthetic'?{participants:[]}:u==='/api/research'?{pseudonym:null,audit:[]}:{phase:"idle",samples:[],now:1});}});
+   fetch:async(u,o={})=>{urls.push([u,o.headers?.["X-GlukoCare-View"]]);return Response.json(u.startsWith('/api/research/synthetic')?{participants:[]}:u==='/api/research'?{pseudonym:null,audit:[]}:{phase:"idle",samples:[],now:1});}});
   vm.runInContext(script,c);for(let i=0;i<4;i++)await new Promise(setImmediate);
   return {g,urls,c};
  };
  const r=await run("https://demo.invalid/?widok=badacz");
- assert.deepEqual(r.urls,[['/api/research/synthetic','R'],['/api/research','R']],'cohort read first, then the log; never /api/state');
+ assert.deepEqual(r.urls,[['/api/research/synthetic?strefa=Europe%2FWarsaw','R'],['/api/research','R']],'cohort read first, then the log; never /api/state');
  for(const id of ["showcase","statusCard","scanner","readingCard","flowGraph","fhirNote"])assert.equal(r.g(id).hidden,true,id);
  assert.equal(r.g("fhirLink").href,"/api/demo/fhir?widok=badacz");
  vm.runInContext('sync("start")',r.c);await new Promise(setImmediate);assert.equal(r.urls.length,2,'no actions from the researcher view');
@@ -764,3 +764,46 @@ console.log('PASS: dark theme: zoomable, no external code, wave follows real sta
  assert.match(html,/Badacz: odczyt zestawu syntetycznego 14 dni/);
 }
 console.log('PASS: access policy: researcher without readings, others without research data, role matches view, every cohort read logged first');
+{// AGP time zone: Polish time by default (January = UTC+1, so bins move by 4), UTC on request, same metrics, unknown zone refused
+ // before anything is logged; the client switch asks for the zone and labels the charts with what the server computed.
+ const who='zone-'+Math.random();
+ const warsaw=(await call('/api/research/synthetic',{who})).payload, utc=(await call('/api/research/synthetic?strefa=UTC',{who})).payload;
+ assert.equal(warsaw.timeZone,'Europe/Warsaw');assert.equal(utc.timeZone,'UTC');
+ for(let k=0;k<4;k++){
+  const w=warsaw.participants[k],u=utc.participants[k];
+  assert.deepEqual(w.metrics,u.metrics,'metrics do not depend on the zone');
+  for(let i=0;i<96;i++)assert.deepEqual(w.agp[i],u.agp[(i-4+96)%96],w.id+' bin '+i);
+ }
+ assert.equal(JSON.stringify(warsaw.participants[0].agp)===JSON.stringify(utc.participants[0].agp),false);
+ const log=(await call('/api/research',{who})).payload.audit;
+ assert.deepEqual(log.slice(0,2).map(a=>a.timeZone),['UTC','Europe/Warsaw']);
+ const bad=await call('/api/research/synthetic?strefa=Mars%2FOlympus',{who});
+ assert.equal(bad.status,400);assert.match(bad.payload.error,/Nieznana strefa czasowa\. Dostępne: Europe\/Warsaw, UTC\./);
+ assert.equal((await call('/api/research',{who})).payload.audit.length,log.length,'a refused read is not logged');
+ assert.equal((await call('/api/research/synthetic?strefa=UTC',{who,view:'A'})).status,403);
+
+ const html=(await call('/')).payload;const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ assert.match(html,/<div class="zone" role="group" aria-label="Pora dnia na wykresach AGP">.*<span>Pora dnia:<\/span>.*id="zoneWarsaw" aria-pressed="true">Czas polski<\/button>.*id="zoneUtc" aria-pressed="false">UTC<\/button><\/div>/);
+ const els=new Map();const urls=[];let zoneAnswer='Europe/Warsaw';
+ const g=id=>{if(!els.has(id))els.set(id,{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
+ const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+  addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,
+  location:{href:"https://demo.invalid/?widok=badacz"},
+  fetch:async u=>{urls.push(u);return Response.json(u.startsWith('/api/research/synthetic')?{timeZone:zoneAnswer,participants:[]}:
+   {pseudonym:'GC-ABCD-EFGH',audit:[{at:1796500000000,role:'R',action:'read',dataset:'synthetic-14d',timeZone:zoneAnswer}]});}});
+ vm.runInContext(script,c);for(let i=0;i<4;i++)await new Promise(setImmediate);
+ assert.deepEqual(urls,['/api/research/synthetic?strefa=Europe%2FWarsaw','/api/research']);
+ assert.equal(vm.runInContext('AGP_ZONE_NOTE[agpZoneShown]',c),'czas polski, z uwzględnieniem czasu letniego');
+ assert.match(g("audit").children[0].textContent,/Badacz: odczyt zestawu syntetycznego 14 dni \(czas polski\)$/);
+ zoneAnswer='UTC';await g("zoneUtc").onclick();for(let i=0;i<4;i++)await new Promise(setImmediate);
+ assert.deepEqual(urls.slice(2),['/api/research/synthetic?strefa=UTC','/api/research']);
+ assert.equal(g("zoneUtc").attributes["aria-pressed"],"true");assert.equal(g("zoneWarsaw").attributes["aria-pressed"],"false");
+ assert.equal(vm.runInContext('AGP_ZONE_NOTE[agpZoneShown]',c),'czas UTC');
+ assert.match(g("audit").children[0].textContent,/\(UTC\)$/);
+ await g("zoneUtc").onclick();assert.equal(urls.length,4,'pressing the active zone does not read again');
+ zoneAnswer='Europe/Warsaw';await g("zoneWarsaw").onclick();for(let i=0;i<4;i++)await new Promise(setImmediate);
+ assert.equal(vm.runInContext('agpZoneShown',c),'Europe/Warsaw');
+ zoneAnswer=undefined;await vm.runInContext('agpZone="Europe/Warsaw";loadCohort()',c);for(let i=0;i<4;i++)await new Promise(setImmediate);
+ assert.equal(vm.runInContext('agpZoneShown',c),'UTC','no zone in the answer: label it UTC, the library default');
+}
+console.log('PASS: AGP time zone: Polish time by default, UTC on request, same metrics, refused zone not logged, client switch and labels');
