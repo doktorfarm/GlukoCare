@@ -27,7 +27,7 @@ Pewność źródeł oznaczam jak w `docs/badania/wytyczne.md`:
 | 1 | Kalkulatory bez dawek: API `/api/calc/*` i karta w interfejsie | **zrobione** (`lib/diabetes-calc.mjs`, `/api/calc/*`) |
 | 2 | Wiadomości z kanałami bezpiecznymi dla dzieci (symulacja, fikcyjne osoby) | **zrobione** (`lib/chat.mjs`, `/api/chat/*`) |
 | 3 | Symulowana eskalacja do ZRM i widok najbliższej stacji ZRM i przychodni (fikcyjna mapa) | **zrobione** (`lib/zrm.mjs`, `/api/places`, `/api/zrm/*`) |
-| 4 | PWA: manifest, praca offline dla kalkulatorów, ekran instalacji | do zrobienia |
+| 4 | PWA: manifest, praca offline dla kalkulatorów, ekran instalacji | **zrobione** (`pwa/sw.js`, `/manifest.webmanifest`); szczegóły w README |
 | 5 | Funkcje oparte na modelach językowych (rozdział 4): najpierw te bez wpływu na bezpieczeństwo | po decyzji o kluczu API i hostingu |
 
 Każdy etap kończy się testami:

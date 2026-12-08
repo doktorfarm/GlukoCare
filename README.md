@@ -24,6 +24,14 @@ node local.mjs
 
 Otwórz http://127.0.0.1:8787. Role można przełączać w kartach tej samej przeglądarki. Serwer wyłącznie lokalny, bez kluczy, kont i dostępu z innych urządzeń. Baza jest w pamięci, więc zatrzymanie procesu usuwa stan demo. Nie wystawiaj lokalnego adaptera do sieci: podstawia on jeden testowy identyfikator tylko po to, aby nie potrzebować logowania w tym pakiecie.
 
+## Aplikacja do zainstalowania (PWA)
+Strona serwowana przez worker albo `local.mjs` może być zainstalowana na telefonie i komputerze (Chrome, Edge, Android: przycisk „Zainstaluj” w karcie „Dodaj do ekranu początkowego”; iPhone: Safari → Udostępnij → „Do ekranu początkowego”).
+- **Bez połączenia** otwiera się ostatnio zapisana strona, a **kalkulatory liczą na urządzeniu** tym samym kodem co serwer. Wynik ma dopisek „Policzone na tym urządzeniu, bez połączenia z serwerem”.
+- **Odczyty, alerty, wiadomości i ZRM nigdy nie są brane z pamięci podręcznej.** Bez sieci aplikacja pokazuje „Brak łączności”, a nie stare dane, które wyglądałyby na aktualne. Zapisywana jest tylko sama strona, bez danych.
+- Service worker powstaje z `pwa/sw.js` i modułów kalkulatorów. Po zmianie w `pwa/sw.js`, `lib/diabetes-calc.mjs` albo `lib/who-bmi.mjs` uruchom `node pwa/build.mjs`; `tests/pwa.mjs` nie przejdzie z nieaktualnym `lib/sw-source.mjs`.
+- Wersja hostowana w Claude działa w ramce artefaktu, więc nie ma manifestu ani service workera.
+- Nie ma powiadomień push: demo z założenia niczego nie wysyła.
+
 ## Wersja hostowana w Claude
 `node hosted/build.mjs` buduje do `hosted/dist/` wersję demo, którą można opublikować jako artefakt Claude (`index.html` i `worker.js`). To ten sam `worker/index.js`, uruchomiony w przeglądarce:
 - zapytania SQL obsługuje `hosted/minisql.js`, mały silnik z dokładnie tym podzbiorem SQL, którego używa worker; nieobsługiwane zapytanie kończy się błędem;
@@ -130,13 +138,14 @@ Karta „Pomoc w okolicy” w widokach pacjenta, opiekunów i dyżuru (badacz je
 Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
-- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) i symulacja ZRM z fikcyjną mapą (`zrm.mjs`).
+- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) symulacja ZRM z fikcyjną mapą (`zrm.mjs`), ikony aplikacji (`pwa-icons.mjs`) i wygenerowany service worker (`sw-source.mjs`, nie edytuj ręcznie).
+- `pwa/`: źródło service workera (`sw.js`) i jego budowanie (`build.mjs`).
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.
