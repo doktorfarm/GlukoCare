@@ -144,8 +144,18 @@ Karta „Pomoc w okolicy” w widokach pacjenta, opiekunów i dyżuru (badacz je
 
 Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
 
+## Typy (TypeScript)
+Moduły w `lib/` mają typy zapisane w komentarzach JSDoc. Kompilator TypeScript je sprawdza (tryb `strict`), ale niczego nie generuje, więc aplikacja i testy dalej działają bez instalowania pakietów. Do sprawdzenia typów potrzebny jest jeden pakiet deweloperski (przypięta wersja w `package-lock.json`):
+
+```sh
+npm ci --ignore-scripts
+npm run typecheck
+```
+
+Wejścia z sieci (np. pola kalkulatorów) mają typ `unknown`, dopóki kod ich nie sprawdzi. `worker/index.js` i `pwa/sw.js` nie są jeszcze sprawdzane.
+
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs` sprawdzanie typów (`npm run typecheck`) i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.

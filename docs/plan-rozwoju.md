@@ -210,7 +210,7 @@ Rekomendacja:
 
 Jak przejść bez przepisywania projektu od zera (zasada z `CLAUDE.md`):
 
-1. **Typy bez kompilacji.** Dodać `// @ts-check` i adnotacje JSDoc w `lib/*.mjs` oraz sprawdzanie typów w CI (`tsc --noEmit`). Kod dalej działa bez kompilacji.
+1. **Typy bez kompilacji.** **Zrobione:** wszystkie `lib/*.mjs` mają typy w JSDoc, sprawdzane w trybie `strict` przez TypeScript 7.0.2 (`npm run typecheck`, osobne zadanie w CI). Kod dalej działa bez kompilacji i bez instalowania pakietów. Jeszcze bez typów: `worker/index.js` i `pwa/sw.js`.
 2. **Osobny plik klienta.** Wydzielić skrypt strony z `worker/index.js` do osobnego pliku. Testy klienta już działają na fałszywym DOM, więc to niewielki krok.
 3. **React od nowych ekranów.** Nowe ekrany (wiadomości, ZRM) budować już w React. Obecny ekran alertu przenieść na końcu, gdy testy pokrywają jego stany.
 4. **Krok kompilacji (Vite).** Pojawi się dopiero w punkcie 3. To decyzja właściciela, bo dziś projekt nie ma żadnych zależności npm.
@@ -314,6 +314,6 @@ Zasady:
 1. Siatki centylowe: WHO 2007 (wdrożone) czy polskie siatki OLAF (wymagają licencji i tabel źródłowych).
 2. Czy F4 (węglowodany ze zdjęcia) wchodzi do zakresu.
 3. Model dla F3: Opus 5.5 (domyślnie, dokładniej) czy Sonnet 5.5 (około połowy kosztu). Decyzja po teście jakości na fikcyjnych pytaniach.
-4. Kiedy wprowadzamy krok kompilacji i React (rozdział 5, punkt 3).
+4. React i krok kompilacji (rozdział 5, punkt 3). Zdecydowano 2026-12-08: TypeScript teraz tylko jako narzędzie do sprawdzania typów; React osobną decyzją.
 5. Kto moderuje grupy nastolatków i w jakich godzinach. Poza tymi godzinami grupa jest tylko do odczytu.
 6. Czy rodzic widzi treść rozmowy nastolatka z zespołem.
