@@ -7,7 +7,7 @@ Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
 - testy automatyczne i migracje SQLite.
 
 ### Co można pokazać
-- **Tryb pokazu** (widok pacjenta): gotowe scenariusze odtwarzane jednym kliknięciem, w tym „Eskalacja do dyżuru” — A i B nie nawiązują kontaktu, dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt (co nie jest potwierdzeniem udzielenia pomocy).
+- **Tryb pokazu** (widok pacjenta): gotowe scenariusze odtwarzane jednym kliknięciem, w tym „Eskalacja do dyżuru” — A i B nie nawiązują kontaktu, dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt (co nie jest potwierdzeniem udzielenia pomocy) — oraz „Dyżur bez kontaktu”, po którym sprawa zostaje otwarta i dyżur może przygotować symulowane zgłoszenie do ZRM.
 - **Tryb ręczny**: „Uruchom symulację” i reagowanie z widoków A, B oraz dyżuru demo.
 - **Utrata sensora w trybie ręcznym**: w widoku pacjenta, przed alertem, przycisk „Symuluj utratę sensora”. Trend się zatrzymuje, po 2 s bez próbek odczyt jest oznaczany jako nieaktualny i nie powstaje z niego alert.
 - **Wynik dyżuru po terminie**: po zapisanej próbie kontaktu dyżur może podać wynik także po upływie czasu; taki wynik jest zawsze oznaczony „po terminie”, a w historii zostaje wiersz o braku wyniku w terminie.
@@ -111,22 +111,32 @@ Karta „Obliczenia przy cukrzycy” w widokach pacjenta, opiekunów i dyżuru (
 - `kidney`: kategoria ryzyka nerkowego z siatki KDIGO;
 - `homa`: HOMA-IR, z odmową u osób przyjmujących insulinę.
 
-Pod wynikiem widać źródło wzoru i ograniczenia. Żaden kalkulator nie przyjmuje przelicznika ani współczynnika i nie podaje dawki; pilnuje tego test w `tests/calc.mjs`. **Wiadomości** (karta „Wiadomości”, `/api/chat/*`, osoby fikcyjne):
+Pod wynikiem widać źródło wzoru i ograniczenia. Żaden kalkulator nie przyjmuje przelicznika ani współczynnika i nie podaje dawki; pilnuje tego test w `tests/calc.mjs`.
+
+## Wiadomości
+Karta „Wiadomości” (`/api/chat/*`, osoby fikcyjne):
 - kanały: rodzina (pacjent i rodzice), rodzina i zespół, pacjent i zespół (rodzice widzą tylko liczbę wiadomości);
 - grupa nastolatków: otwarta dopiero po zgodzie rodzica. Dane kontaktowe są blokowane, a porady o leczeniu, propozycje spotkań i możliwe nękanie czekają na decyzję zespołu;
 - każda wiadomość pokazuje „zapisana” i kto ją przeczytał. Przeczytanie nie oznacza, że ktoś zajął się sprawą;
 - każdy kanał przypomina, że wiadomość to nie alarm.
 
+## ZRM i placówki (symulacja)
+Karta „Pomoc w okolicy” w widokach pacjenta, opiekunów i dyżuru (badacz jej nie ma). Aplikacja niczego nie wysyła do ZRM i nie używa GPS:
+- fikcyjna mapa „Miasto Demo” 10 × 10 km: trzy stacje ZRM, przychodnie POZ, poradnia diabetologiczna dla dzieci i nocna opieka z godzinami otwarcia (`GET /api/places?miejsce=dom|szkola|basen|dziadkowie`);
+- odległość w linii prostej, nie czas dojazdu; zespół wybiera dyspozytor, nie aplikacja;
+- po scenariuszu „Dyżur bez kontaktu” dyżur może przygotować zgłoszenie (fikcyjna pacjentka, ostatni odczyt i jego wiek, kolejne próby kontaktu, najbliższa stacja), przekazać je dyspozytorowi i w pokazie zagrać jego odpowiedź (`/api/zrm/prepare`, `/handover`, `/dispatcher-accept`);
+- brak odpowiedzi w 15 s (parametr demo) daje „brak potwierdzenia”, którego spóźniona odpowiedź nie kasuje. Nawet „przyjęte” nie oznacza, że pomoc dotarła; sprawa zostaje otwarta.
+
 Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
-- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`) i wiadomości (`chat.mjs`).
+- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) i symulacja ZRM z fikcyjną mapą (`zrm.mjs`).
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.

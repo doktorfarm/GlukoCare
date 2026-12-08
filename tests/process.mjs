@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 const doc=readFileSync(new URL('../docs/proces.md',import.meta.url),'utf8');
 const src=readFileSync(new URL('../worker/index.js',import.meta.url),'utf8');
 const blocks=[...doc.matchAll(/```mermaid\n([\s\S]*?)```/g)].map(m=>m[1]);
-assert.deepEqual(blocks.map(b=>b.split('\n')[0].trim()),['stateDiagram-v2','stateDiagram-v2','sequenceDiagram','sequenceDiagram','flowchart LR','flowchart TD']);
+assert.deepEqual(blocks.map(b=>b.split('\n')[0].trim()),['stateDiagram-v2','stateDiagram-v2','sequenceDiagram','sequenceDiagram','flowchart LR','flowchart TD','stateDiagram-v2']);
 for(const b of blocks)assert.doesNotMatch(b,/;/,'no statement separators inside a diagram');
 
 // Phases the code can produce: the strings in the expression that computes `phase`, plus "idle" for no run.
@@ -35,7 +35,7 @@ for(const a of actions)assert.ok(blocks[4].includes('/api/'+a),a+' in diagram 5'
 
 // The timing table matches the constants.
 const ms=name=>Number(src.match(new RegExp('const '+name+'=(\\d+);'))[1]);
-for(const name of ['DELAY','DEMO_WINDOW','FAMILY_CONTACT_WINDOW','DESK_WINDOW','STALE_AFTER']){
+for(const name of ['DELAY','DEMO_WINDOW','FAMILY_CONTACT_WINDOW','DESK_WINDOW','STALE_AFTER','ZRM_WINDOW']){
   const row=doc.match(new RegExp('\\| `'+name+'` \\| ([\\d,]+) s \\|'));
   assert.ok(row,name+' in the table');
   assert.equal(Number(row[1].replace(',','.'))*1000,ms(name),name);
@@ -51,7 +51,7 @@ const times=[...delivery.matchAll(/\[(\d+),/g)].map(m=>Number(m[1])).filter(t=>t
 for(const t of times)assert.ok(blocks[2].includes(String(t/1000).replace('.',',')+' s'),'diagram 3 has the step at '+t+' ms');
 
 // Access table in the code matches diagram 5.
-assert.match(src,/const ACCESS=\{live:\["P","A","B","D"\],research:\["R"\],calc:\["P","A","B","D"\],chat:\["P","A","B","D"\]\};/);
+assert.match(src,/const ACCESS=\{live:\["P","A","B","D"\],zrm:\["P","A","B","D"\],research:\["R"\],calc:\["P","A","B","D"\],chat:\["P","A","B","D"\]\};/);
 assert.match(blocks[4],/subgraph chat\["Wiadomości: P, A, B, D"\]/);assert.match(blocks[4],/A & B --- UC16\n/);assert.match(blocks[4],/D --- UC17\n/);
 assert.match(blocks[4],/subgraph calc\["Kalkulatory bez dawek: P, A, B, D"\]/);assert.match(blocks[4],/P & A & B & D --- UC14\n/);
 const calcNames=Object.keys(await import('../lib/diabetes-calc.mjs').then(m=>m.CALCULATORS));
@@ -60,8 +60,18 @@ assert.match(blocks[4],/subgraph live\["Symulacja na żywo: P, A, B, D"\]/);asse
 assert.match(blocks[4],/R --- UC11 & UC12 & UC13\n/);
 assert.doesNotMatch(blocks[4],/R --- [^\n]*UC([1-9]|10)\b(?![0-9])/,'researcher has no live use cases');
 
+// Diagram 7: the ZRM states are exactly the case phases in lib/zrm.mjs, with the gate on the desk's "no contact".
+{
+ const {ZRM_PHASES}=await import('../lib/zrm.mjs');
+ assert.deepEqual(states(blocks[6]).sort(),[...ZRM_PHASES].sort(),'diagram 7 states = ZRM_PHASES');
+ for(const s of ZRM_PHASES)assert.match(blocks[6],new RegExp('(-->|\\[\\*\\] -->) '+s+'\\b'),s+' is reachable');
+ const zrmSrc=readFileSync(new URL('../lib/zrm.mjs',import.meta.url),'utf8');
+ assert.match(zrmSrc,/return deskPhase === "unresolved" \? "available" : "none";/);
+ assert.ok(blocks[6].includes(s(ms('ZRM_WINDOW'))),'diagram 7 quotes the window');
+ assert.match(blocks[4],/D --- UC19 & UC20\n/);
+}
 // Wording rules from CLAUDE.md that the diagrams must keep.
 assert.match(doc,/Kontakt nie jest dowodem udzielenia pomocy/);
 assert.match(doc,/sprawa pozostaje otwarta/i);
 assert.doesNotMatch(doc,/rozwiązan|sukces|pomoc udzielon/i);
-console.log('PASS: process diagrams match the code: '+codePhases.size+' phases, '+codeDesk.size+' desk phases, '+actions.length+' actions, 5 timings, delivery scenario');
+console.log('PASS: process diagrams match the code: '+codePhases.size+' phases, '+codeDesk.size+' desk phases, '+actions.length+' actions, 6 timings, delivery scenario, ZRM states');

@@ -21,6 +21,7 @@ Spis:
 | `FAMILY_CONTACT_WINDOW` | 12 s | czas od przejęcia do zapisania wyniku kontaktu przez opiekuna |
 | `DESK_WINDOW` | 20 s | czas dyżuru na każdy krok: przejęcie, próbę kontaktu, wynik |
 | `STALE_AFTER` | 2 s | od ostatniej próbki do uznania odczytu za nieaktualny |
+| `ZRM_WINDOW` | 15 s | od przekazania symulowanego zgłoszenia do zapisania braku potwierdzenia od dyspozytora |
 
 ## 1. Diagram stanów sprawy (tryb ręczny)
 
@@ -213,6 +214,11 @@ flowchart LR
         UC16(["Zgoda rodzica na grupę: /api/chat/consent"])
         UC17(["Decyzja moderatora: /api/chat/decide"])
     end
+    subgraph zrmsim["ZRM i placówki (symulacja): P, A, B, D"]
+        UC18(["Mapa i najbliższe placówki: /api/places, stan zgłoszenia: /api/zrm"])
+        UC19(["Przygotuj i przekaż zgłoszenie: /api/zrm/prepare, /api/zrm/handover"])
+        UC20(["Pokaz odpowiedzi dyspozytora: /api/zrm/dispatcher-accept"])
+    end
 
     P --- UC1 & UC2 & UC3 & UC4
     A --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
@@ -223,6 +229,8 @@ flowchart LR
     P & A & B & D --- UC15
     A & B --- UC16
     D --- UC17
+    P & A & B & D --- UC18
+    D --- UC19 & UC20
     UC11 -. "zawsze z wpisem" .-> UC13
     UC12 -. "zawsze z wpisem" .-> UC13
 ```
@@ -264,8 +272,32 @@ flowchart TD
     ok2 -- tak --> send2(["Plik: tylko metryki, pod pseudonimem albo identyfikatorem SYN, bez odczytów i identyfikatorów konta"])
 ```
 
+## 7. Diagram stanów: symulowane zgłoszenie do ZRM
+
+Krok dostępny tylko po tym, jak dyżur zapisze brak kontaktu (`unresolved` z diagramu 2), i tylko w widoku dyżuru. Zgłoszenie jest związane z bieżącym przebiegiem symulacji: nowy start zaczyna bez zgłoszenia. Aplikacja niczego nie wysyła. Przyjęcie przez dyspozytora nie oznacza, że pomoc dotarła, więc sprawa pozostaje otwarta we wszystkich stanach.
+
+```mermaid
+stateDiagram-v2
+    state "Brak kroku ZRM" as none
+    state "Możliwe zgłoszenie (dyżur bez kontaktu)" as available
+    state "Przygotowane – nic nie wysłano" as prepared
+    state "Przekazane dyspozytorowi (symulacja)" as handed_over
+    state "Przyjęte przez dyspozytora (symulacja)" as accepted
+    state "Brak potwierdzenia – sprawa otwarta" as no_confirmation
+    [*] --> none
+    none --> available : dyżur zapisuje brak kontaktu
+    available --> prepared : dyżur przygotowuje zgłoszenie
+    prepared --> handed_over : dyżur przekazuje (symulacja)
+    handed_over --> accepted : odpowiedź dyspozytora w ciągu 15 s
+    handed_over --> no_confirmation : 15 s bez odpowiedzi
+    note right of no_confirmation : Spóźniona odpowiedź jest odrzucana
+```
+
+Treść zgłoszenia zapisana przy przygotowaniu: fikcyjna pacjentka, ostatni odczyt i jego wiek, czy odczyt jest nieaktualny, kolejne próby kontaktu z czasami, wybrane fikcyjne miejsce i najbliższa stacja ZRM w linii prostej.
+
 ## Czego diagramy nie obejmują
 - **Docelowego procesu klinicznego:** kto naprawdę dyżuruje, jakie są czasy reakcji, kiedy dzwoni się po pomoc. To decyzje kliniczne, a nie parametry demo.
 - **Prawdziwych kanałów powiadomień:** demo nie wysyła SMS-ów ani powiadomień push.
+- **Prawdziwego ZRM:** nie ma połączenia z dyspozytorem, numerem 112 ani GPS. Mapa i placówki są fikcyjne.
 - **Logowania i kont:** w demo widok wybiera sam użytkownik.
 - **Importu danych z prawdziwych sensorów:** to dopiero po bramce 2 (`docs/badania/bramki.md`).

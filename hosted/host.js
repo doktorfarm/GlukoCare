@@ -30,21 +30,22 @@
   let owner = "local-viewer", docRef = null, synced = "null", saving = Promise.resolve();
   let mode = "loading";
 
-  // The saved document holds this viewer's demo row, research row (pseudonym + audit list) and messages row.
-  const snapshot = () => ({ row: store.getRow("demo", owner), research: store.getRow("research", owner), chat: store.getRow("chat", owner) });
+  // The saved document holds this viewer's demo row, research row (pseudonym + audit list) and messages row and simulated ZRM case.
+  const snapshot = () => ({ row: store.getRow("demo", owner), research: store.getRow("research", owner), chat: store.getRow("chat", owner), zrm: store.getRow("zrm", owner) });
   const own = r => r && typeof r === "object" && r.owner === owner;
   function apply(body) {
     if (!body) return;
     if (own(body.row)) store.putRow("demo", body.row);
     if (own(body.research)) store.putRow("research", body.research);
     if (own(body.chat)) store.putRow("chat", body.chat);
+    if (own(body.zrm)) store.putRow("zrm", body.zrm);
     synced = canon(snapshot());
   }
   function persist() {
     if (!docRef) return;
     const snap = snapshot();
     const now = canon(snap);
-    if ((!snap.row && !snap.research && !snap.chat) || now === synced) return;
+    if ((!snap.row && !snap.research && !snap.chat && !snap.zrm) || now === synced) return;
     synced = now;
     saving = saving.then(() => docRef.set({ ...snap, savedAt: Date.now() })).catch(() => note("save"));
   }
@@ -72,7 +73,7 @@
       ref.onSnapshot(s => {
         if (s.metadata.hasPendingWrites || !s.exists) return;
         const body = s.data();
-        if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null }) !== synced) apply(body);
+        if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null }) !== synced) apply(body);
       }, () => note("sync"));
       finish(m);
     }

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -637,11 +637,12 @@ console.log('PASS: researcher view: pseudonym, audit list, export output and dow
  assert.doesNotMatch(html,/Live Touch|Audit Log|\bSLA\b|24\/7|SUKCES|Incydent zamknięty|wraca do normy/);
  // Each scenario button says what its script really does; no description claims help, resolution or messaging.
  const desc=Object.fromEntries([...html.matchAll(/<button id="(go\w+)">[^<]+<small>([^<]+)<\/small><\/button>/g)].map(m=>[m[1],m[2]]));
- assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goQuick","goSensor"]);
+ assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goDeskFail","goQuick","goSensor"]);
  for(const text of Object.values(desc))assert.doesNotMatch(text,/pomoc|rozwiąz|sukces|SMS|norm|służb/i,text);
  assert.match(desc.goContact,/otwarta/);assert.match(desc.goSensor,/nie powstaje z nieaktualnych/);
  assert.match(desc.goDelivery,/Błąd dostawy do A/);assert.match(desc.goDelivery,/tylko podgląda/);
  assert.match(desc.goDesk,/zapisuje próbę i potwierdza kontakt/);
+ assert.match(desc.goDeskFail,/bez kontaktu.*otwarta.*symulacja/);
 
  const make=(canvas,reducedRef,frames)=>{
   const els=new Map();
@@ -990,3 +991,119 @@ console.log('PASS: calculators API and card: six calculators, view rules, no dat
  const rr=await run('https://demo.invalid/?widok=badacz','R',user);assert.equal(rr.g('chatCard').hidden,true);assert.equal(rr.sent.length,0);
 }
 console.log('PASS: messaging API and card: channels per view, consent, moderation and decisions, read markers, concurrent sends, client states');
+{// Simulated ZRM step and nearest facilities: fictional map, desk only, run-bound, window, conditional writes, client card.
+ // Saturday 12 December 2026, 12:00 in Poland: clinics closed, night care open.
+ now=Date.UTC(2026,11,12,11,0);Date.now=()=>now;
+ const who='zrm-'+Math.random();
+ const start=async scenario=>(await call('/api/start',{who,method:'POST',body:{scenario}})).payload;
+ const get=(path,view='P')=>call(path,{who,view});
+ const post=(step,body,view='D')=>call('/api/zrm/'+step,{who,method:'POST',body:{...(view!=='P'?{role:view}:{}),...body},view});
+ // Places: straight-line distances on the fictional map, positions to choose from, opening flags.
+ let r=await get('/api/places?miejsce=dom');assert.equal(r.status,200);
+ assert.deepEqual([r.payload.zrm[0].id,r.payload.zrm[0].km],['zrm-polnoc',1.8]);
+ assert.deepEqual(r.payload.positions.map(p=>p.id),['dom','szkola','basen','dziadkowie']);
+ assert.deepEqual(r.payload.clinics.map(c=>[c.id,c.openNow]),[['poz-klonowa',false],['diab-dzieci',false],['nocna',true],['poz-brzozowa',false]],'Saturday noon in Polish time');assert.match(r.payload.note,/nie czas dojazdu/);
+ assert.equal((await get('/api/places?x=5&y=5')).payload.zrm[0].id,'zrm-centrum');
+ assert.equal((await get('/api/places?miejsce=ksiezyc')).status,400);assert.equal((await get('/api/places?x=12&y=1')).status,400);
+ assert.equal((await get('/api/places','R')).status,403);assert.equal((await get('/api/zrm','R')).status,403);
+ assert.equal((await call('/api/zrm',{who:null})).status,401);
+ // Before any run, and after a desk that reached the family: nothing to report.
+ assert.equal((await get('/api/zrm','D')).payload.phase,'none');
+ let run=(await start('desk')).run;now+=24100;
+ assert.equal((await get('/api/zrm','D')).payload.phase,'none','desk reached the family: no ZRM step');
+ assert.equal((await post('prepare',{run,place:'dom'})).status,409);
+ // Desk without contact: the step becomes available, only the desk gets the action.
+ run=(await start('desk_fail')).run;
+ now+=24099;assert.equal((await get('/api/zrm','D')).payload.phase,'none');
+ now+=1;r=await get('/api/zrm','D');
+ assert.deepEqual([r.payload.run,r.payload.phase,r.payload.actions],[run,'available',['prepare']]);
+ r=await get('/api/zrm','A');assert.equal(r.payload.open,true);assert.deepEqual(r.payload.actions,[]);
+ assert.equal((await get('/api/state')).payload.deskPhase,'unresolved');
+ // Guards: role, view, run, origin, content type, size, place.
+ assert.equal((await post('prepare',{run,place:'dom'},'A')).status,403);
+ assert.equal((await call('/api/zrm/prepare',{who,method:'POST',body:{run,role:'A',place:'dom'},view:'D'})).status,403);
+ r=await post('prepare',{run:'stary',place:'dom'});assert.equal(r.status,409);assert.match(r.payload.error,/Odśwież/);
+ assert.equal((await call('/api/zrm/prepare',{who,method:'POST',origin:'https://other.invalid',body:{run,role:'D',place:'dom'},view:'D'})).status,403);
+ assert.equal((await post('prepare',{run,place:'x'.repeat(300)})).status,400);
+ assert.equal((await post('prepare',{run,place:'nigdzie'})).status,400);
+ assert.equal((await post('prepare',{run,place:'dom',pad:'x'.repeat(260)})).status,400,'body limit, even for a valid step');
+ assert.equal((await call('/api/zrm/prepare',{who,view:'D'})).status,405);assert.equal((await post('wyslij',{run})).status,404);
+ assert.equal((await post('handover',{run})).status,409,'nothing prepared yet');
+ // Two desks prepare at once: one write wins, the other is told to refresh.
+ const both=await Promise.all([post('prepare',{run,place:'szkola'}),post('prepare',{run,place:'basen'})]);
+ assert.deepEqual(both.map(x=>x.status).sort(),[200,409]);
+ r=await get('/api/zrm','B');
+ assert.equal(r.payload.phase,'prepared');assert.match(r.payload.text,/Nic nie zostało wysłane/);
+ const place=both.find(x=>x.status===200).payload.report.position.name;assert.equal(r.payload.report.position.name,place);
+ assert.equal(r.payload.report.attempts.at(-1).what,'nie nawiązał kontaktu');assert.equal(r.payload.report.attempts.at(-1).who,'Dyżur demo');
+ assert.equal(r.payload.report.lastReading.unit,'mg/dL');
+ // Hand-over, then no answer within the window: no confirmation, open, and a late answer is refused.
+ now+=1000;r=await post('handover',{run});assert.equal(r.status,200);assert.equal(r.payload.phase,'handed_over');assert.equal(r.payload.secondsLeft,15);
+ now+=14999;assert.equal((await get('/api/zrm','A')).payload.secondsLeft,1);
+ now+=1;r=await get('/api/zrm','P');assert.deepEqual([r.payload.phase,r.payload.open],['no_confirmation',true]);assert.match(r.payload.text,/112/);
+ r=await post('dispatcher-accept',{run});assert.equal(r.status,409);assert.match(r.payload.error,/brak potwierdzenia/);
+ // A new run starts clean; an answer within the window is "accepted", which is still not help arriving.
+ run=(await start('desk_fail')).run;assert.equal((await get('/api/zrm','D')).payload.phase,'none','old case does not carry over');
+ now+=24100;assert.equal((await post('prepare',{run,place:'dom'})).status,200);
+ assert.equal((await post('handover',{run})).status,200);now+=5000;
+ r=await post('dispatcher-accept',{run});assert.equal(r.status,200);
+ r=await get('/api/zrm','A');assert.equal(r.payload.phase,'accepted');assert.match(r.payload.text,/nie oznacza, że pomoc dotarła.*otwarta/);
+ assert.equal((await post('dispatcher-accept',{run})).status,409);
+ // Client card: places, lists, the case and the desk's buttons; nothing for the researcher.
+ const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const ui=async href=>{
+  const els=new Map();const sent=[];const ticks=[];const holds=[];
+  const make=tag=>({tag,dataset:{},kids:[],value:'',attributes:{},className:'',textContent:'',setAttribute(k,v){this.attributes[k]=v;},append(...n){this.kids.push(...n);},
+   replaceChildren(...n){this.kids=n;this.children=n;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){}},getBoundingClientRect(){},addEventListener(){},style:{}});
+  const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS:(ns,tag)=>make(tag),createElement:make,addEventListener(){}},
+   addEventListener(){},setInterval(f){ticks.push(f);},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,
+   location:{href},fetch:async(u,o={})=>{if(!/^\/api\/(places|zrm)/.test(u))return Response.json({phase:'idle',samples:[]});
+    const body=o.body?JSON.parse(o.body):undefined;sent.push([u,o.headers?.['X-GlukoCare-View'],body]);
+    const res=await call(u,{who,method:o.method,body,view:o.headers['X-GlukoCare-View']});
+    // A held answer was computed now but reaches the page only when released: a late, stale response.
+    const h=holds.findIndex(x=>u.startsWith(x.prefix));if(h>=0){const [x]=holds.splice(h,1);await x.gate;}
+    return Response.json(res.payload,{status:res.status});}});
+  vm.runInContext(script,c);const settle=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};await settle();
+  const texts=id=>(g(id).children||[]).map(li=>li.textContent);
+  const hold=prefix=>{let release;holds.push({prefix,gate:new Promise(r=>release=r)});return ()=>release();};
+  const tick=()=>ticks.forEach(f=>f());
+  return {g,sent,settle,texts,hold,tick};
+ };
+ run=(await start('desk_fail')).run;
+ const p0=await ui('https://demo.invalid/');assert.equal(p0.g('zrmCase').hidden,true,'no case card before the desk recorded no contact');
+ now+=24100;
+ const d=await ui('https://demo.invalid/?widok=dyzur');
+ assert.deepEqual(d.g('zrmPlaces').children.map(b=>[b.id,b.attributes['aria-pressed']]),[['place-dom','true'],['place-szkola','false'],['place-basen','false'],['place-dziadkowie','false']]);
+ assert.equal(d.texts('zrmStations')[0],'Stacja ZRM Północ · 1,8 km');
+ assert.equal(d.texts('zrmClinics')[0],'Przychodnia Klonowa · 1,0 km · zamknięta teraz (pn–pt 8:00–18:00)');
+ assert.match(d.texts('zrmClinics').find(t=>t.startsWith('Nocna')),/ · otwarta teraz \(/);
+ assert.match(d.g('zrmNote').textContent,/fikcyjne/);
+ assert.ok(d.g('zrmMap').children.some(n=>n.tag==='circle'&&n.attributes.class==='me'));
+ assert.equal(d.g('zrmCase').hidden,false);assert.equal(d.g('zrmTitle').textContent,'Możliwe zgłoszenie do ZRM (symulacja)');
+ assert.deepEqual(d.g('zrmActions').children.map(b=>b.id),['zrm-prepare']);
+ // A slow answer for an earlier choice does not overwrite the later one.
+ {const release=d.hold('/api/places?miejsce=szkola');d.g('zrmPlaces').children[1].onclick();await d.settle();
+  d.g('zrmPlaces').children[2].onclick();await d.settle();release();await d.settle();}
+ assert.equal(d.g('zrmNote').textContent.length>0,true);
+ assert.equal(d.texts('zrmStations')[0],'Stacja ZRM Południe · 1,6 km');
+ // A poll answered before the step but arriving after it does not bring the old phase back.
+ {const release=d.hold('/api/zrm');d.tick();await d.settle();
+  await d.g('zrmActions').children[0].onclick();await d.settle();release();await d.settle();}
+ assert.deepEqual(d.sent.find(x=>x[0]==='/api/zrm/prepare')[2],{run,role:'D',place:'basen'});
+ assert.equal(d.g('zrmCase').dataset.phase,'prepared');assert.ok(d.texts('zrmReport').includes('Pacjentka: Ola, 14 l. (osoba fikcyjna), cukrzyca typu 1'));
+ assert.ok(d.texts('zrmReport').some(t=>/^Miejsce: Basen · najbliższa stacja: Stacja ZRM Południe, 1,6 km w linii prostej$/.test(t)));
+ assert.deepEqual(d.g('zrmActions').children.map(b=>b.id),['zrm-handover']);
+ await d.g('zrmActions').children[0].onclick();await d.settle();
+ assert.match(d.g('zrmText').textContent,/nie oznacza przyjęcia\. Zostało 15 s\.$/);
+ now+=15000;
+ const a=await ui('https://demo.invalid/?widok=opiekun');
+ assert.equal(a.g('zrmCase').dataset.phase,'no_confirmation');assert.deepEqual(a.g('zrmActions').children,[]);
+ // An error from the server is shown: the desk's stale button after the window closed.
+ await d.g('zrmActions').children[0].onclick();await d.settle();
+ assert.equal(d.g('zrmMsg').hidden,false);assert.match(d.g('zrmMsg').textContent,/brak potwierdzenia/);
+ const rr=await ui('https://demo.invalid/?widok=badacz');assert.equal(rr.g('zrmCard').hidden,true);assert.equal(rr.sent.length,0);
+ assert.match(page.payload,/<section class="card zrmcard" id="zrmCard"/);
+ Date.now=original;assert.match(page.payload,/niczego nie wysyła do ZRM i nie używa GPS/);
+}
+console.log('PASS: ZRM simulation API and card: fictional places, desk-only steps after no contact, guards, conditional write, window, run-bound, client states');
