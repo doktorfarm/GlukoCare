@@ -1,8 +1,8 @@
 name: GitHub Pages
 
+# Publishing is a separate decision by the owner (CLAUDE.md), so this runs only by hand:
+# Actions → GitHub Pages → Run workflow. Tests on every pull request and push live in test.yml.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
