@@ -2,6 +2,7 @@ import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
 import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
+import {ZrmError,POSITIONS,positionOf,nearest,zrmView,zrmPrepare,zrmHandOver,zrmAccept} from "../lib/zrm.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
@@ -11,6 +12,7 @@ const DEMO_WINDOW=10000;
 const FAMILY_CONTACT_WINDOW=12000;
 const DESK_WINDOW=20000;
 const STALE_AFTER=2000;
+const ZRM_WINDOW=15000;
 const values=[109,108,106,103,100,98,95,92,89,85,82,78,74,70,66,62,59,57,56,55,55,56,57];
 const interval=400;
 const catalog={
@@ -58,6 +60,18 @@ const catalog={
     [18500,"Dyżur demo","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
     [21300,"Dyżur demo","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
     [24100,"Dyżur demo","Potwierdza kontakt. To nie jest potwierdzenie udzielenia pomocy.",{deskPhase:"confirmed",deskEnded:true}]
+  ],
+  desk_fail:[
+    [0,"System","Uruchomiono fikcyjny sensor"],
+    [6400,"System","Alert zapisany na serwerze",{phase:"alert",received:true}],
+    [7200,"System","Telefon A potwierdził odbiór alertu"],
+    [8900,"Opiekun A","Przejmuje alert",{phase:"accepted",acceptedBy:"A",accepted:true}],
+    [11300,"Opiekun A","Nie nawiązano kontaktu. Sprawa wraca do kolejki B.",{phase:"backup",acceptedBy:null,accepted:null,failedA:true,backupAt:true}],
+    [13700,"Opiekun B","Przejmuje alert",{phase:"accepted",acceptedBy:"B",accepted:true}],
+    [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa trafia do kolejki dyżuru demo.",{phase:"no_contact",failedB:true,deskPhase:"waiting",deskStart:true}],
+    [18500,"Dyżur demo","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
+    [21300,"Dyżur demo","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
+    [24100,"Dyżur demo","Nie nawiązano kontaktu. Sprawa pozostaje otwarta.",{deskPhase:"unresolved",deskEnded:true}]
   ],
   sensor_loss:[
     [0,"System","Uruchomiono fikcyjny sensor"],
@@ -213,7 +227,7 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R"};
-const ACCESS={live:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"]};
+const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"]};
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
   if(header!=null)return Object.values(VIEW_CODES).includes(header)?header:null;
@@ -223,6 +237,7 @@ function denied(view,area){
   if(!view)return error("Brak widoku w żądaniu.",400);
   if(ACCESS[area].includes(view))return null;
   if(area==="calc")return error("Kalkulatory są w widokach pacjenta, opiekunów i dyżuru.",403);
+  if(area==="zrm")return error("Symulacja ZRM i mapa placówek są w widokach pacjenta, opiekunów i dyżuru.",403);
   if(area==="chat")return error("Wiadomości są w widokach pacjenta, opiekunów i zespołu.",403);
   return error(area==="research"?"Dane badawcze są dostępne tylko w widoku badacza.":
     "Widok badacza nie ma dostępu do odczytów ani historii zdarzeń, tylko do eksportu metryk pod pseudonimem.",403);
@@ -302,6 +317,43 @@ async function chat(request,u,view,db,owner,now){
   const channel=parts.length===2?parts[0]:route==="consent"||route==="decide"?"grupa":null;
   return json({message:out.message,channel:channelView(out.state,channel,view)});
 }
+// Simulated ZRM step and nearest facilities (lib/zrm.mjs). The case is bound to the demo run and readable by every live
+// view; only the desk acts. Opening hours use Polish time.
+const warsawParts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Warsaw",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const WEEKDAYS={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7};
+function warsawClock(t){const p=Object.fromEntries(warsawParts.formatToParts(t).map(x=>[x.type,x.value]));return {weekday:WEEKDAYS[p.weekday],minute:Number(p.hour)*60+Number(p.minute)};}
+async function zrm(request,u,view,db,owner,now,state){
+  const no=denied(view,"zrm");if(no)return no;
+  if(u.pathname==="/api/places"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    const where=u.searchParams.has("x")?{x:u.searchParams.get("x"),y:u.searchParams.get("y")}:(u.searchParams.get("miejsce")??"dom");
+    return json({...nearest(positionOf(where),warsawClock(now)),positions:Object.entries(POSITIONS).map(([id,p])=>({id,...p}))});
+  }
+  const row=await db.prepare("SELECT * FROM zrm WHERE owner=?").bind(owner).first();
+  const kase=row?JSON.parse(row.state):null;
+  const ctx={run:state.run??null,deskPhase:state.deskPhase??null,now,window:ZRM_WINDOW};
+  if(u.pathname==="/api/zrm"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return json({run:ctx.run,...zrmView(kase,ctx,view)});
+  }
+  const step={"/api/zrm/prepare":"prepare","/api/zrm/handover":"handover","/api/zrm/dispatcher-accept":"accept"}[u.pathname];
+  if(!step)return error("Brak takiego adresu.",404);
+  if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+    return error("Niedozwolone źródło żądania.",403);
+  const raw=await request.text();
+  if(raw.length>300)return error("Nieprawidłowe żądanie.",400);
+  let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
+  if(!args||typeof args!=="object")return error("Nieprawidłowe żądanie.",400);
+  if((args.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
+  if(!ctx.run||args.run!==ctx.run)return error("Symulacja zmieniła się. Odśwież widok.",409);
+  const next=step==="prepare"?zrmPrepare(kase,ctx,{who:view,place:args.place,state}):
+    step==="handover"?zrmHandOver(kase,ctx,{who:view}):zrmAccept(kase,ctx,{who:view});
+  await db.prepare("INSERT INTO zrm(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,"null").run();
+  const done=await db.prepare("UPDATE zrm SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(next),owner,row?row.state:"null").run();
+  if(!done.meta.changes)return error("Ktoś właśnie zmienił zgłoszenie. Odśwież widok.",409);
+  return json({run:ctx.run,...zrmView(next,ctx,view)});
+}
 async function handle(request,env){
   const u=new URL(request.url);
   const owner=request.headers.get("oai-authenticated-user-id");
@@ -329,6 +381,10 @@ async function handle(request,env){
       row=await get();
     }
     return row;
+  }
+  if(u.pathname==="/api/places"||u.pathname==="/api/zrm"||u.pathname.startsWith("/api/zrm/")){
+    try { return await zrm(request,u,view,db,owner,now,response(await advanced(),now)); }
+    catch(e){ if(e instanceof ZrmError)return error(e.message,e.status); throw e; }
   }
   if(u.pathname==="/api/chat"||u.pathname.startsWith("/api/chat/")){
     try { return await chat(request,u,view,db,owner,now); }
@@ -542,6 +598,14 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .calc-fields label.check{flex-direction:row;align-items:center;gap:8px}.calc-fields label.check input{min-height:auto;width:20px;height:20px}
 .calc-out{margin:12px 0 0;padding:0;list-style:none}.calc-out li{padding:6px 0;border-top:1px solid var(--edge)}.calc-out strong{font-size:1.25rem;color:var(--text)}
 .calc-src{font-size:.75rem;color:var(--muted);margin:8px 0 0}
+/* ZRM and facilities card. */
+.zrm-case{margin:4px 0 12px;padding:12px;border-radius:14px;border:1px solid #fbbf2480;background:#fbbf2410}.zrm-case h3{margin:0 0 4px;font-size:1rem}
+.zrm-case[data-phase="no_confirmation"]{border-color:#fb718580;background:#fb718514}
+.zrm-report{list-style:none;margin:8px 0 0;padding:0;font-size:.875rem}.zrm-report li{padding:4px 0;border-top:1px solid var(--edge)}
+.zrm-map{display:block;width:100%;max-width:420px;aspect-ratio:1;margin:8px 0;border-radius:14px;background:#0b0a18;border:1px solid var(--edge)}
+.zrm-map .grid{stroke:#a78bfa1f;stroke-width:.3}.zrm-map .zrm{fill:#fb7185}.zrm-map .clinic{fill:#60a5fa}.zrm-map .me{fill:#fbbf24;stroke:#fff;stroke-width:.6}.zrm-map text{fill:#ece9fb;font-size:3.2px}
+.zrm-list{margin:4px 0 10px;padding-left:20px;font-size:.875rem}.zrm-list li{padding:3px 0}
+#zrmCard h3{font-size:.9375rem;margin:12px 0 2px}
 /* Messages card. */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .chat-banner{margin:4px 0 10px;padding:8px 12px;border-radius:12px;background:#fb718514;border:1px solid #fb718540;font-size:.8125rem;color:#fecdd3}
@@ -580,6 +644,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <button id="goQuick">Szybka reakcja<small>A odbiera alert, przejmuje go i potwierdza kontakt.</small></button><button id="goDelivery">Alert nie dotarł<small>Błąd dostawy do A. Alert przejmuje B; spóźniony A tylko podgląda sprawę.</small></button>
 <button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button><button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
 <button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
+<button id="goDeskFail">Dyżur bez kontaktu<small>A, B i dyżur bez kontaktu. Sprawa zostaje otwarta; dyżur może przygotować zgłoszenie do ZRM (symulacja).</small></button>
 </div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
 
 
@@ -630,6 +695,15 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <button id="calcGo" class="primary">Oblicz</button>
 <div aria-live="polite"><p class="sub" id="calcMsg" hidden></p><ul class="calc-out" id="calcOut"></ul><p class="calc-src" id="calcSrc"></p></div>
 </section>
+<section class="card zrmcard" id="zrmCard" aria-label="ZRM i placówki"><p class="label">ZRM I PLACÓWKI · SYMULACJA</p><h2>Pomoc w okolicy</h2>
+<p class="chat-banner">Fikcyjna mapa i placówki. Aplikacja niczego nie wysyła do ZRM i nie używa GPS. W nagłej sytuacji dzwoń pod 112.</p>
+<div class="zrm-case" id="zrmCase" aria-live="polite" hidden><h3 id="zrmTitle"></h3><p class="sub" id="zrmText"></p><ul class="zrm-report" id="zrmReport"></ul><div class="chat-mod" id="zrmActions"></div><p class="sub" id="zrmMsg" role="alert" hidden></p></div>
+<div class="calc-tabs" id="zrmPlaces" role="group" aria-label="Fikcyjne miejsce pacjentki"></div>
+<svg class="zrm-map" id="zrmMap" viewBox="0 0 100 100" role="img" aria-label="Fikcyjna mapa: stacje ZRM, przychodnie i miejsce pacjentki"></svg>
+<h3>Najbliższe stacje ZRM</h3><ol class="zrm-list" id="zrmStations"></ol>
+<h3>Przychodnie i poradnie</h3><ol class="zrm-list" id="zrmClinics"></ol>
+<p class="calc-src" id="zrmNote"></p>
+</section>
 <section class="card chat" id="chatCard" aria-label="Wiadomości"><p class="label">WIADOMOŚCI · OSOBY FIKCYJNE</p><h2>Wiadomości</h2>
 <p class="chat-banner" id="chatBanner">Wiadomość to nie alarm. W nagłej sytuacji użyj alertu albo zadzwoń pod 112.</p>
 <div class="calc-tabs chat-tabs" id="chatTabs" role="group" aria-label="Wybór rozmowy"></div>
@@ -654,7 +728,7 @@ const SVG_NS="http://www.w3.org/2000/svg";
 const tz=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"Europe/Warsaw"});
 const auditTime=new Intl.DateTimeFormat("pl-PL",{dateStyle:"short",timeStyle:"medium",timeZone:"Europe/Warsaw"});
 const dur=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:1});
-const presets={goQuick:["quick","Szybka reakcja"],goDelivery:["delivery","Alert nie dotarł"],goContact:["no_contact","Przejęty bez kontaktu"],goSensor:["sensor_loss","Utrata danych z sensora"],goDesk:["desk","Eskalacja do dyżuru"],goUnknown:["unknown","Brak potwierdzenia dostawy"]};
+const presets={goQuick:["quick","Szybka reakcja"],goDelivery:["delivery","Alert nie dotarł"],goContact:["no_contact","Przejęty bez kontaktu"],goSensor:["sensor_loss","Utrata danych z sensora"],goDesk:["desk","Eskalacja do dyżuru"],goDeskFail:["desk_fail","Dyżur bez kontaktu"],goUnknown:["unknown","Brak potwierdzenia dostawy"]};
 const labels=Object.fromEntries(Object.values(presets));
 let lastTimeline="";
 const deskCopy={
@@ -1171,5 +1245,58 @@ el("chatSend").onclick=async()=>{
  if(d)el("chatText").value="";
 };
 if(role!=="R"){sync();setInterval(tick,100);}
+// ZRM and facilities: the map and lists come from the server; the case is read every second while a run exists.
+const kmFmt=new Intl.NumberFormat("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1});
+const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"Europe/Warsaw"});
+let zrmPlace="dom",zrmSeen=0,zrmAsked=0,zrmBusy=false;
+const ZRM_ACTIONS={prepare:["/api/zrm/prepare","Przygotuj zgłoszenie (symulacja)"],handover:["/api/zrm/handover","Przekaż dyspozytorowi (symulacja)"],"dispatcher-accept":["/api/zrm/dispatcher-accept","Pokaz: dyspozytor przyjął"]};
+function svgEl(tag,attrs,text){const e=document.createElementNS(SVG_NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!=null)e.textContent=text;return e;}
+function renderPlaces(d){
+ el("zrmPlaces").replaceChildren(...d.positions.map(p=>{const b=document.createElement("button");b.className="secondary";b.id="place-"+p.id;b.textContent=p.name;
+  b.setAttribute("aria-pressed",String(p.id===zrmPlace));b.onclick=()=>{zrmPlace=p.id;loadPlaces();};return b;}));
+ const X=v=>5+v*9,Y=v=>95-v*9,nodes=[];
+ for(let i=0;i<=10;i+=2)nodes.push(svgEl("line",{class:"grid",x1:X(i),y1:Y(0),x2:X(i),y2:Y(10)}),svgEl("line",{class:"grid",x1:X(0),y1:Y(i),x2:X(10),y2:Y(i)}));
+ for(const p of d.zrm)nodes.push(svgEl("rect",{class:"zrm",x:X(p.x)-2,y:Y(p.y)-2,width:4,height:4}),svgEl("text",{x:X(p.x)+3,y:Y(p.y)+1},p.name));
+ for(const p of d.clinics)nodes.push(svgEl("circle",{class:"clinic",cx:X(p.x),cy:Y(p.y),r:1.8}),svgEl("text",{x:X(p.x)+3,y:Y(p.y)+1},p.name));
+ nodes.push(svgEl("circle",{class:"me",cx:X(d.position.x),cy:Y(d.position.y),r:2.4}),svgEl("text",{x:X(d.position.x)+3,y:Y(d.position.y)-2},d.position.name));
+ el("zrmMap").replaceChildren(...nodes);
+ const li=t=>{const e=document.createElement("li");e.textContent=t;return e;};
+ el("zrmStations").replaceChildren(...d.zrm.map(p=>li(p.name+" · "+kmFmt.format(p.km)+" km")));
+ el("zrmClinics").replaceChildren(...d.clinics.map(p=>li(p.name+" · "+kmFmt.format(p.km)+" km · "+(p.openNow?"otwarta teraz":"zamknięta teraz")+" ("+p.hours+")")));
+ el("zrmNote").textContent=d.note+" "+d.town+".";
+}
+function loadPlaces(){const want=zrmPlace;return fetch("/api/places?miejsce="+encodeURIComponent(want),{headers:viewHeader}).then(r=>r.ok?r.json():null).then(d=>{if(d&&want===zrmPlace)renderPlaces(d);}).catch(()=>{});}
+function renderZrm(z){
+ el("zrmCase").hidden=!z.open;el("zrmCase").dataset.phase=z.phase;
+ if(!z.open)return;
+ el("zrmTitle").textContent=z.title;
+ el("zrmText").textContent=z.text+(z.secondsLeft!=null?" Zostało "+z.secondsLeft+" s.":"");
+ const r=z.report,items=[];
+ if(r){
+  items.push("Pacjentka: "+r.patient);
+  items.push(r.lastReading?"Ostatni odczyt: "+r.lastReading.value+" "+r.lastReading.unit+", sprzed "+r.lastReading.ageSeconds+" s"+(r.lastReading.stale?" (nieaktualny)":""):"Ostatni odczyt: brak");
+  for(const a of r.attempts)items.push(clock.format(a.at)+" · "+a.who+": "+a.what);
+  items.push("Miejsce: "+r.position.name+" · najbliższa stacja: "+r.nearestZrm.name+", "+kmFmt.format(r.nearestZrm.km)+" km w linii prostej");
+  items.push(r.note);
+ }else items.push(z.disclaimer);
+ el("zrmReport").replaceChildren(...items.map(t=>{const e=document.createElement("li");e.textContent=t;return e;}));
+ el("zrmActions").replaceChildren(...z.actions.map(a=>{const [path,label]=ZRM_ACTIONS[a];const b=document.createElement("button");b.className=a==="dispatcher-accept"?"secondary":"primary";b.id="zrm-"+a;b.textContent=label;
+  b.onclick=()=>zrmAct(path,z.run);return b;}));
+}
+function loadZrm(){
+ const id=++zrmAsked;
+ return fetch("/api/zrm",{cache:"no-store",headers:viewHeader}).then(r=>r.ok?r.json():null).then(z=>{if(z&&id>zrmSeen){zrmSeen=id;renderZrm(z);}}).catch(()=>{});
+}
+async function zrmAct(path,run){
+ if(zrmBusy)return;zrmBusy=true;el("zrmMsg").hidden=true;
+ try{
+  const res=await fetch(path,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify({run,role,place:zrmPlace})});
+  const d=await res.json().catch(()=>null);
+  if(!res.ok){el("zrmMsg").hidden=false;el("zrmMsg").textContent=d?.error||"Nie udało się.";}
+  else{zrmSeen=++zrmAsked;renderZrm(d);}
+ }catch{el("zrmMsg").hidden=false;el("zrmMsg").textContent="Brak połączenia z serwerem.";}
+ finally{zrmBusy=false;}
+}
+if(role==="R")el("zrmCard").hidden=true;else{loadPlaces();loadZrm();setInterval(()=>{if(!document.hidden&&!zrmBusy)loadZrm();},1000);}
 if(role==="R")el("chatCard").hidden=true;else{loadChat();setInterval(()=>{if(!document.hidden&&!chatBusy)loadChat();},3000);}
 </script></body></html>`;

@@ -26,4 +26,5 @@ jobs:
       - run: node tests/process.mjs
       - run: node tests/calc.mjs
       - run: node tests/chat.mjs
+      - run: node tests/zrm.mjs
       - run: node hosted/build.mjs

@@ -53,7 +53,7 @@ for(const [from,to] of swaps){
  const host=readFileSync(new URL('../hosted/host.js',import.meta.url),'utf8');
  const tables=readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql'))
   .flatMap(f=>[...readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').matchAll(/CREATE TABLE (\w+)/g)].map(m=>m[1]));
- assert.deepEqual(tables,['demo','research','chat']);
+ assert.deepEqual(tables,['demo','research','chat','zrm']);
  for(const t of tables){
   assert.ok(host.includes('store.getRow("'+t+'", owner)'),'host.js saves '+t);
   assert.ok(host.includes('store.putRow("'+t+'", body.'),'host.js restores '+t);
