@@ -347,6 +347,8 @@ async function chat(request,u,view,db,owner,now){
     return error("Niedozwolone źródło żądania.",403);
   const raw=await request.text();
   if(raw.length>1500)return error("Nieprawidłowe żądanie.",400);
+  // Any JSON may arrive; each field is unknown until checked (a field of a number or string reads as undefined).
+  /** @type {Record<string, unknown>|null} */
   let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
   if(!args||typeof args!=="object")return error("Nieprawidłowe żądanie.",400);
   if((args.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
@@ -393,6 +395,8 @@ async function zrm(request,u,view,db,owner,now,state){
     return error("Niedozwolone źródło żądania.",403);
   const raw=await request.text();
   if(raw.length>300)return error("Nieprawidłowe żądanie.",400);
+  // Any JSON may arrive; each field is unknown until checked (a field of a number or string reads as undefined).
+  /** @type {Record<string, unknown>|null} */
   let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
   if(!args||typeof args!=="object")return error("Nieprawidłowe żądanie.",400);
   if((args.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
@@ -500,6 +504,8 @@ async function handle(request,env){
       return error("Niedozwolone źródło żądania.",403);
     const raw=await request.text();
     if(raw.length>150)return error("Nieprawidłowe żądanie.",400);
+    // Any JSON may arrive; each field is unknown until checked (a field of a number or string reads as undefined).
+    /** @type {Record<string, unknown>|null} */
     let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
     if(args?.role!=="R")return error("Eksport do badania jest dostępny w widoku badacza.",403);
     if(args.format!=="csv"&&args.format!=="fhir")return error("Nieznany format eksportu.",400);
@@ -527,6 +533,8 @@ async function handle(request,env){
     return error("Niedozwolone źródło żądania.",403);
   const raw=await request.text();
   if(raw.length>150)return error("Nieprawidłowe żądanie.",400);
+  // Any JSON may arrive; each field is unknown until checked (a field of a number or string reads as undefined).
+  /** @type {Record<string, unknown>|null} */
   let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
   {const no=denied(view,"live");if(no)return no;}
   if((args?.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
