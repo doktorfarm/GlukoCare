@@ -1,0 +1,9 @@
+{
+  // Type check of the service worker template (pwa/sw.js); pwa/globals.d.ts names what pwa/build.mjs inlines.
+  "compilerOptions": {
+    "allowJs": true, "checkJs": true, "noEmit": true, "strict": true,
+    "target": "es2023", "module": "nodenext", "moduleResolution": "nodenext",
+    "lib": ["es2023", "webworker"], "types": [], "skipLibCheck": true
+  },
+  "files": ["sw.js", "globals.d.ts"]
+}
