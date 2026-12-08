@@ -1,0 +1,17 @@
+{
+  // Type check only: the code stays plain JavaScript (.mjs) with types in JSDoc comments, so the app, the tests and
+  // the hosted build run without installing anything. `npm run typecheck` (and CI) runs the TypeScript compiler.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "target": "es2023",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2023"],
+    "types": [],
+    "skipLibCheck": true
+  },
+  "include": ["lib/**/*.mjs"]
+}

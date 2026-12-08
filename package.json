@@ -1,1 +1,10 @@
-{"type":"module"}
+{
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
