@@ -125,7 +125,7 @@
 
   // FHIR preview: no new address can be opened here, so show the bundle in a dialog.
   addEventListener("DOMContentLoaded", () => {
-    const link = document.querySelector('a[href="/api/demo/fhir"]');
+    const link = document.querySelector('a[href^="/api/demo/fhir"]'); // the page adds ?widok= for the current view
     if (!link) return;
     link.removeAttribute("target");
     link.addEventListener("click", async e => {
@@ -144,7 +144,7 @@
       dlg.addEventListener("close", () => dlg.remove());
       dlg.showModal();
       try {
-        const text = JSON.stringify(await (await fetch("/api/demo/fhir")).json(), null, 2);
+        const text = JSON.stringify(await (await fetch(link.getAttribute("href"))).json(), null, 2);
         pre.textContent = text;
         copy.onclick = async () => {
           try { await navigator.clipboard.writeText(text); copy.textContent = "Skopiowano"; }

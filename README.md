@@ -58,6 +58,20 @@ Widoki w demo nie są logowaniem: każdy na tym samym koncie może przełączyć
 
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
 
+## Role i dostęp
+Każdy endpoint pyta jedną tabelę uprawnień (`ACCESS` w `worker/index.js`). Widok jest wysyłany w nagłówku `X-GlukoCare-View`: `P`, `A`, `B`, `D` lub `R`. Link do podglądu FHIR przekazuje widok parametrem `?widok=`.
+
+| Widok | Odczyty, oś zdarzeń, podgląd FHIR, akcje | Pseudonim, dziennik, zestaw syntetyczny, eksport |
+|---|---|---|
+| Pacjent, Opiekun A i B, Dyżur | tak | nie (403) |
+| Badacz | nie (403) | tak, a każde wczytanie zestawu jest zapisywane w dzienniku |
+
+Dodatkowe zasady:
+- Rola w treści akcji musi zgadzać się z widokiem.
+- Brak widoku albo nieznany widok daje 400.
+
+**Uwaga:** w demo widok wybiera sam użytkownik, więc to minimalizacja danych, nie zabezpieczenie. Prawdziwe badanie wymaga kont z przypisaną rolą.
+
 ## Wygląd
 Ciemny motyw ze szklanymi panelami. Wszystkie style są w pliku workera: bez CDN i zewnętrznych skryptów, strona daje się powiększać, etykiety są po polsku.
 - **Fala w karcie odczytu** jest ozdobna (`aria-hidden`). Jej kolor i ruch wynikają tylko z prawdziwego stanu (`waveState`):

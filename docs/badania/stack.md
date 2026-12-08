@@ -17,7 +17,12 @@ To propozycja do decyzji właściciela, nie wybór dokonany. Agent `glukocare-ba
 4. **Ślad audytowy** — *zrobione w demo 2026-12-06 dla eksportów: lista dopisywana w tabeli `research` z zapisem warunkowym (bez utraty wpisów przy równoczesnych eksportach). Prawdziwa wersja potrzebuje osobnego magazynu tylko do dopisywania i rejestrowania także odczytów danych.* kto, co i kiedy zobaczył lub zmienił. Wpisy wyłącznie dopisywane. Rozszerza istniejącą historię zdarzeń alertu.
 4a. **Zestaw syntetyczny 14 dni** — *zrobione 2026-12-06: `lib/synthetic-cgm.mjs`, 4 fikcyjne profile z ustalonym ziarnem, lista i eksport CSV w widoku „Badacz”. Służy do pokazów i testów, nie do wnioskowania klinicznego.*
 4b. **Wykres AGP** — *zrobione 2026-12-06 dla zestawu syntetycznego: `agpProfile` (percentyle 5/25/50/75/95, przedziały 15 min, interpolacja liniowa typu 7, bez wygładzania; przedział z <5 odczytami pusty), wykres SVG z odczytem po dotknięciu i tabelą. Do decyzji przy protokole: strefa czasowa (teraz UTC), wygładzanie, wersja zgodna z formatem raportu AGP używanym w klinice.*
-5. **Role i dostęp**: dziecko, rodzic, zespół, badacz. Badacz widzi tylko dane pseudonimizowane.
+5. **Role i dostęp**: dziecko, rodzic, zespół, badacz. Badacz widzi tylko dane pseudonimizowane. — *częściowo zrobione w demo 2026-12-07:*
+   - jedna tabela uprawnień w `worker/index.js` (`ACCESS`, `denied`). Widok badacza dostaje 403 przy odczytach, osi zdarzeń, podglądzie FHIR i akcjach. Pozostałe widoki dostają 403 przy danych badawczych.
+   - rola w treści akcji musi zgadzać się z widokiem.
+   - każde wczytanie zestawu syntetycznego trafia do dziennika przed wysłaniem danych; bez wpisu dane nie wychodzą.
+   
+   *W demo widok wybiera sam użytkownik (nagłówek `X-GlukoCare-View`), więc to minimalizacja danych, nie zabezpieczenie. Prawdziwa wersja potrzebuje kont z przypisaną rolą; wtedy zmienia się tylko `viewOf`, a tabela zostaje. Nie rejestrujemy wczytania samego dziennika.*
 6. **Import (dopiero po bramce 2)**: odczyty CGM przez FHIR (`$submit-cgm-bundle`, SMART on FHIR) albo eksport plików z platform producentów. Bez kluczy w repozytorium.
 
 ## Otwarte decyzje właściciela
