@@ -52,7 +52,7 @@ type LiveState = {
 /** One person of the fixed synthetic cohort as /api/research/synthetic and its CSV use it. */
 type CohortMember = {
   id: string; label: string; metrics: ReturnType<typeof import("../lib/cgm-metrics.mjs").cgmMetrics>;
-  agp: ((number | null)[] | null)[];  // [p5, p25, p50, p75, p95] per 15-minute bin, or null for a sparse bin
+  agp: (number[] | null)[];  // [p5, p25, p50, p75, p95] per 15-minute bin, or null for a sparse bin
 };
 /** CGM metrics of a run (lib/cgm-metrics.mjs). */
 type Summary = NonNullable<LiveState["summary"]>;

@@ -244,7 +244,8 @@ function syntheticCohort(timeZone=DEFAULT_AGP_ZONE){
     cohortCache.set(timeZone,SYNTHETIC_PROFILES.map(p=>{
       const readings=syntheticReadings(p);
       // AGP as [p5,p25,p50,p75,p95] per 15-minute bin of local time of day, or null for a sparse bin.
-      const agp=agpProfile(readings,{timeZone}).map(b=>b.p50==null?null:[b.p5,b.p25,b.p50,b.p75,b.p95].map(r0));
+      // A bin with a median has all five percentiles (agpProfile fills them together).
+      const agp=agpProfile(readings,{timeZone}).map(b=>b.p50==null?null:/** @type {number[]} */ ([b.p5,b.p25,b.p50,b.p75,b.p95].map(r0)));
       return {id:p.id,label:p.label,metrics:cgmMetrics(readings,{start,end}),agp};
     }));
   }
