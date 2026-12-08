@@ -3,6 +3,8 @@ import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} fro
 import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
 import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
 import {ZrmError,POSITIONS,positionOf,nearest,zrmView,zrmPrepare,zrmHandOver,zrmAccept} from "../lib/zrm.mjs";
+import {SW_SOURCE} from "../lib/sw-source.mjs";
+import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
@@ -354,14 +356,33 @@ async function zrm(request,u,view,db,owner,now,state){
   if(!done.meta.changes)return error("Ktoś właśnie zmienił zgłoszenie. Odśwież widok.",409);
   return json({run:ctx.run,...zrmView(next,ctx,view)});
 }
+// Installable app (PWA). These files hold no account data, so they are served before the login check: the browser
+// fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
+const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name:"GlukoCare",lang:"pl",dir:"ltr",
+  description:"Demonstracja opieki przy cukrzycy na fikcyjnych danych. Nie jest wyrobem medycznym.",
+  start_url:"/",scope:"/",display:"standalone",background_color:"#0b0a18",theme_color:"#0b0a18",
+  icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},
+    {src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]});
+const png=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+const PWA_FILES={
+  "/manifest.webmanifest":()=>new Response(MANIFEST,{headers:{...headers,"Cache-Control":"no-cache","Content-Type":"application/manifest+json; charset=utf-8"}}),
+  "/sw.js":()=>new Response(SW_SOURCE,{headers:{...headers,"Cache-Control":"no-cache","Content-Type":"text/javascript; charset=utf-8",
+    "Content-Security-Policy":"default-src 'none'; connect-src 'self'"}}),
+  "/icon-192.png":()=>new Response(png(ICON_192),{headers:{...headers,"Cache-Control":"public, max-age=86400","Content-Type":"image/png"}}),
+  "/icon-512.png":()=>new Response(png(ICON_512),{headers:{...headers,"Cache-Control":"public, max-age=86400","Content-Type":"image/png"}}),
+};
 async function handle(request,env){
   const u=new URL(request.url);
+  if(Object.hasOwn(PWA_FILES,u.pathname)){
+    if(request.method!=="GET"&&request.method!=="HEAD")return error("Nieobsługiwana metoda.",405);
+    return PWA_FILES[u.pathname]();
+  }
   const owner=request.headers.get("oai-authenticated-user-id");
   if(!owner) return error("Zaloguj się do prywatnego demo.",401);
   if(u.pathname==="/"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
-      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   const view=viewOf(request,u);
   if(u.pathname.startsWith("/api/calc/"))return calculate(request,u,view);
@@ -497,7 +518,7 @@ async function handle(request,env){
 }
 export default {async fetch(request,env){try{return await handle(request,env);}catch{return error("Serwer demo jest chwilowo niedostępny.",503);}}};
 const page=String.raw`<!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18">
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>GlukoCare • Na żywo</title>
 <style>
 :root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -713,6 +734,9 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <div class="chat-compose" id="chatCompose" hidden><label class="sr" for="chatText">Treść wiadomości</label><textarea id="chatText" maxlength="500" rows="2" placeholder="Napisz wiadomość"></textarea><button class="primary" id="chatSend">Wyślij</button></div>
 <p class="sub" id="chatMsg" role="alert" hidden></p>
 </section>
+<section class="card install" id="installCard" aria-label="Instalacja aplikacji" hidden><p class="label">APLIKACJA</p><h2>Dodaj do ekranu początkowego</h2>
+<p class="sub" id="installText">Aplikacja otworzy się jak zwykła aplikacja. Bez połączenia działają tylko kalkulatory; odczyty, alerty, wiadomości i ZRM wymagają sieci.</p>
+<button class="primary" id="installBtn" hidden>Zainstaluj</button></section>
 <footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <span id="fhirNote"><a class="lablink" id="fhirLink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</span></footer></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -1179,10 +1203,20 @@ el("calcGo").onclick=async()=>{
   const r=d.result;
   el("calcOut").replaceChildren(...calcLines(type,r).map(([k,v])=>{const li=document.createElement("li");const s=document.createElement("strong");s.textContent=v;li.append(k+": ",s);return li;}));
   const src=r.source||r.eA1c?.source||r.bmi?.source;
-  el("calcSrc").textContent=[r.note,r.who?.source||src].filter(Boolean).join(" Źródło: ");
+  el("calcSrc").textContent=(d.offline?"Policzone na tym urządzeniu, bez połączenia z serwerem. ":"")+[r.note,r.who?.source||src].filter(Boolean).join(" Źródło: ");
  }catch{el("calcMsg").hidden=false;el("calcMsg").textContent="Brak połączenia z serwerem.";}
 };
 if(role==="R")el("calcCard").hidden=true;else calcForm();
+// Installable app. The hosted copy runs the server inside the page (window.glukoWorker), so it registers nothing.
+const nav=globalThis.navigator||{};
+if(nav.serviceWorker&&!globalThis.glukoWorker)nav.serviceWorker.register("/sw.js").catch(()=>{});
+let installPrompt=null;
+const standalone=matchMedia("(display-mode: standalone)").matches||nav.standalone===true;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;el("installCard").hidden=false;el("installBtn").hidden=false;});
+addEventListener("appinstalled",()=>{installPrompt=null;el("installCard").hidden=true;});
+el("installBtn").onclick=async()=>{if(!installPrompt)return;const p=installPrompt;installPrompt=null;el("installBtn").hidden=true;await p.prompt();};
+if(!standalone&&!globalThis.glukoWorker&&/iPhone|iPad|iPod/.test(nav.userAgent||"")){el("installCard").hidden=false;
+ el("installText").textContent="Na iPhonie: w Safari stuknij Udostępnij, potem „Do ekranu początkowego”. Bez połączenia działają tylko kalkulatory; odczyty, alerty, wiadomości i ZRM wymagają sieci.";}
 // Messages: the server decides what each view may see and write; the page shows it and says what each state means.
 const chatTime=new Intl.DateTimeFormat("pl-PL",{timeStyle:"short",timeZone:"Europe/Warsaw"});
 let chatChannel=null,chatData=null,chatList=[],chatBusy=false;
