@@ -173,6 +173,31 @@ check("AGP: time-of-day bins, type-7 percentiles, sparse bins are null", () => {
   eq(threw, true, "bin size must divide the day");
 });
 
+check("AGP in a time zone with daylight saving time (Europe/Warsaw)", () => {
+  const at = iso => Date.parse(iso);
+  const one = (t, opts) => agpProfile([{ t, value: 100 }], { minPerBin: 1, ...opts }).findIndex(b => b.n === 1);
+  // Winter (CET, UTC+1) and summer (CEST, UTC+2): the same 07:00 UTC is 08:00 and 09:00 on the clock.
+  eq(one(at("2026-01-05T07:00:00Z"), { timeZone: "Europe/Warsaw" }), 32, "07:00 UTC in January is 08:00 in Warsaw");
+  eq(one(at("2026-07-05T07:00:00Z"), { timeZone: "Europe/Warsaw" }), 36, "07:00 UTC in July is 09:00 in Warsaw");
+  eq(one(at("2026-07-05T07:00:00Z"), { timeZone: "UTC" }), 28, "UTC zone equals no shift");
+  eq(one(at("2026-01-05T23:30:00Z"), { timeZone: "Europe/Warsaw" }), 2, "23:30 UTC in January is 00:30 the next day, not 24:30");
+  eq(one(at("2026-07-05T07:00:00Z"), { offsetMin: 60 }), 32, "a fixed offset ignores summer time");
+  // Spring forward, 29 March 2026 at 01:00 UTC: 00:59 UTC is 01:59 CET, 01:00 UTC is 03:00 CEST; 02:00–03:00 gets nothing that night.
+  eq(one(at("2026-03-29T00:59:00Z"), { timeZone: "Europe/Warsaw" }), 7, "01:59 just before the change");
+  eq(one(at("2026-03-29T01:00:00Z"), { timeZone: "Europe/Warsaw" }), 12, "03:00 right after the change");
+  const night = Array.from({ length: 12 * 3 }, (_, i) => ({ t: at("2026-03-29T00:00:00Z") + i * 5 * 60000, value: 100 })); // 00:00–02:55 UTC
+  const spring = agpProfile(night, { minPerBin: 1, timeZone: "Europe/Warsaw" });
+  eq([8, 9, 10, 11].map(i => spring[i].n).join(), "0,0,0,0", "no readings in the skipped hour 02:00–03:00");
+  // Fall back, 25 October 2026 at 01:00 UTC: 00:00–00:59 UTC (CEST) and 01:00–01:59 UTC (CET) are both 02:00–02:59 on the clock.
+  const fall = agpProfile(Array.from({ length: 24 }, (_, i) => ({ t: at("2026-10-25T00:00:00Z") + i * 5 * 60000, value: 100 })), { minPerBin: 1, timeZone: "Europe/Warsaw" });
+  eq([8, 9, 10, 11].map(i => fall[i].n).join(), "6,6,6,6", "the repeated hour fills 02:00–03:00 twice");
+  eq(fall.reduce((a, b) => a + b.n, 0), 24, "no reading is lost or counted twice");
+  let threw = false; try { agpProfile([], { timeZone: "Europe/Warsaw", offsetMin: 60 }); } catch { threw = true; }
+  eq(threw, true, "timeZone and offsetMin together are refused");
+  threw = false; try { agpProfile([{ t: 0, value: 100 }], { timeZone: "Mars/Olympus" }); } catch { threw = true; }
+  eq(threw, true, "unknown time zone is refused");
+});
+
 check("AGP of the synthetic cohort: ordered percentiles, meals visible in the median", () => {
   for (const p of SYNTHETIC_PROFILES) {
     const agp = agpProfile(syntheticReadings(p));

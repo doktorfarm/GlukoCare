@@ -184,20 +184,24 @@ function researchCsvRow(m,pseudonym){
   return [pseudonym,"true",m.definitions,day(m.start),day(m.end-1),m.readings,m.expectedReadings,r2(m.activePercent),m.sufficient?"true":"false",m.insufficientBecause.join("; "),
     r2(p?.veryLow),r2(p?.low),r2(p?.inRange),r2(p?.tightRange),r2(p?.high),r2(p?.veryHigh),r2(m.mean),r2(m.sd),r2(m.cvPercent),r2(m.gmiPercent)].map(csvCell).join(",")+"\r\n";
 }
-// The fixed 14-day synthetic cohort (lib/synthetic-cgm.mjs), computed once: same seeds, same numbers.
-let cohortCache=null;
-function syntheticCohort(){
-  if(!cohortCache){
+// Time zones offered for the AGP time of day. Which one a study uses is a protocol decision; the demo shows Polish time
+// (with summer time) by default, and UTC for comparison. Metrics do not depend on the zone.
+const AGP_ZONES={"Europe/Warsaw":"czas polski","UTC":"UTC"};
+const DEFAULT_AGP_ZONE="Europe/Warsaw";
+// The fixed 14-day synthetic cohort (lib/synthetic-cgm.mjs), computed once per zone: same seeds, same numbers.
+const cohortCache=new Map();
+function syntheticCohort(timeZone=DEFAULT_AGP_ZONE){
+  if(!cohortCache.has(timeZone)){
     const start=SYNTHETIC_START,end=start+SYNTHETIC_DAYS*86400000;
     const r0=v=>v==null?null:Math.round(v);
-    cohortCache=SYNTHETIC_PROFILES.map(p=>{
+    cohortCache.set(timeZone,SYNTHETIC_PROFILES.map(p=>{
       const readings=syntheticReadings(p);
-      // AGP as [p5,p25,p50,p75,p95] per 15-minute bin (UTC time of day, like the generator), or null for a sparse bin.
-      const agp=agpProfile(readings).map(b=>b.p50==null?null:[b.p5,b.p25,b.p50,b.p75,b.p95].map(r0));
+      // AGP as [p5,p25,p50,p75,p95] per 15-minute bin of local time of day, or null for a sparse bin.
+      const agp=agpProfile(readings,{timeZone}).map(b=>b.p50==null?null:[b.p5,b.p25,b.p50,b.p75,b.p95].map(r0));
       return {id:p.id,label:p.label,metrics:cgmMetrics(readings,{start,end}),agp};
-    });
+    }));
   }
-  return cohortCache;
+  return cohortCache.get(timeZone);
 }
 function researchCsv(m,pseudonym){return CSV_COLUMNS.join(",")+"\r\n"+researchCsvRow(m,pseudonym);}
 async function researchRow(db,owner){return db.prepare("SELECT * FROM research WHERE owner=?").bind(owner).first();}
@@ -277,9 +281,11 @@ async function handle(request,env){
   if(u.pathname.startsWith("/api/research")){const no=denied(view,"research");if(no)return no;}
   if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
   if(u.pathname==="/api/research/synthetic" && request.method==="GET"){
-    if(!await appendAudit(db,owner,{at:now,role:"R",action:"read",dataset:"synthetic-14d"},now,3))
+    const timeZone=u.searchParams.get("strefa")??DEFAULT_AGP_ZONE;
+    if(!Object.hasOwn(AGP_ZONES,timeZone))return error("Nieznana strefa czasowa. Dostępne: "+Object.keys(AGP_ZONES).join(", ")+".",400);
+    if(!await appendAudit(db,owner,{at:now,role:"R",action:"read",dataset:"synthetic-14d",timeZone},now,3))
       return error("Nie udało się zapisać odczytu w dzienniku. Dane nie zostały udostępnione.",409);
-    return json({dataset:"synthetic-14d",days:SYNTHETIC_DAYS,agpBinMin:15,participants:syntheticCohort().map(({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}})=>
+    return json({dataset:"synthetic-14d",days:SYNTHETIC_DAYS,agpBinMin:15,timeZone,participants:syntheticCohort(timeZone).map(({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}})=>
       ({id,label,agp,metrics:{readings,expectedReadings,activePercent,sufficient,insufficientBecause,percent,mean,cvPercent,gmiPercent,definitions}}))});
   }
   if(u.pathname==="/api/research/export"){
@@ -451,6 +457,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .tir{display:flex;gap:2px;height:12px;margin:6px 0 2px;border-radius:4px;overflow:hidden;max-width:420px}
 .tir i{display:block;min-width:0}
 .t-vlow,.tk-vlow{background:#b4233f}.t-low,.tk-low{background:#fb7185}.t-in,.tk-in{background:#34d399}.t-high,.tk-high{background:#fbbf24}.t-vhigh,.tk-vhigh{background:#f97316}
+.zone{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}.zone button{min-height:40px;padding:8px 14px}.zone button[aria-pressed="true"]{background:linear-gradient(140deg,#7c3aed,#b324c8);color:#fff;border-color:transparent}
 .tir-key{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;padding:0;list-style:none;font-size:.75rem;color:var(--muted)}
 .tir-key li{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.tir-key i{width:10px;height:10px;border-radius:2px;display:inline-block}
 /* Wide screens: two columns, researcher panel and header full width. */
@@ -466,6 +473,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <p class="notice" id="researchMsg" role="status" hidden></p><a class="lablink" id="exportDownload" hidden>Pobierz plik</a><pre class="export-out" id="exportOut" hidden></pre>
 <h3>Zestaw syntetyczny: 14 dni, 4 fikcyjne osoby</h3>
 <p class="sub">Krzywe wygenerowane programowo do pokazu metryk na pełnym okresie. Nie pochodzą od prawdziwych osób i nie modelują fizjologii.</p>
+<div class="zone" role="group" aria-label="Pora dnia na wykresach AGP"><span>Pora dnia:</span><button type="button" class="secondary" id="zoneWarsaw" aria-pressed="true">Czas polski</button><button type="button" class="secondary" id="zoneUtc" aria-pressed="false">UTC</button></div>
 <ul class="tir-key" aria-label="Legenda pasków: odsetek odczytów w zakresach mg/dL"><li><i class="tk-vlow"></i>&lt;54</li><li><i class="tk-low"></i>54–69</li><li><i class="tk-in"></i>70–180</li><li><i class="tk-high"></i>181–250</li><li><i class="tk-vhigh"></i>&gt;250</li></ul>
 <ul class="cohort" id="cohort"><li>Wczytywanie…</li></ul>
 <div class="actions"><button id="exportCohort" class="secondary">Eksport CSV zestawu</button></div>
@@ -822,7 +830,7 @@ function showResearch(d){
  el("audit").replaceChildren(...(d.audit.length?d.audit:[null]).map(a=>{
    const li=document.createElement("li");
    li.textContent=!a?"Brak wpisów.":auditTime.format(a.at)+" · "+(a.action==="pseudonym"?"System: nadano pseudonim":
-     a.action==="read"?"Badacz: odczyt zestawu syntetycznego 14 dni":
+     a.action==="read"?"Badacz: odczyt zestawu syntetycznego 14 dni"+(a.timeZone==="UTC"?" (UTC)":a.timeZone?" (czas polski)":""):
      "Badacz: eksport "+a.format.toUpperCase()+(a.dataset?" (zestaw syntetyczny 14 dni)":a.sufficient?"":" (za mało danych do oceny)"));
    return li;
  }));
@@ -851,10 +859,12 @@ function agpTable(agp){
  const rows=[];for(let h=0;h<24;h++){const b=agp[h*4];rows.push("<tr><td>"+hhmm(h*60)+"</td>"+(b?b.map(v=>"<td>"+v+"</td>").join(""):'<td colspan="5">za mało odczytów</td>')+"</tr>");}
  return '<details class="agp-table"><summary>Tabela wartości (pełne godziny)</summary><table><thead><tr><th>Godzina</th><th>5.</th><th>25.</th><th>Mediana</th><th>75.</th><th>95.</th></tr></thead><tbody>'+rows.join("")+"</tbody></table></details>";
 }
+const AGP_ZONE_NOTE={"Europe/Warsaw":"czas polski, z uwzględnieniem czasu letniego","UTC":"czas UTC"};
+let agpZone="Europe/Warsaw",agpZoneShown="Europe/Warsaw";
 function agpFigure(agp,id){
  const fig=document.createElement("figure");fig.className="agp-figure";
  fig.innerHTML='<p class="agp-key"><span class="k"><i class="k-outer"></i>5.–95. percentyl</span><span class="k"><i class="k-inner"></i>25.–75. percentyl</span><span class="k"><i class="k-median"></i>mediana</span><span class="k"><i class="k-guide"></i>70 i 180 mg/dL</span></p>'+
-   agpSvg(agp,"AGP "+id+" (dane syntetyczne): percentyle glukozy według pory dnia z 14 dni")+'<p class="agp-readout" aria-live="polite">Dotknij wykresu, aby zobaczyć wartości dla pory dnia (czas UTC).</p>'+agpTable(agp);
+   agpSvg(agp,"AGP "+id+" (dane syntetyczne): percentyle glukozy według pory dnia z 14 dni")+'<p class="agp-readout" aria-live="polite">Dotknij wykresu, aby zobaczyć wartości dla pory dnia ('+AGP_ZONE_NOTE[agpZoneShown]+').</p>'+agpTable(agp);
  const show=e=>{
    const svg=fig.querySelector("svg"),box=svg.getBoundingClientRect(),x=(e.clientX-box.left)*AGP.w/box.width;
    const i=Math.max(0,Math.min(95,Math.floor((x-AGP.l)/((AGP.w-AGP.l-AGP.r)/96))));
@@ -876,6 +886,7 @@ function tirBar(pc){
   TIR_BANDS.filter(([k])=>pc[k]>0).map(([k,cls])=>'<i class="'+cls+'" style="flex:'+pc[k]+' 1 0"></i>').join("")+'</div>';
 }
 function showCohort(d){
+ agpZoneShown=Object.hasOwn(AGP_ZONE_NOTE,d.timeZone)?d.timeZone:"UTC"; // label what the server computed, not what was asked
  const p=x=>dur.format(Math.round(x*10)/10)+"%";
  el("cohort").replaceChildren(...d.participants.map(({id,label,metrics:m,agp})=>{
    const li=document.createElement("li");
@@ -907,8 +918,17 @@ if(role==="R"){
  for(const id of ["showcase","statusCard","scanner","readingCard","flowGraph","fhirNote"])el(id).hidden=true;
  el("exportCsv").onclick=()=>exportAs("csv");el("exportFhir").onclick=()=>exportAs("fhir");
  el("exportCohort").onclick=()=>exportAs("csv","synthetic-14d");
- // Read the cohort first: the server logs that read, so the audit list fetched next already shows it.
- fetch("/api/research/synthetic",{headers:viewHeader}).then(async r=>{
+ loadCohort();
+ for(const [id,zone] of [["zoneWarsaw","Europe/Warsaw"],["zoneUtc","UTC"]])el(id).onclick=()=>{
+   if(agpZone===zone)return;
+   agpZone=zone;el("zoneWarsaw").setAttribute("aria-pressed",String(zone==="Europe/Warsaw"));el("zoneUtc").setAttribute("aria-pressed",String(zone==="UTC"));
+   return loadCohort();
+ };
+}
+// Read the cohort first: the server logs that read, so the audit list fetched next already shows it.
+function loadCohort(){
+ el("cohortMsg").hidden=true;
+ return fetch("/api/research/synthetic?strefa="+encodeURIComponent(agpZone),{headers:viewHeader}).then(async r=>{
    const d=await r.json().catch(()=>null);
    if(r.ok)showCohort(d);else{el("cohort").replaceChildren();el("cohortMsg").hidden=false;el("cohortMsg").textContent=d?.error||"Nie udało się wczytać zestawu.";}
  }).catch(()=>{}).finally(()=>fetch("/api/research",{headers:viewHeader}).then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{}));
