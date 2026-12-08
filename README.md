@@ -152,13 +152,16 @@ npm ci --ignore-scripts
 npm run typecheck
 ```
 
-Wejścia z sieci (np. pola kalkulatorów) mają typ `unknown`, dopóki kod ich nie sprawdzi. `worker/index.js` i `pwa/sw.js` nie są jeszcze sprawdzane.
+Wejścia z sieci (np. pola kalkulatorów) mają typ `unknown`, dopóki kod ich nie sprawdzi.
+
+Skrypt strony jest w `client/app.js` i też jest sprawdzany (`client/tsconfig.json`), na razie bez trybu `strict`: elementy strony mają typ `any`, bo jaki to element (przycisk, pole, wykres), wie tylko HTML. Po zmianie `client/app.js` uruchom `node client/build.mjs`; skrypt zapisze `lib/client-script.mjs`, który `worker/index.js` wstawia do strony. `node tests/client.mjs` nie przejdzie, gdy ta kopia jest nieaktualna. `worker/index.js` (poza skryptem strony) i `pwa/sw.js` nie są jeszcze sprawdzane.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs` sprawdzanie typów (`npm run typecheck`) i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs`, `node tests/client.mjs`, sprawdzanie typów (`npm run typecheck`) i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
-- `worker/index.js`: interfejs, API i stan obiegu.
+- `worker/index.js`: interfejs (HTML i CSS), API i stan obiegu.
+- `client/app.js`: skrypt strony; `client/build.mjs` kopiuje go do `lib/client-script.mjs`.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
 - `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) symulacja ZRM z fikcyjną mapą (`zrm.mjs`), rejestr źródeł (`evidence.mjs`), ikony aplikacji (`pwa-icons.mjs`) i wygenerowany service worker (`sw-source.mjs`, nie edytuj ręcznie).
