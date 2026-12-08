@@ -38,7 +38,7 @@ Strona serwowana przez worker albo `local.mjs` może być zainstalowana na telef
 - w Claude stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez bazy Claude (np. na GitHub Pages) stan jest w pamięci przeglądarki, więc widzą go karty tej samej przeglądarki, ale nie inne urządzenia; strona zawsze mówi, który tryb działa;
 - widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`, `#badacz`; pseudonim i dziennik eksportów są zapisywane razem ze stanem demo; podgląd FHIR otwiera się w okienku.
 
-Ta sama strona jest publikowana na GitHub Pages przez `.github/workflows/pages.yml` po każdej zmianie w `main`, dopiero gdy przejdą testy. Pages jest publiczne: każdy z adresem widzi demo (wyłącznie fikcyjne dane).
+Ta sama strona może być opublikowana na GitHub Pages przez `.github/workflows/pages.yml`, ale tylko ręcznie (Actions → GitHub Pages → Run workflow) i dopiero gdy przejdą testy. Scalenie do `main` niczego nie publikuje: publikacja jest osobną decyzją właściciela. Pages jest publiczne: każdy z adresem widzi demo (wyłącznie fikcyjne dane).
 
 `node tests/hosted.mjs` porównuje silnik z prawdziwym SQLite i uruchamia na nim cały zestaw `tests/smoke.mjs`. Zapis na koncie działa w trybie „ostatni zapis wygrywa”: dwie osoby klikające na dwóch urządzeniach w tej samej chwili nie mają tu takiej gwarancji jak atomowe zapytania w D1.
 
@@ -151,4 +151,4 @@ Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.
 - `CLAUDE.md`: zakres, reguły bezpieczeństwa i kryteria odbioru.
 
-Pakiet nie zawiera konfiguracji publikacji, danych kont, danych pacjentów ani kluczy. Zmiany lokalne ani scalenie do `main` nie aktualizują hostowanego demo; aktualizacja wymaga osobnej decyzji właściciela i zastosowania nowych migracji w bazie. To nie jest narzędzie kliniczne i nie zawiera integracji z prawdziwymi sensorami, dyżurami ani systemami alarmowymi.
+Pakiet nie zawiera konfiguracji publikacji, danych kont, danych pacjentów ani kluczy. Zmiany lokalne ani scalenie do `main` nie aktualizują hostowanego demo w Claude ani na GitHub Pages; aktualizacja wymaga osobnej decyzji właściciela i zastosowania nowych migracji w bazie. To nie jest narzędzie kliniczne i nie zawiera integracji z prawdziwymi sensorami, dyżurami ani systemami alarmowymi.
