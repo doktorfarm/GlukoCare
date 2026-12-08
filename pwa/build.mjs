@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 
 const root = new URL("../", import.meta.url);
 const read = path => readFileSync(new URL(path, root), "utf8");
-const MODULES = [["lib/who-bmi.mjs", ["WHO_BMI_FIRST_MONTH", "WHO_BMI_MALE", "WHO_BMI_FEMALE"]], ["lib/diabetes-calc.mjs", ["CALCULATORS", "CalcError"]]];
+const MODULES = [["lib/who-bmi.mjs", ["WHO_BMI_FIRST_MONTH", "WHO_BMI_MALE", "WHO_BMI_FEMALE"]], ["lib/diabetes-calc.mjs", ["CALCULATORS", "CalcError"]], ["lib/evidence.mjs", ["evidenceFor"]]];
 
 export function swSource() {
   const inlined = MODULES.map(([file, names]) => {

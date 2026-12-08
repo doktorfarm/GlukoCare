@@ -31,7 +31,7 @@ async function calcOffline(request, name) {
   if (raw.length > 600) return answer({ error: "Nieprawidłowe żądanie." }, 400);
   let input; try { input = JSON.parse(raw); } catch { return answer({ error: "Nieprawidłowe żądanie." }, 400); }
   if (!input || typeof input !== "object" || Array.isArray(input)) return answer({ error: "Nieprawidłowe żądanie." }, 400);
-  try { return answer({ calculator: name, result: CALCULATORS[name](input, WHO_BMI), offline: true }); }
+  try { return answer({ calculator: name, result: CALCULATORS[name](input, WHO_BMI), evidence: evidenceFor(name), offline: true }); }
   catch (e) { if (e instanceof CalcError) return answer({ error: e.message }, 400); throw e; }
 }
 

@@ -77,16 +77,19 @@ s.setOnline(false);r=await s.nav('/?widok=dyzur');assert.equal(r.status,200);ass
 {const empty=sw();empty.setOnline(false);r=await empty.nav('/');assert.equal(r.status,503);assert.match(await r.text(),/Brak połączenia/);}
 // Calculators: the same answer offline as from the server, marked as computed on the device.
 const cases=[['a1c',{meanGlucose:154}],['a1c',{meanGlucose:8.5,unit:'mmol/L'}],['meal',{carbsG:60,proteinG:20,fatG:10}],
- ['bmi',{weightKg:50,heightCm:160,ageMonths:170,sex:'female'}],['bmi',{weightKg:80,heightCm:180}],['egfr',{creatinine:0.9,ageYears:40,sex:'male'}],
+ ['bmi',{weightKg:50,heightCm:160,ageMonths:170,sex:'K'}],['bmi',{weightKg:80,heightCm:180}],['egfr',{creatinine:0.9,ageYears:40,sex:'M'}],
  ['egfr',{creatinine:0.6,ageYears:10,heightCm:140}],['kidney',{egfrValue:50,uacr:40}],['homa',{glucose:100,insulin:10,onInsulin:false}],
  ['homa',{glucose:100,insulin:10,onInsulin:true}],['a1c',{meanGlucose:-5}],['meal',{carbsG:'dużo'}]];
+let okCount=0;
 for(const [name,body] of cases){
  s.setOnline(true);const on=await s.calc(name,body);const onBody=await on.json();assert.equal(on.headers.get('X-GlukoCare-Offline'),null);
  s.setOnline(false);const off=await s.calc(name,body);const offBody=await off.json();
  assert.equal(off.status,on.status,name+' '+JSON.stringify(body));assert.equal(off.headers.get('X-GlukoCare-Offline'),'1');
  if(on.ok){assert.equal(offBody.offline,true);delete offBody.offline;}
+ okCount+=on.ok?1:0;
  assert.deepEqual(offBody,onBody,name+' '+JSON.stringify(body));
 }
+assert.equal(okCount,9,'nine cases compare real results, three compare refusals');
 s.setOnline(false);
 assert.equal((await s.calc('dawka',{})).status,404);
 r=await s.calc('a1c',{meanGlucose:154},'R');assert.equal(r.status,403);assert.match((await r.json()).error,/pacjenta, opiekunów i dyżuru/);

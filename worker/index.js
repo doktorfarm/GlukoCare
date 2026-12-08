@@ -2,6 +2,7 @@ import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
 import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
+import {evidenceFor,evidenceList} from "../lib/evidence.mjs";
 import {ZrmError,POSITIONS,positionOf,nearest,zrmView,zrmPrepare,zrmHandOver,zrmAccept} from "../lib/zrm.mjs";
 import {SW_SOURCE} from "../lib/sw-source.mjs";
 import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
@@ -270,7 +271,7 @@ async function calculate(request,u,view){
   if(raw.length>600)return error("Nieprawidłowe żądanie.",400);
   let input; try { input=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
   if(!input||typeof input!=="object"||Array.isArray(input))return error("Nieprawidłowe żądanie.",400);
-  try { return json({calculator:name,result:CALCULATORS[name](input,WHO_BMI)}); }
+  try { return json({calculator:name,result:CALCULATORS[name](input,WHO_BMI),evidence:evidenceFor(name)}); }
   catch(e){ if(e instanceof CalcError)return error(e.message,400); throw e; }
 }
 // Messaging (lib/chat.mjs). The state is one JSON row per account; every change is a conditional UPDATE on the row as
@@ -386,6 +387,12 @@ async function handle(request,env){
   }
   const view=viewOf(request,u);
   if(u.pathname.startsWith("/api/calc/"))return calculate(request,u,view);
+  // The evidence register (lib/evidence.mjs): where thresholds and formulas come from. No account data; every view.
+  if(u.pathname==="/api/evidence"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    if(!view)return error("Brak widoku w żądaniu.",400);
+    return json(evidenceList(new Date(Date.now()).toISOString().slice(0,10)));
+  }
   if(!env.DB) return error("Baza demo niedostępna.",503);
   const now=Date.now();
   const db=env.DB.withSession?env.DB.withSession("first-primary"):env.DB;
@@ -619,6 +626,8 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .calc-fields label.check{flex-direction:row;align-items:center;gap:8px}.calc-fields label.check input{min-height:auto;width:20px;height:20px}
 .calc-out{margin:12px 0 0;padding:0;list-style:none}.calc-out li{padding:6px 0;border-top:1px solid var(--edge)}.calc-out strong{font-size:1.25rem;color:var(--text)}
 .calc-src{font-size:.75rem;color:var(--muted);margin:8px 0 0}
+.calc-ev{list-style:none;margin:6px 0 0;padding:0;font-size:.75rem;color:var(--muted)}.calc-ev li{padding:2px 0}
+.ev summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.ev-list{list-style:none;margin:6px 0 0;padding:0;font-size:.8125rem}.ev-list li{padding:8px 0;border-top:1px solid var(--edge)}.ev-list strong,.ev-list .ev-meta{display:block}.ev-list .ev-meta{color:var(--muted);font-size:.75rem}.ev-overdue{color:#fbbf24;font-weight:700}
 /* ZRM and facilities card. */
 .zrm-case{margin:4px 0 12px;padding:12px;border-radius:14px;border:1px solid #fbbf2480;background:#fbbf2410}.zrm-case h3{margin:0 0 4px;font-size:1rem}
 .zrm-case[data-phase="no_confirmation"]{border-color:#fb718580;background:#fb718514}
@@ -714,7 +723,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <div class="calc-tabs" id="calcTabs" role="group" aria-label="Wybór kalkulatora"></div>
 <div class="calc-fields" id="calcFields"></div>
 <button id="calcGo" class="primary">Oblicz</button>
-<div aria-live="polite"><p class="sub" id="calcMsg" hidden></p><ul class="calc-out" id="calcOut"></ul><p class="calc-src" id="calcSrc"></p></div>
+<div aria-live="polite"><p class="sub" id="calcMsg" hidden></p><ul class="calc-out" id="calcOut"></ul><p class="calc-src" id="calcSrc"></p><ul class="calc-ev" id="calcEv" aria-label="Na czym opiera się wynik"></ul></div>
 </section>
 <section class="card zrmcard" id="zrmCard" aria-label="ZRM i placówki"><p class="label">ZRM I PLACÓWKI · SYMULACJA</p><h2>Pomoc w okolicy</h2>
 <p class="chat-banner">Fikcyjna mapa i placówki. Aplikacja niczego nie wysyła do ZRM i nie używa GPS. W nagłej sytuacji dzwoń pod 112.</p>
@@ -734,6 +743,8 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <div class="chat-compose" id="chatCompose" hidden><label class="sr" for="chatText">Treść wiadomości</label><textarea id="chatText" maxlength="500" rows="2" placeholder="Napisz wiadomość"></textarea><button class="primary" id="chatSend">Wyślij</button></div>
 <p class="sub" id="chatMsg" role="alert" hidden></p>
 </section>
+<section class="card ev" id="evCard" aria-label="Na czym to się opiera"><details id="evDetails"><summary>Na czym to się opiera: źródła progów i wzorów</summary>
+<p class="sub" id="evNote"></p><ul class="ev-list" id="evList"></ul></details></section>
 <section class="card install" id="installCard" aria-label="Instalacja aplikacji" hidden><p class="label">APLIKACJA</p><h2>Dodaj do ekranu początkowego</h2>
 <p class="sub" id="installText">Aplikacja otworzy się jak zwykła aplikacja. Bez połączenia działają tylko kalkulatory; odczyty, alerty, wiadomości i ZRM wymagają sieci.</p>
 <button class="primary" id="installBtn" hidden>Zainstaluj</button></section>
@@ -1194,7 +1205,7 @@ function calcLines(type,r){
 }
 el("calcGo").onclick=async()=>{
  const type=calcType;
- el("calcMsg").hidden=true;el("calcOut").replaceChildren();el("calcSrc").textContent="";
+ el("calcMsg").hidden=true;el("calcOut").replaceChildren();el("calcSrc").textContent="";el("calcEv").replaceChildren();
  try{
   const res=await fetch("/api/calc/"+type,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify(calcInput())});
   const d=await res.json().catch(()=>null);
@@ -1204,9 +1215,23 @@ el("calcGo").onclick=async()=>{
   el("calcOut").replaceChildren(...calcLines(type,r).map(([k,v])=>{const li=document.createElement("li");const s=document.createElement("strong");s.textContent=v;li.append(k+": ",s);return li;}));
   const src=r.source||r.eA1c?.source||r.bmi?.source;
   el("calcSrc").textContent=(d.offline?"Policzone na tym urządzeniu, bez połączenia z serwerem. ":"")+[r.note,r.who?.source||src].filter(Boolean).join(" Źródło: ");
+  el("calcEv").replaceChildren(...(d.evidence||[]).map(e=>{const li=document.createElement("li");li.textContent="Podstawa: "+e.title+" · "+e.kind+" · pewność "+e.certainty+" ("+e.certaintyText+"), sprawdzono "+e.checked+".";return li;}));
  }catch{el("calcMsg").hidden=false;el("calcMsg").textContent="Brak połączenia z serwerem.";}
 };
 if(role==="R")el("calcCard").hidden=true;else calcForm();
+// The evidence register is read when the card is first opened.
+let evLoaded=false;
+el("evDetails").ontoggle=()=>{if(!el("evDetails").open||evLoaded)return;evLoaded=true;
+ fetch("/api/evidence",{headers:viewHeader}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+  el("evNote").textContent=d.note+" Stan rejestru: "+d.asOf+". Pewność: PT pełny tekst, S streszczenie lub wyszukiwanie, M do sprawdzenia.";
+  el("evList").replaceChildren(...d.entries.map(e=>{const li=document.createElement("li"),t=document.createElement("strong"),st=document.createElement("span"),m=document.createElement("span");
+   t.textContent=e.title;st.textContent=e.statement;m.className="ev-meta";
+   m.textContent=" "+e.citation+(e.doi?", doi:"+e.doi:"")+(e.pmc?", "+e.pmc:"")+" · "+e.kindText+(e.grade?" · poziom "+e.grade:"")+" · pewność "+e.certainty+" · sprawdzono "+e.checked+" · przegląd do "+e.due;
+   li.append(t,st,m);
+   if(e.overdue){const o=document.createElement("span");o.className="ev-overdue";o.textContent=" · przegląd po terminie";li.append(o);}
+   return li;}));
+ }).catch(()=>{evLoaded=false;el("evNote").textContent="Nie udało się wczytać rejestru. Spróbuj ponownie po zamknięciu i otwarciu.";});
+};
 // Installable app. The hosted copy runs the server inside the page (window.glukoWorker), so it registers nothing.
 const nav=globalThis.navigator||{};
 if(nav.serviceWorker&&!globalThis.glukoWorker)nav.serviceWorker.register("/sw.js").catch(()=>{});

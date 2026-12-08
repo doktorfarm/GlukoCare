@@ -225,7 +225,8 @@ Proponuję, żeby EBM było widoczne w trzech miejscach:
    - Każdy próg, wzór i reguła ma identyfikator, źródło, datę sprawdzenia i stopień pewności.
    - Do tego poziom dowodu według źródła, np. ADA i ISPAD używają skali A, B, C, E.
    - Już dziś `lib/cgm-metrics.mjs` (`DEFINITIONS`) i `lib/diabetes-calc.mjs` (`SOURCES`) zapisują źródła.
-   - Następny krok: wspólny plik `lib/evidence.mjs` z poziomem dowodu i datą przeglądu, oraz test, że żaden próg w kodzie nie jest bez wpisu.
+   - **Zrobione:** wspólny plik `lib/evidence.mjs` z rodzajem źródła, pewnością odczytu (PT, S, M), datą sprawdzenia i terminem przeglądu oraz test `tests/evidence.mjs`, że żaden próg ani źródło w kodzie nie jest bez wpisu i że rejestr zgadza się z `docs/badania/wytyczne.md`.
+   - Poziom dowodu według źródła (np. ADA A, B, C, E) wpisujemy tylko wtedy, gdy go widzieliśmy w źródle; dziś żaden wpis go nie ma, więc pole jest puste, a nie zgadywane.
 2. **„Na czym to się opiera” w interfejsie.**
    - Pod każdym wynikiem: źródło i ograniczenia. Karta kalkulatorów już to pokazuje.
    - Dla zaleceń ogólnych (np. cel TIR > 70%) także poziom dowodu.
