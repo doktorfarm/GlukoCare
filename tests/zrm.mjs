@@ -19,7 +19,7 @@ assert.equal(nearest(positionOf('basen')).zrm[0].id,'zrm-poludnie');
 assert.equal(nearest(positionOf({x:5,y:5})).zrm[0].id,'zrm-centrum');
 for(const list of [n.zrm,n.clinics])for(let i=1;i<list.length;i++)assert.ok(list[i-1].km<=list[i].km);
 assert.throws(()=>positionOf('ksiezyc'),ZrmError);
-assert.throws(()=>positionOf({x:11,y:2}),/0–10 km/);assert.throws(()=>positionOf({x:'a',y:2}),ZrmError);assert.throws(()=>positionOf(null),ZrmError);
+assert.throws(()=>positionOf({x:11,y:2}),/0–10 km/);assert.throws(()=>positionOf({x:2,y:10.1}),ZrmError);assert.throws(()=>positionOf({x:-0.1,y:2}),ZrmError);assert.throws(()=>positionOf({x:2,y:-1}),ZrmError);assert.equal(positionOf({x:10,y:10}).id,'punkt');assert.throws(()=>positionOf({x:'a',y:2}),ZrmError);assert.throws(()=>positionOf(null),ZrmError);
 
 // Opening hours: weekday 1 = Monday … 7 = Sunday; minute of the day in Polish time.
 const poz=PLACES.find(p=>p.kind==='poz'),diab=PLACES.find(p=>p.kind==='diab'),night=PLACES.find(p=>p.kind==='night'),st=PLACES.find(p=>p.kind==='zrm');

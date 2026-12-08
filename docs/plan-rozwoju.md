@@ -24,9 +24,9 @@ Pewność źródeł oznaczam jak w `docs/badania/wytyczne.md`:
 
 | Etap | Co | Stan |
 |---|---|---|
-| 1 | Kalkulatory bez dawek: API `/api/calc/*` i karta w interfejsie | **zrobione w tej gałęzi** |
+| 1 | Kalkulatory bez dawek: API `/api/calc/*` i karta w interfejsie | **zrobione** (`lib/diabetes-calc.mjs`, `/api/calc/*`) |
 | 2 | Wiadomości z kanałami bezpiecznymi dla dzieci (symulacja, fikcyjne osoby) | **zrobione** (`lib/chat.mjs`, `/api/chat/*`) |
-| 3 | Symulowana eskalacja do ZRM i widok najbliższej stacji ZRM i przychodni (fikcyjna mapa) | do zrobienia |
+| 3 | Symulowana eskalacja do ZRM i widok najbliższej stacji ZRM i przychodni (fikcyjna mapa) | **zrobione** (`lib/zrm.mjs`, `/api/places`, `/api/zrm/*`) |
 | 4 | PWA: manifest, praca offline dla kalkulatorów, ekran instalacji | do zrobienia |
 | 5 | Funkcje oparte na modelach językowych (rozdział 4): najpierw te bez wpływu na bezpieczeństwo | po decyzji o kluczu API i hostingu |
 
@@ -297,8 +297,14 @@ Zasady:
 - **Najbliższa stacja ZRM i przychodnia:**
   - fikcyjna mapa z fikcyjnymi punktami;
   - fikcyjna pozycja pacjenta wybierana przez użytkownika, bez GPS;
-  - odległość w linii prostej (wzór haversine) z dopiskiem, że to nie czas dojazdu;
+  - odległość w linii prostej z dopiskiem, że to nie czas dojazdu;
   - dyspozytor i tak sam wybiera zespół.
+- **Jak to wdrożono:**
+  - mapa to fikcyjna siatka 10 × 10 km, więc odległość liczymy na płaszczyźnie (Pitagoras), a nie wzorem haversine. Haversine będzie potrzebny dopiero przy prawdziwych współrzędnych;
+  - kroki zgłoszenia wykonuje tylko widok dyżuru (D); pacjentka, A i B widzą stan bez przycisków;
+  - „przyjął” od dyspozytora gra w demo dyżur. Po 15 s bez odpowiedzi (`ZRM_WINDOW`, parametr demo) zapisuje się „brak potwierdzenia”, a spóźnione „przyjął” jest odrzucane;
+  - zgłoszenie jest związane z przebiegiem symulacji; nowy przebieg zaczyna bez niego;
+  - godziny otwarcia przychodni liczone w czasie polskim; święta nie są uwzględnione.
 
 ---
 

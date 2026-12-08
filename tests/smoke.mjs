@@ -992,7 +992,8 @@ console.log('PASS: calculators API and card: six calculators, view rules, no dat
 }
 console.log('PASS: messaging API and card: channels per view, consent, moderation and decisions, read markers, concurrent sends, client states');
 {// Simulated ZRM step and nearest facilities: fictional map, desk only, run-bound, window, conditional writes, client card.
- now=original();Date.now=()=>now;
+ // Saturday 12 December 2026, 12:00 in Poland: clinics closed, night care open.
+ now=Date.UTC(2026,11,12,11,0);Date.now=()=>now;
  const who='zrm-'+Math.random();
  const start=async scenario=>(await call('/api/start',{who,method:'POST',body:{scenario}})).payload;
  const get=(path,view='P')=>call(path,{who,view});
@@ -1001,7 +1002,7 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  let r=await get('/api/places?miejsce=dom');assert.equal(r.status,200);
  assert.deepEqual([r.payload.zrm[0].id,r.payload.zrm[0].km],['zrm-polnoc',1.8]);
  assert.deepEqual(r.payload.positions.map(p=>p.id),['dom','szkola','basen','dziadkowie']);
- assert.ok(r.payload.clinics.every(c=>typeof c.openNow==='boolean'));assert.match(r.payload.note,/nie czas dojazdu/);
+ assert.deepEqual(r.payload.clinics.map(c=>[c.id,c.openNow]),[['poz-klonowa',false],['diab-dzieci',false],['nocna',true],['poz-brzozowa',false]],'Saturday noon in Polish time');assert.match(r.payload.note,/nie czas dojazdu/);
  assert.equal((await get('/api/places?x=5&y=5')).payload.zrm[0].id,'zrm-centrum');
  assert.equal((await get('/api/places?miejsce=ksiezyc')).status,400);assert.equal((await get('/api/places?x=12&y=1')).status,400);
  assert.equal((await get('/api/places','R')).status,403);assert.equal((await get('/api/zrm','R')).status,403);
@@ -1025,6 +1026,7 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  assert.equal((await call('/api/zrm/prepare',{who,method:'POST',origin:'https://other.invalid',body:{run,role:'D',place:'dom'},view:'D'})).status,403);
  assert.equal((await post('prepare',{run,place:'x'.repeat(300)})).status,400);
  assert.equal((await post('prepare',{run,place:'nigdzie'})).status,400);
+ assert.equal((await post('prepare',{run,place:'dom',pad:'x'.repeat(260)})).status,400,'body limit, even for a valid step');
  assert.equal((await call('/api/zrm/prepare',{who,view:'D'})).status,405);assert.equal((await post('wyslij',{run})).status,404);
  assert.equal((await post('handover',{run})).status,409,'nothing prepared yet');
  // Two desks prepare at once: one write wins, the other is told to refresh.
@@ -1050,31 +1052,44 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  // Client card: places, lists, the case and the desk's buttons; nothing for the researcher.
  const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
  const ui=async href=>{
-  const els=new Map();const sent=[];
+  const els=new Map();const sent=[];const ticks=[];const holds=[];
   const make=tag=>({tag,dataset:{},kids:[],value:'',attributes:{},className:'',textContent:'',setAttribute(k,v){this.attributes[k]=v;},append(...n){this.kids.push(...n);},
    replaceChildren(...n){this.kids=n;this.children=n;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){}},getBoundingClientRect(){},addEventListener(){},style:{}});
   const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
   const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS:(ns,tag)=>make(tag),createElement:make,addEventListener(){}},
-   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,
+   addEventListener(){},setInterval(f){ticks.push(f);},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,
    location:{href},fetch:async(u,o={})=>{if(!/^\/api\/(places|zrm)/.test(u))return Response.json({phase:'idle',samples:[]});
     const body=o.body?JSON.parse(o.body):undefined;sent.push([u,o.headers?.['X-GlukoCare-View'],body]);
-    const res=await call(u,{who,method:o.method,body,view:o.headers['X-GlukoCare-View']});return Response.json(res.payload,{status:res.status});}});
+    const res=await call(u,{who,method:o.method,body,view:o.headers['X-GlukoCare-View']});
+    // A held answer was computed now but reaches the page only when released: a late, stale response.
+    const h=holds.findIndex(x=>u.startsWith(x.prefix));if(h>=0){const [x]=holds.splice(h,1);await x.gate;}
+    return Response.json(res.payload,{status:res.status});}});
   vm.runInContext(script,c);const settle=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};await settle();
   const texts=id=>(g(id).children||[]).map(li=>li.textContent);
-  return {g,sent,settle,texts};
+  const hold=prefix=>{let release;holds.push({prefix,gate:new Promise(r=>release=r)});return ()=>release();};
+  const tick=()=>ticks.forEach(f=>f());
+  return {g,sent,settle,texts,hold,tick};
  };
- run=(await start('desk_fail')).run;now+=24100;
+ run=(await start('desk_fail')).run;
+ const p0=await ui('https://demo.invalid/');assert.equal(p0.g('zrmCase').hidden,true,'no case card before the desk recorded no contact');
+ now+=24100;
  const d=await ui('https://demo.invalid/?widok=dyzur');
  assert.deepEqual(d.g('zrmPlaces').children.map(b=>[b.id,b.attributes['aria-pressed']]),[['place-dom','true'],['place-szkola','false'],['place-basen','false'],['place-dziadkowie','false']]);
  assert.equal(d.texts('zrmStations')[0],'Stacja ZRM Północ · 1,8 km');
- assert.match(d.texts('zrmClinics')[0],/^Przychodnia Klonowa · \d,\d km · (otwarta|zamknięta) teraz \(pn–pt 8:00–18:00\)$/);
+ assert.equal(d.texts('zrmClinics')[0],'Przychodnia Klonowa · 1,0 km · zamknięta teraz (pn–pt 8:00–18:00)');
+ assert.match(d.texts('zrmClinics').find(t=>t.startsWith('Nocna')),/ · otwarta teraz \(/);
  assert.match(d.g('zrmNote').textContent,/fikcyjne/);
  assert.ok(d.g('zrmMap').children.some(n=>n.tag==='circle'&&n.attributes.class==='me'));
  assert.equal(d.g('zrmCase').hidden,false);assert.equal(d.g('zrmTitle').textContent,'Możliwe zgłoszenie do ZRM (symulacja)');
  assert.deepEqual(d.g('zrmActions').children.map(b=>b.id),['zrm-prepare']);
- d.g('zrmPlaces').children[2].onclick();await d.settle();
+ // A slow answer for an earlier choice does not overwrite the later one.
+ {const release=d.hold('/api/places?miejsce=szkola');d.g('zrmPlaces').children[1].onclick();await d.settle();
+  d.g('zrmPlaces').children[2].onclick();await d.settle();release();await d.settle();}
+ assert.equal(d.g('zrmNote').textContent.length>0,true);
  assert.equal(d.texts('zrmStations')[0],'Stacja ZRM Południe · 1,6 km');
- await d.g('zrmActions').children[0].onclick();await d.settle();
+ // A poll answered before the step but arriving after it does not bring the old phase back.
+ {const release=d.hold('/api/zrm');d.tick();await d.settle();
+  await d.g('zrmActions').children[0].onclick();await d.settle();release();await d.settle();}
  assert.deepEqual(d.sent.find(x=>x[0]==='/api/zrm/prepare')[2],{run,role:'D',place:'basen'});
  assert.equal(d.g('zrmCase').dataset.phase,'prepared');assert.ok(d.texts('zrmReport').includes('Pacjentka: Ola, 14 l. (osoba fikcyjna), cukrzyca typu 1'));
  assert.ok(d.texts('zrmReport').some(t=>/^Miejsce: Basen · najbliższa stacja: Stacja ZRM Południe, 1,6 km w linii prostej$/.test(t)));

@@ -1255,10 +1255,12 @@ function renderPlaces(d){
  el("zrmPlaces").replaceChildren(...d.positions.map(p=>{const b=document.createElement("button");b.className="secondary";b.id="place-"+p.id;b.textContent=p.name;
   b.setAttribute("aria-pressed",String(p.id===zrmPlace));b.onclick=()=>{zrmPlace=p.id;loadPlaces();};return b;}));
  const X=v=>5+v*9,Y=v=>95-v*9,nodes=[];
+ // Labels of points near the right edge go to their left, so they stay inside the map.
+ const label=(p,dy,t)=>svgEl("text",p.x>6.5?{x:X(p.x)-3,y:Y(p.y)+dy,"text-anchor":"end"}:{x:X(p.x)+3,y:Y(p.y)+dy},t);
  for(let i=0;i<=10;i+=2)nodes.push(svgEl("line",{class:"grid",x1:X(i),y1:Y(0),x2:X(i),y2:Y(10)}),svgEl("line",{class:"grid",x1:X(0),y1:Y(i),x2:X(10),y2:Y(i)}));
- for(const p of d.zrm)nodes.push(svgEl("rect",{class:"zrm",x:X(p.x)-2,y:Y(p.y)-2,width:4,height:4}),svgEl("text",{x:X(p.x)+3,y:Y(p.y)+1},p.name));
- for(const p of d.clinics)nodes.push(svgEl("circle",{class:"clinic",cx:X(p.x),cy:Y(p.y),r:1.8}),svgEl("text",{x:X(p.x)+3,y:Y(p.y)+1},p.name));
- nodes.push(svgEl("circle",{class:"me",cx:X(d.position.x),cy:Y(d.position.y),r:2.4}),svgEl("text",{x:X(d.position.x)+3,y:Y(d.position.y)-2},d.position.name));
+ for(const p of d.zrm)nodes.push(svgEl("rect",{class:"zrm",x:X(p.x)-2,y:Y(p.y)-2,width:4,height:4}),label(p,1,p.name));
+ for(const p of d.clinics)nodes.push(svgEl("circle",{class:"clinic",cx:X(p.x),cy:Y(p.y),r:1.8}),label(p,1,p.short||p.name));
+ nodes.push(svgEl("circle",{class:"me",cx:X(d.position.x),cy:Y(d.position.y),r:2.4}),label(d.position,d.position.y<3?-3:5,d.position.name));
  el("zrmMap").replaceChildren(...nodes);
  const li=t=>{const e=document.createElement("li");e.textContent=t;return e;};
  el("zrmStations").replaceChildren(...d.zrm.map(p=>li(p.name+" · "+kmFmt.format(p.km)+" km")));
