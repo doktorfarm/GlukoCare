@@ -28,7 +28,7 @@ Otwórz http://127.0.0.1:8787. Role można przełączać w kartach tej samej prz
 Strona serwowana przez worker albo `local.mjs` może być zainstalowana na telefonie i komputerze (Chrome, Edge, Android: przycisk „Zainstaluj” w karcie „Dodaj do ekranu początkowego”; iPhone: Safari → Udostępnij → „Do ekranu początkowego”).
 - **Bez połączenia** otwiera się ostatnio zapisana strona, a **kalkulatory liczą na urządzeniu** tym samym kodem co serwer. Wynik ma dopisek „Policzone na tym urządzeniu, bez połączenia z serwerem”.
 - **Odczyty, alerty, wiadomości i ZRM nigdy nie są brane z pamięci podręcznej.** Bez sieci aplikacja pokazuje „Brak łączności”, a nie stare dane, które wyglądałyby na aktualne. Zapisywana jest tylko sama strona, bez danych.
-- Service worker powstaje z `pwa/sw.js` i modułów kalkulatorów. Po zmianie w `pwa/sw.js`, `lib/diabetes-calc.mjs` albo `lib/who-bmi.mjs` uruchom `node pwa/build.mjs`; `tests/pwa.mjs` nie przejdzie z nieaktualnym `lib/sw-source.mjs`.
+- Service worker powstaje z `pwa/sw.js` i modułów kalkulatorów. Po zmianie w `pwa/sw.js`, `lib/diabetes-calc.mjs`, `lib/who-bmi.mjs` albo `lib/evidence.mjs` uruchom `node pwa/build.mjs`; `tests/pwa.mjs` nie przejdzie z nieaktualnym `lib/sw-source.mjs`.
 - Wersja hostowana w Claude działa w ramce artefaktu, więc nie ma manifestu ani service workera.
 - Nie ma powiadomień push: demo z założenia niczego nie wysyła.
 
@@ -121,6 +121,13 @@ Karta „Obliczenia przy cukrzycy” w widokach pacjenta, opiekunów i dyżuru (
 
 Pod wynikiem widać źródło wzoru i ograniczenia. Żaden kalkulator nie przyjmuje przelicznika ani współczynnika i nie podaje dawki; pilnuje tego test w `tests/calc.mjs`.
 
+## Na czym to się opiera (rejestr EBM)
+`lib/evidence.mjs` zapisuje jako dane każdy próg CGM, wzór i kategorię używane w kodzie: źródło (DOI lub PMC), rodzaj źródła (wytyczne, konsensus, wzór z badania, tabela referencyjna, konwencja), pewność odczytu (PT pełny tekst, S streszczenie lub wyszukiwanie, M do sprawdzenia), datę sprawdzenia i termin przeglądu.
+- Pod każdym wynikiem kalkulatora widać „Podstawa: …” z tymi informacjami (także bez sieci).
+- Karta „Na czym to się opiera” we wszystkich widokach (`GET /api/evidence`) pokazuje cały rejestr i oznacza wpisy „przegląd po terminie”.
+- `tests/evidence.mjs` nie przejdzie, gdy w kodzie pojawi się próg albo źródło bez wpisu, gdy wpis wskazuje nieistniejącą funkcję albo gdy data lub pewność różni się od `docs/badania/wytyczne.md`.
+- Rejestr niczego nie zmienia w regułach: wartości są w `lib/cgm-metrics.mjs` i `lib/diabetes-calc.mjs`.
+
 ## Wiadomości
 Karta „Wiadomości” (`/api/chat/*`, osoby fikcyjne):
 - kanały: rodzina (pacjent i rodzice), rodzina i zespół, pacjent i zespół (rodzice widzą tylko liczbę wiadomości);
@@ -138,13 +145,13 @@ Karta „Pomoc w okolicy” w widokach pacjenta, opiekunów i dyżuru (badacz je
 Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
-- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) symulacja ZRM z fikcyjną mapą (`zrm.mjs`), ikony aplikacji (`pwa-icons.mjs`) i wygenerowany service worker (`sw-source.mjs`, nie edytuj ręcznie).
+- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) symulacja ZRM z fikcyjną mapą (`zrm.mjs`), rejestr źródeł (`evidence.mjs`), ikony aplikacji (`pwa-icons.mjs`) i wygenerowany service worker (`sw-source.mjs`, nie edytuj ręcznie).
 - `pwa/`: źródło service workera (`sw.js`) i jego budowanie (`build.mjs`).
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
