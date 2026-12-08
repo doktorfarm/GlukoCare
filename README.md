@@ -58,6 +58,19 @@ Widoki w demo nie są logowaniem: każdy na tym samym koncie może przełączyć
 
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
 
+## Wygląd
+Ciemny motyw ze szklanymi panelami. Wszystkie style są w pliku workera: bez CDN i zewnętrznych skryptów, strona daje się powiększać, etykiety są po polsku.
+- **Fala w karcie odczytu** jest ozdobna (`aria-hidden`). Jej kolor i ruch wynikają tylko z prawdziwego stanu (`waveState`):
+  - otwarta sprawa: czerwony;
+  - ktoś przejął alert: fiolet;
+  - obieg zakończony: spokojny turkus, bez sugestii, że udzielono pomocy;
+  - nieaktualne dane z sensora albo brak serwera: szara i zatrzymana.
+  
+  Przy „ogranicz ruch” fala jest statyczna, a gdy karta przeglądarki jest ukryta, animacja się zatrzymuje.
+- **Przyciski scenariuszy** mają opisy zgodne z tym, co dany skrypt naprawdę odtwarza.
+- **Paski w zestawie syntetycznym** pokazują odsetek odczytów w pięciu zakresach (<54, 54–69, 70–180, 181–250, >250 mg/dL). Szerokości pasków to dokładnie metryki z `cgmMetrics`.
+- **Na ekranie od 1024 px** układ ma dwie kolumny.
+
 ## Testy na GitHubie
 Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
