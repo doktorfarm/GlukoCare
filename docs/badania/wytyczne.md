@@ -20,7 +20,14 @@ Brak nowszej wersji w wyszukiwaniu nie dowodzi, że jej nie ma.
 | AGP (ambulatory glucose profile) w raporcie CGM, zalecany przez konsensus 2019 | Pasma percentyli według pory dnia. Że konsensus zaleca AGP jako standard raportu: M. Szczegóły metody (przedziały, wygładzanie) nie są ustalone w źródle sprawdzonym w tej sesji. W GlukoCare to decyzje własne, opisane w `stack.md`. | M | 2026-12-06 |
 | GMI (Bergenstal i wsp., *Diabetes Care* 2018;41(11):2275–2280, doi:10.2337/dc18-1581) | GMI (%) = 3,31 + 0,02392 × średnia glikemia (mg/dl). Wzór potwierdzony tylko w dokumencie wtórnym (plan analizy statystycznej NCT05362058), nie w artykule. Używane w `lib/cgm-metrics.mjs`. | S | 2026-12-06 |
 | ADA Standards of Care in Diabetes—2026, *Diabetes Care* 49(Suppl 1), wydane 8.12.2025, [komunikat ADA](https://diabetes.org/newsroom/press-releases/american-diabetes-association-releases-standards-care-diabetes-2026), sekcja 14 (doi 10.2337/dc26-S014) | Sekcja 14 „Children and Adolescents” z akceptacją ISPAD. Rekomendacja 7.15: CGM od rozpoznania u osób na insulinie (poziom A). | S | 2026-12-06 |
-| ADA Standards of Care—2027 | Spodziewane około grudnia 2026. Przy następnej funkcji sprawdź, czy już wyszły. | do sprawdzenia | 2026-12-06 |
+| ADA Standards of Care—2027 | Spodziewane około grudnia 2026. W wyszukiwaniu 2026-12-08 nadal nie znaleziono; na stronie ADA widnieje konferencja o aktualizacji standardów 5–7.02.2027. Sprawdzić ponownie. | do sprawdzenia | 2026-12-08 |
+| eA1c wg ADAG (Nathan DM i wsp. *Diabetes Care* 2008;31(8):1473–1478, doi:10.2337/dc08-0545) | eAG (mg/dl) = 28,7 × HbA1c − 46,7. Używane w `lib/diabetes-calc.mjs` (odwrócone: HbA1c ze średniej). | M | 2026-12-08 |
+| CKD-EPI 2021 bez rasy (Inker LA i wsp. *N Engl J Med* 2021;385:1737–1749), [NKF](https://www.kidney.org/professionals/ckd-epi-creatinine-equation-2021), [NIDDK](https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/adults) | 142 × min(Scr/κ,1)^α × max(Scr/κ,1)^−1,200 × 0,9938^wiek × 1,012 (K); κ 0,7/0,9, α −0,241/−0,302. Tylko ≥18 lat. | S | 2026-12-08 |
+| Przyłóżkowy wzór Schwartza (CKiD; Schwartz GJ i wsp. *J Am Soc Nephrol* 2009;20:629–637), [PMC2653687](https://pmc.ncbi.nlm.nih.gov/articles/PMC2653687) | eGFR = 0,413 × wzrost (cm) / kreatynina (mg/dl); wyprowadzony na dzieciach 1–16 lat. | S | 2026-12-08 |
+| KDIGO 2024 Clinical Practice Guideline for CKD | Kategorie G (eGFR) i A (UACR <30, 30–300, >300 mg/g) oraz siatka ryzyka. Używane w `kidneyRisk`. | M | 2026-12-08 |
+| HOMA1-IR (Matthews DR i wsp. *Diabetologia* 1985;28:412–419) | glukoza (mg/dl) × insulina (µU/ml) / 405; tylko na czczo, bez sensu przy insulinie egzogennej. | M | 2026-12-08 |
+| WHO Growth Reference 2007, BMI dla wieku 5–19 lat (de Onis M i wsp. *Bull WHO* 2007;85:660–667) | Tabela LMS skopiowana z [WorldHealthOrganization/anthroplus](https://github.com/WorldHealthOrganization/anthroplus) (`data-raw/growthstandards/bfawho2007.txt`, commit 7cfcdb3) do `lib/who-bmi.mjs`. Interpolacja L, M, S między miesiącami i korekta powyżej \|z\|>3 jak w anthroplus. Wynik zgodny dla 919 z 919 przypadków z zestawu testowego WHO (`survey_who2007_z.csv`). Kategorie: >+2 SD otyłość, >+1 SD nadwaga, <−2 SD szczupłość, <−3 SD ciężka szczupłość (M). | PT (tabela) / M (kategorie) | 2026-12-08 |
+| Wymienniki WW i WBT | 1 WW = 10 g węglowodanów przyswajalnych; 1 WBT = 100 kcal z białka i tłuszczu. Konwencja polska; dokumentu PTD 2026 nie otworzono (wyszukiwanie zwróciło tylko omówienia wersji 2023 i 2025). | M | 2026-12-08 |
 | Konsensus 2025, *Diabetes Technol Ther*: CGM w stadium 2 T1D u dzieci | Czas >140 mg/dl jako możliwy marker progresji. Dotyczy badań przesiewowych, nie leczenia. | S | 2026-12-06 |
 
 ## Standardy wymiany danych
@@ -42,6 +49,11 @@ Brak nowszej wersji w wyszukiwaniu nie dowodzi, że jej nie ma.
 | Ustawa z 9.03.2023 o badaniach klinicznych produktów leczniczych (Dz.U. 2023 poz. 605) | Dotyczy leków. Dla badania z udziałem aplikacji ścieżkę (badanie wyrobu, eksperyment medyczny, badanie obserwacyjne) ustala komisja bioetyczna lub prawnik. Nie znaleziono źródła klasyfikującego badania obserwacyjne. | S | 2026-12-06 |
 | Komisje bioetyczne: rozporządzenie Dz.U. 2024 poz. 1699 oraz rozporządzenie MZ z 20.11.2026 zmieniające regulamin Naczelnej Komisji Bioetycznej | Właściwa komisja i skład. Treści zmiany z 2026 nie otwarto. | S | 2026-12-06 |
 | Normy: IEC 62304 (cykl życia oprogramowania), ISO 14971 (ryzyko), IEC 62366-1 (użyteczność), IEC 82304-1 | Punkt odniesienia dla dokumentacji, gdy projekt wyjdzie poza prototyp. | M | 2026-12-06 |
+
+## Wyszukiwania bez wyniku (2026-12-08)
+- Strony WHO (who.int, cdn.who.int): blokowane przez proxy sesji. Tabelę LMS pobrano z repozytorium WHO na GitHubie.
+- PTD, zalecenia 2026: wyszukiwanie nie zwróciło treści dokumentu.
+- ADA Standards of Care 2027: nadal nie znaleziono.
 
 ## Wyszukiwania bez wyniku (2026-12-06)
 - Pełne teksty PMC (konsensus 2019, GMI 2018): host niedostępny z sesji, więc nie otwarto; do potwierdzenia przez osobę z dostępem.

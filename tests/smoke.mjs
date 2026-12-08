@@ -320,7 +320,7 @@ const get=id=>{
 };
 let callback; let reduced=false;
 const ctx=vm.createContext({
- document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},addEventListener(){},setInterval(){},
+ document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},addEventListener(){},setInterval(){},
  matchMedia:()=>({get matches(){return reduced;}}),performance:{now:()=>0},requestAnimationFrame:c=>{callback=c;return 1;},cancelAnimationFrame:()=>{callback=null;},
  AbortSignal,URL,location:{href:"https://demo.invalid/"},fetch:async()=>Response.json({phase:"idle",samples:[],now:1})
 });
@@ -365,7 +365,7 @@ assert.equal(get("point").attributes.cx,34);
 assert.equal(get("sampleMarkers").children.length,1);
 console.log("PASS: SVG tweens between confirmed samples only, exact numeric value, reduced motion and reset");
 const roleView=vm.createContext({
- document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+ document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
  addEventListener(){},setInterval(){},matchMedia:()=>({matches:true}),
  AbortSignal,URL,location:{href:"https://demo.invalid/?widok=opiekun"},
  fetch:async()=>Response.json({phase:"idle",samples:[],now:1})
@@ -399,7 +399,7 @@ assert.equal(get("sampleInfo").textContent,"Trend zatrzymany");
 assert.equal(get("timeline").children.length,1);
 console.log("PASS: delayed alert banner, stale annotation and rendered timeline");
 const deskView=vm.createContext({
- document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+ document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
  addEventListener(){},setInterval(){},matchMedia:()=>({matches:true}),
  AbortSignal,URL,location:{href:"https://demo.invalid/?widok=dyzur"},
  fetch:async()=>Response.json({phase:"idle",samples:[],now:1})
@@ -585,7 +585,7 @@ console.log('PASS: research export: pseudonym, minimal CSV/FHIR without account 
   '/api/research/export':{body:'pseudonym,synthetic\r\nGC-ABCD-EFGH,true\r\n',filename:'x.csv',contentType:'text/csv',pseudonym:'GC-ABCD-EFGH',
    audit:[{at:1796500001000,role:'R',action:'export',format:'csv',sufficient:false},{at:1796500000000,role:'system',action:'pseudonym'}]}};
  const researcher=vm.createContext({
-  document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+  document:{hidden:false,getElementById:get,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true}),Blob,
   AbortSignal,URL,location:{href:"https://demo.invalid/?widok=badacz"},
   fetch:async u=>Response.json(responses[u.split('?')[0]]??{phase:"idle",samples:[],now:1})
@@ -646,7 +646,7 @@ console.log('PASS: researcher view: pseudonym, audit list, export output and dow
  const make=(canvas,reducedRef,frames)=>{
   const els=new Map();
   const g=id=>{if(!els.has(id))els.set(id,id==="wave"&&canvas?canvas:{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
-  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
    addEventListener(){},setInterval(){},matchMedia:()=>({get matches(){return reducedRef.value;},addEventListener(){}}),performance:{now:()=>0},
    requestAnimationFrame:f=>{frames.push(f);return frames.length;},cancelAnimationFrame(){},Blob,AbortSignal,URL,location:{href:"https://demo.invalid/"},
    fetch:async()=>Response.json({phase:"idle",samples:[],now:1})});
@@ -747,7 +747,7 @@ console.log('PASS: dark theme: zoomable, no external code, wave follows real sta
  const run=async href=>{
   const els=new Map();const urls=[];
   const g=id=>{if(!els.has(id))els.set(id,{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
-  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
    addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,location:{href},
    fetch:async(u,o={})=>{urls.push([u,o.headers?.["X-GlukoCare-View"]]);return Response.json(u.startsWith('/api/research/synthetic')?{participants:[]}:u==='/api/research'?{pseudonym:null,audit:[]}:{phase:"idle",samples:[],now:1});}});
   vm.runInContext(script,c);for(let i=0;i<4;i++)await new Promise(setImmediate);
@@ -786,7 +786,7 @@ console.log('PASS: access policy: researcher without readings, others without re
  assert.match(html,/<div class="zone" role="group" aria-label="Pora dnia na wykresach AGP">.*<span>Pora dnia:<\/span>.*id="zoneWarsaw" aria-pressed="true">Czas polski<\/button>.*id="zoneUtc" aria-pressed="false">UTC<\/button><\/div>/);
  const els=new Map();const urls=[];let zoneAnswer='Europe/Warsaw';
  const g=id=>{if(!els.has(id))els.set(id,{dataset:{},attributes:{},style:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});return els.get(id);};
- const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {setAttribute(){},append(){}};},addEventListener(){}},
+ const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,
   location:{href:"https://demo.invalid/?widok=badacz"},
   fetch:async u=>{urls.push(u);return Response.json(u.startsWith('/api/research/synthetic')?{timeZone:zoneAnswer,participants:[]}:
@@ -807,3 +807,74 @@ console.log('PASS: access policy: researcher without readings, others without re
  assert.equal(vm.runInContext('agpZoneShown',c),'UTC','no zone in the answer: label it UTC, the library default');
 }
 console.log('PASS: AGP time zone: Polish time by default, UTC on request, same metrics, refused zone not logged, client switch and labels');
+{// Dose-free calculators: POST /api/calc/<name>, stateless (works without the database), same view rules, Polish errors.
+ const post=(name,body,o={})=>call('/api/calc/'+name,{method:'POST',body,...o});
+ let r=await post('a1c',{meanGlucose:154});
+ assert.equal(r.status,200);assert.equal(r.payload.calculator,'a1c');assert.equal(r.payload.result.eA1c.value,7);
+ r=await post('bmi',{weightKg:37.0496897088487*2.25,heightCm:150,ageMonths:141.04,sex:'K'});
+ assert.equal(r.payload.result.who.z,3.81,'WHO tables reach the calculator through the worker');
+ assert.equal((await post('meal',{carbsG:60,fiberG:5,proteinG:20,fatG:10})).payload.result.ww.value,5.5);
+ assert.equal((await post('egfr',{creatinine:1,ageYears:50,sex:'M'},{view:'D'})).payload.result.value,92);
+ assert.equal((await post('kidney',{egfrValue:50,uacr:50},{view:'A'})).payload.result.risk,'wysokie');
+ assert.equal((await post('homa',{glucose:90,insulin:10},{view:'B'})).payload.result.value,2.22);
+ r=await post('homa',{glucose:90,insulin:10,onInsulin:true});assert.equal(r.status,400);assert.match(r.payload.error,/nie ma sensu/);
+ r=await post('a1c',{meanGlucose:'x'});assert.equal(r.status,400);assert.match(r.payload.error,/musi być liczbą/);
+ assert.equal((await post('a1c',{meanGlucose:154},{view:'R'})).status,403,'researcher view has no calculators');
+ assert.equal((await post('a1c',{meanGlucose:154},{view:null})).status,400);
+ assert.equal((await post('a1c',{meanGlucose:154},{origin:'https://evil.invalid'})).status,403);
+ assert.equal((await post('a1c',[1])).status,400);
+ assert.equal((await post('a1c',{meanGlucose:154,pad:'x'.repeat(700)})).status,400,'body size limit');
+ assert.equal((await post('dose',{carbsG:60})).status,404,'no such calculator');
+ assert.equal((await post('constructor',{})).status,404,'prototype names are not calculators');
+ assert.equal((await call('/api/calc/a1c')).status,405);
+ assert.equal((await call('/api/calc/a1c',{method:'POST',body:{meanGlucose:154},who:null})).status,401);
+ const noDb=await worker.fetch(new Request('https://demo.invalid/api/calc/a1c',{method:'POST',body:'{"meanGlucose":154}',headers:{'oai-authenticated-user-id':'x','X-GlukoCare-View':'P','Origin':'https://demo.invalid','Content-Type':'application/json'}}),{});
+ assert.equal(noDb.status,200,'calculators need no database');
+
+ // Client: the form follows the table, sends the view header and the fields, shows the result and the source;
+ // years become months for the WHO chart; the researcher view hides the card.
+ const html=(await call('/')).payload;const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ assert.match(html,/<section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK<\/p>/);
+ assert.match(html,/Aplikacja nie podaje dawek insuliny ani leków\./);
+ const run=async href=>{
+  const els=new Map();const sent=[];
+  const make=tag=>({tag,dataset:{},kids:[],value:'',checked:false,type:'',attributes:{},setAttribute(k,v){this.attributes[k]=v;},append(...n){this.kids.push(...n);},
+   replaceChildren(...n){this.kids=n;this.children=n;},querySelectorAll(){const out=[];const walk=x=>{for(const k of x.kids||[])if(typeof k==='object'){if(k.dataset?.key)out.push(k);walk(k);}};walk(this);return out;},
+   classList:{add(){},remove(){},toggle(){}},getBoundingClientRect(){},addEventListener(){},style:{}});
+  const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement:make,addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,
+   location:{href},fetch:async(u,o={})=>{if(!u.startsWith('/api/calc/'))return Response.json({phase:'idle',samples:[]});sent.push([u,o.headers?.['X-GlukoCare-View'],JSON.parse(o.body)]);
+    const res=await call(u,{method:'POST',body:JSON.parse(o.body),view:o.headers['X-GlukoCare-View']});return Response.json(res.payload,{status:res.status});}});
+  vm.runInContext(script,c);await new Promise(setImmediate);
+  return {g,c,sent,field:k=>g('calcFields').querySelectorAll().find(f=>f.dataset.key===k)};
+ };
+ const p=await run('https://demo.invalid/');
+ assert.deepEqual(p.g('calcTabs').children.map(b=>b.id),['calc-a1c','calc-meal','calc-bmi','calc-egfr','calc-kidney','calc-homa']);
+ assert.equal(p.g('calcTabs').children[0].attributes['aria-pressed'],'true');
+ p.field('meanGlucose').value='154';p.field('unit').value='mg/dL';
+ await p.g('calcGo').onclick();
+ assert.deepEqual(p.sent[0],['/api/calc/a1c','P',{meanGlucose:'154',unit:'mg/dL'}]);
+ const lines=p.g('calcOut').children.map(li=>li.kids[0]+li.kids[1].textContent);
+ assert.deepEqual(lines,['Szacowane HbA1c (eA1c): 7 % (53 mmol/mol)','GMI: 7 %']);
+ assert.match(p.g('calcSrc').textContent,/Nie zastępuje oznaczenia HbA1c.* Źródło: Nathan DM/);
+ // BMI for a 10-year-old: years → months; an error from the server is shown as it came.
+ p.g('calcTabs').children[2].onclick();
+ assert.equal(p.g('calcTabs').children[2].attributes['aria-pressed'],'true');
+ p.field('weightKg').value='31,2';p.field('heightCm').value='140';p.field('ageYears').value='10';p.field('sex').value='M';
+ await p.g('calcGo').onclick();
+ assert.deepEqual(p.sent[1][2],{weightKg:'31,2',heightCm:'140',sex:'M',ageMonths:120});
+ assert.match(p.g('calcOut').children.map(li=>li.kids[0]+li.kids[1].textContent).join('|'),/BMI: 15,9 kg\/m²\|Centyl \(WHO 2007\): \d+(,\d)? \(z = -?\d(,\d+)?\)\|Kategoria: prawidłowa masa ciała/);
+ p.field('sex').value='';await p.g('calcGo').onclick();
+ assert.equal(p.g('calcMsg').hidden,false);assert.match(p.g('calcMsg').textContent,/płeć/);assert.equal(p.g('calcOut').children.length,0);
+ // Checkbox fields are sent as booleans.
+ p.g('calcTabs').children[5].onclick();p.field('glucose').value='90';p.field('insulin').value='10';p.field('onInsulin').checked=true;
+ await p.g('calcGo').onclick();assert.equal(p.sent.at(-1)[2].onInsulin,true);assert.match(p.g('calcMsg').textContent,/nie ma sensu/);
+ // A late answer for a calculator the user has left is not shown under another one.
+ p.g('calcTabs').children[0].onclick();p.field('meanGlucose').value='154';
+ const late=p.g('calcGo').onclick();p.g('calcTabs').children[1].onclick();await late;
+ assert.equal(p.g('calcOut').children.length,0);assert.equal(p.g('calcMsg').hidden,true);
+ const a=await run('https://demo.invalid/?widok=opiekun');a.field('meanGlucose').value='100';await a.g('calcGo').onclick();assert.equal(a.sent[0][1],'A');
+ const rr=await run('https://demo.invalid/?widok=badacz');assert.equal(rr.g('calcCard').hidden,true);assert.equal(rr.g('calcTabs').children,undefined);
+}
+console.log('PASS: calculators API and card: six calculators, view rules, no database needed, Polish errors, years to months, researcher without the card');

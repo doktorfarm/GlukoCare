@@ -51,7 +51,10 @@ const times=[...delivery.matchAll(/\[(\d+),/g)].map(m=>Number(m[1])).filter(t=>t
 for(const t of times)assert.ok(blocks[2].includes(String(t/1000).replace('.',',')+' s'),'diagram 3 has the step at '+t+' ms');
 
 // Access table in the code matches diagram 5.
-assert.match(src,/const ACCESS=\{live:\["P","A","B","D"\],research:\["R"\]\};/);
+assert.match(src,/const ACCESS=\{live:\["P","A","B","D"\],research:\["R"\],calc:\["P","A","B","D"\]\};/);
+assert.match(blocks[4],/subgraph calc\["Kalkulatory bez dawek: P, A, B, D"\]/);assert.match(blocks[4],/P & A & B & D --- UC14\n/);
+const calcNames=Object.keys(await import('../lib/diabetes-calc.mjs').then(m=>m.CALCULATORS));
+assert.ok(blocks[4].includes('/api/calc/'+calcNames.join(', ')),'diagram 5 lists every calculator');
 assert.match(blocks[4],/subgraph live\["Symulacja na żywo: P, A, B, D"\]/);assert.match(blocks[4],/subgraph research\["Dane badawcze: tylko R"\]/);
 assert.match(blocks[4],/R --- UC11 & UC12 & UC13\n/);
 assert.doesNotMatch(blocks[4],/R --- [^\n]*UC([1-9]|10)\b(?![0-9])/,'researcher has no live use cases');

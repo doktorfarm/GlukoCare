@@ -23,6 +23,7 @@ To propozycja do decyzji właściciela, nie wybór dokonany. Agent `glukocare-ba
    - każde wczytanie zestawu syntetycznego trafia do dziennika przed wysłaniem danych; bez wpisu dane nie wychodzą.
    
    *W demo widok wybiera sam użytkownik (nagłówek `X-GlukoCare-View`), więc to minimalizacja danych, nie zabezpieczenie. Prawdziwa wersja potrzebuje kont z przypisaną rolą; wtedy zmienia się tylko `viewOf`, a tabela zostaje. Nie rejestrujemy wczytania samego dziennika.*
+5a. **Kalkulatory bez dawek** — *zrobione 2026-12-08: `lib/diabetes-calc.mjs`, `POST /api/calc/*`, karta w interfejsie; źródła w `wytyczne.md`, plan dalszych etapów i analiza technologii w `docs/plan-rozwoju.md`.*
 6. **Import (dopiero po bramce 2)**: odczyty CGM przez FHIR (`$submit-cgm-bundle`, SMART on FHIR) albo eksport plików z platform producentów. Bez kluczy w repozytorium.
 
 ## Otwarte decyzje właściciela
