@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -878,3 +878,115 @@ console.log('PASS: AGP time zone: Polish time by default, UTC on request, same m
  const rr=await run('https://demo.invalid/?widok=badacz');assert.equal(rr.g('calcCard').hidden,true);assert.equal(rr.g('calcTabs').children,undefined);
 }
 console.log('PASS: calculators API and card: six calculators, view rules, no database needed, Polish errors, years to months, researcher without the card');
+{// Messaging API: views, role in the body, consent, moderation, read markers, conditional writes, errors in Polish.
+ const who='chat-'+Math.random();
+ const post=(path,body,view)=>call('/api/chat/'+path,{who,method:'POST',body:{...body,...(view&&view!=='P'?{role:view}:{})},view:view??'P'});
+ const get=(path,view='P')=>call('/api/chat'+(path?'/'+path:''),{who,view});
+ let r=await get('');assert.equal(r.status,200);assert.match(r.payload.banner,/nie alarm.*112/);
+ assert.deepEqual(r.payload.channels.map(c=>c.id),['rodzina','pacjent-zespol','grupa']);
+ assert.equal((await get('','R')).status,403,'researcher view has no messages');
+ assert.equal((await call('/api/chat',{who,view:null})).status,400);
+ assert.equal((await call('/api/chat',{who:null})).status,401);
+ r=await post('rodzina/send',{text:'Wracam o 17.'},'A');assert.equal(r.status,200);assert.equal(r.payload.message.status,'delivered');
+ assert.equal(r.payload.channel.messages.length,1);
+ assert.equal((await get('','P')).payload.channels[0].unread,1);
+ r=await post('rodzina/read',{upTo:1},'P');assert.equal(r.status,200);
+ assert.deepEqual((await get('rodzina','A')).payload.messages[0].readBy,['Ola (pacjentka, 14 l.)']);
+ assert.equal((await get('','P')).payload.channels[0].unread,0);
+ // Role in the body must match the view; writes need a member.
+ assert.equal((await call('/api/chat/rodzina/send',{who,method:'POST',body:{text:'x',role:'B'},view:'A'})).status,403);
+ r=await post('rodzina-zespol/send',{text:'hej'},'P');assert.equal(r.status,403);assert.match(r.payload.error,/tylko czytać albo nie masz/);
+ assert.equal((await get('rodzina-zespol','P')).status,403);
+ assert.equal((await get('nieznany','P')).status,404);
+ assert.equal((await post('rodzina/archive',{},'A')).status,404);
+ assert.equal((await call('/api/chat/rodzina/send',{who,method:'POST',origin:'https://evil.invalid',body:{text:'x',role:'A'},view:'A'})).status,403);
+ assert.equal((await post('rodzina/send',{text:'x'.repeat(1600)},'A')).status,400);
+ assert.equal((await post('rodzina/read',{upTo:1,pad:'x'.repeat(1600)},'P')).status,400,'body size limit before parsing');
+ r=await post('rodzina/send',{text:'   '},'A');assert.equal(r.status,400);assert.match(r.payload.error,/pusta/);
+ // Patient–team: parents see the count only.
+ await post('pacjent-zespol/send',{text:'Czy mogę iść na basen?'});
+ r=await get('pacjent-zespol','A');assert.equal(r.payload.count,1);assert.deepEqual(r.payload.messages,[]);assert.equal(JSON.stringify(r.payload).includes('basen'),false);
+ assert.equal((await get('pacjent-zespol','D')).payload.messages[0].text,'Czy mogę iść na basen?');
+ // Teen group: closed, consent by a parent only, moderation and decisions by the team.
+ r=await post('grupa/send',{text:'hej'});assert.equal(r.status,403);assert.match(r.payload.error,/zgody/);
+ assert.equal((await post('consent',{granted:true})).status,403,'the patient cannot consent');
+ r=await post('consent',{granted:true},'B');assert.equal(r.status,200);assert.equal(r.payload.channel.consent.byName,'Opiekun B');assert.equal(r.payload.channel.role,'peek');
+ r=await post('grupa/send',{text:'Mój numer 600 700 800'});assert.equal(r.payload.message.status,'blocked');
+ r=await post('grupa/send',{text:'Ile jednostek bierzesz do pizzy?'});assert.equal(r.payload.message.status,'review');const held=r.payload.message.id;
+ assert.equal((await get('','D')).payload.channels.find(c=>c.id==='grupa').pending,1);
+ assert.equal((await post('decide',{id:held,decision:'approve'},'A')).status,403);
+ r=await post('decide',{id:held,decision:'approve'},'D');assert.equal(r.status,200);
+ assert.equal(r.payload.channel.messages.at(-1).status,'delivered');
+ r=await post('decide',{id:held,decision:'approve'},'D');assert.equal(r.status,404,'the held number is gone after approval');
+ // Two sends at once both land (conditional write with retries).
+ const [x,y]=await Promise.all([post('rodzina/send',{text:'pierwsza'},'A'),post('rodzina/send',{text:'druga'},'B')]);
+ assert.equal(x.status,200);assert.equal(y.status,200);
+ assert.deepEqual((await get('rodzina','P')).payload.messages.map(m=>m.text).slice(-2).sort(),['druga','pierwsza']);
+ assert.notEqual(x.payload.message.id,y.payload.message.id);
+ // Accounts are separate.
+ assert.deepEqual((await call('/api/chat/rodzina',{who:'other-'+Math.random(),view:'A'})).payload.messages,[]);
+ assert.equal((await call('/api/chat/rodzina',{who,method:'PUT',view:'A'})).status,405);
+
+ // Client: tabs from the server, unread badge, read marker sent on opening, send clears the box, states explained,
+ // parent consent button, moderator buttons, researcher without the card.
+ const html=(await call('/')).payload;const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ assert.match(html,/<section class="card chat" id="chatCard" aria-label="Wiadomości">.*<p class="chat-banner" id="chatBanner">Wiadomość to nie alarm\. W nagłej sytuacji użyj alertu albo zadzwoń pod 112\.<\/p>/s);
+ const run=async(href,view,user)=>{
+  const els=new Map();const sent=[];
+  const make=tag=>({tag,dataset:{},kids:[],value:'',attributes:{},className:'',textContent:'',setAttribute(k,v){this.attributes[k]=v;},append(...n){this.kids.push(...n);},
+   replaceChildren(...n){this.kids=n;this.children=n;},querySelectorAll(){return [];},classList:{add(){},remove(){},toggle(){}},getBoundingClientRect(){},addEventListener(){},style:{}});
+  const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement:make,addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,
+   location:{href},fetch:async(u,o={})=>{if(!u.startsWith('/api/chat'))return Response.json({phase:'idle',samples:[]});
+    const body=o.body?JSON.parse(o.body):undefined;sent.push([u,o.headers?.['X-GlukoCare-View'],body]);
+    const res=await call(u,{who:user,method:o.method,body,view:o.headers['X-GlukoCare-View']});return Response.json(res.payload,{status:res.status});}});
+  vm.runInContext(script,c);for(let i=0;i<8;i++)await new Promise(setImmediate);
+  const items=()=>g('chatList').children.map(li=>({status:li.dataset.status,mine:li.className==='mine',who:li.kids[0].textContent,text:li.kids[1].textContent,state:li.kids[2].textContent,mod:li.kids[3]}));
+  const settle=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};
+  return {g,c,sent,items,settle};
+ };
+ const user='chatui-'+Math.random();
+ await call('/api/chat/rodzina/send',{who:user,method:'POST',body:{text:'Obiad o 14.',role:'A'},view:'A'});
+ const p=await run('https://demo.invalid/','P',user);
+ assert.deepEqual(p.g('chatTabs').children.map(b=>b.id),['chat-rodzina','chat-pacjent-zespol','chat-grupa']);
+ assert.equal(p.g('chatTabs').children[0].attributes['aria-pressed'],'true');
+ assert.deepEqual(p.sent.slice(0,3).map(x=>x[0]),['/api/chat','/api/chat/rodzina','/api/chat/rodzina/read']);
+ assert.deepEqual(p.sent[2][2],{upTo:1,role:null},'opening the channel marks it read');
+ assert.deepEqual(p.items().map(i=>[i.who,i.text,i.mine]),[['Opiekun A','Obiad o 14.',false]]);
+ assert.match(p.items()[0].state,/^Zapisana \d{1,2}:\d{2}$/);
+ assert.equal(p.g('chatCompose').hidden,false);assert.equal(p.g('chatList').scrollTop,1e9,'list shows the newest message');
+ p.g('chatText').value='Ok, będę.';await p.g('chatSend').onclick();await p.settle();
+ assert.equal(p.g('chatText').value,'');assert.deepEqual(p.items().map(i=>i.mine),[false,true]);
+ // A parent reading the family channel sees who read it.
+ const a=await run('https://demo.invalid/?widok=opiekun','A',user);
+ assert.match(a.items()[0].state,/przeczytali: Ola \(pacjentka, 14 l\.\)/);
+ // Group: the patient sees it closed; the parent consents; the patient's blocked message explains itself.
+ p.g('chatTabs').children[2].onclick();await p.settle();
+ assert.equal(p.g('chatCompose').hidden,true);assert.match(p.g('chatNote').textContent,/zamknięta, dopóki rodzic/);assert.equal(p.g('chatConsent').hidden,true);
+ a.g('chatTabs').children[3].onclick();await a.settle();
+ assert.equal(a.g('chatConsent').hidden,false);assert.equal(a.g('chatConsentText').textContent,'Zgoda na grupę: brak');
+ await a.g('chatConsentBtn').onclick();await a.settle();
+ assert.equal(a.g('chatConsentText').textContent,'Zgoda na grupę: tak (Opiekun A)');assert.equal(a.g('chatConsentBtn').textContent,'Wycofaj zgodę');
+ assert.match(a.g('chatNote').textContent,/Treść widzą tylko jej uczestnicy\. Wiadomości: 2\./);
+ p.g('chatTabs').children[2].onclick();await p.settle();
+ p.g('chatText').value='pisz na ola@example.pl';await p.g('chatSend').onclick();await p.settle();
+ assert.equal(p.items().at(-1).status,'blocked');assert.match(p.items().at(-1).state,/^Nie wysłano: adres e-mail, link\. Takich danych nie udostępniamy w grupie\.$/);
+ p.g('chatText').value='Spotkajmy się po szkole';await p.g('chatSend').onclick();await p.settle();
+ assert.match(p.items().at(-1).state,/^Czeka na moderatora \(propozycja spotkania\)\. Nikt poza moderatorem jej nie widzi\.$/);
+ assert.equal(p.items().at(-1).mod,undefined,'only the moderator gets the decision buttons');
+ // The team sees the queue badge and decides.
+ const d=await run('https://demo.invalid/?widok=dyzur','D',user);
+ const tab=d.g('chatTabs').children.find(b=>b.id==='chat-grupa');assert.equal(tab.kids[1].textContent,'1','pending badge');
+ tab.onclick();await d.settle();
+ assert.equal(d.g('chatCompose').hidden,true,'the moderator does not post in the group');
+ const queued=d.items().find(i=>i.status==='review');assert.equal(queued.mod.kids.map(b=>b.textContent).join(),'Dopuść,Odrzuć');
+ await queued.mod.kids[1].onclick();await d.settle();
+ assert.equal(d.items().find(i=>i.text==='Spotkajmy się po szkole').status,'rejected');
+ // An error from the server is shown, and the box keeps the text.
+ p.g('chatTabs').children[0].onclick();await p.settle();
+ p.g('chatText').value='x'.repeat(501);await p.g('chatSend').onclick();await p.settle();
+ assert.equal(p.g('chatMsg').hidden,false);assert.match(p.g('chatMsg').textContent,/najwyżej 500 znaków/);assert.equal(p.g('chatText').value.length,501);
+ const rr=await run('https://demo.invalid/?widok=badacz','R',user);assert.equal(rr.g('chatCard').hidden,true);assert.equal(rr.sent.length,0);
+}
+console.log('PASS: messaging API and card: channels per view, consent, moderation and decisions, read markers, concurrent sends, client states');

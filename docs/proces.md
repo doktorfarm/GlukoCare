@@ -208,6 +208,11 @@ flowchart LR
     subgraph calc["Kalkulatory bez dawek: P, A, B, D"]
         UC14(["Oblicz: /api/calc/a1c, meal, bmi, egfr, kidney, homa"])
     end
+    subgraph chat["Wiadomości: P, A, B, D"]
+        UC15(["Czytaj i pisz: /api/chat/kanał/send, /api/chat/kanał/read"])
+        UC16(["Zgoda rodzica na grupę: /api/chat/consent"])
+        UC17(["Decyzja moderatora: /api/chat/decide"])
+    end
 
     P --- UC1 & UC2 & UC3 & UC4
     A --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
@@ -215,6 +220,9 @@ flowchart LR
     D --- UC1 & UC2 & UC3 & UC8 & UC9 & UC10
     R --- UC11 & UC12 & UC13
     P & A & B & D --- UC14
+    P & A & B & D --- UC15
+    A & B --- UC16
+    D --- UC17
     UC11 -. "zawsze z wpisem" .-> UC13
     UC12 -. "zawsze z wpisem" .-> UC13
 ```
@@ -227,6 +235,7 @@ Warunki przy przypadkach użycia:
 - **Zgodność roli z widokiem:** rola w treści akcji musi zgadzać się z widokiem, inaczej 403.
 - **Brak widoku:** żądanie bez widoku albo z nieznanym widokiem dostaje 400.
 - **Kalkulatory:** nic nie zapisują i nie podają dawek. Widok badacza dostaje 403.
+- **Wiadomości:** kanały rodzina (P, A, B), rodzina i zespół (A, B, D), pacjent i zespół (P, D; rodzice widzą tylko liczbę wiadomości), grupa nastolatków (P i fikcyjni rówieśnicy; otwarta dopiero po zgodzie A albo B; reguły blokują dane kontaktowe, a porady o leczeniu, propozycje spotkań i możliwe nękanie czekają na decyzję D). Wiadomość to nie alarm.
 
 ## 6. Diagram aktywności: odczyt zestawu i eksport do badania
 

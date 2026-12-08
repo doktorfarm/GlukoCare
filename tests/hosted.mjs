@@ -46,6 +46,19 @@ for(const [from,to] of swaps){
  if(patched.split(from).length!==2)throw new Error('tests/hosted.mjs: expected exactly one "'+from+'" in smoke.mjs');
  patched=patched.replace(from,to);
 }
+// Every table the migrations create is per-account state; the hosted page must save it and restore it, or other tabs
+// and devices would never see it (found when messages did not reach the second tab).
+{
+ const {readdirSync}=await import('node:fs');
+ const host=readFileSync(new URL('../hosted/host.js',import.meta.url),'utf8');
+ const tables=readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql'))
+  .flatMap(f=>[...readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').matchAll(/CREATE TABLE (\w+)/g)].map(m=>m[1]));
+ assert.deepEqual(tables,['demo','research','chat']);
+ for(const t of tables){
+  assert.ok(host.includes('store.getRow("'+t+'", owner)'),'host.js saves '+t);
+  assert.ok(host.includes('store.putRow("'+t+'", body.'),'host.js restores '+t);
+ }
+}
 const tmp=new URL('./.hosted-smoke.tmp.mjs',import.meta.url);
 writeFileSync(tmp,patched);
 try{await import(tmp.href);console.log('PASS: full smoke suite on the hosted SQL engine');}

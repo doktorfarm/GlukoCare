@@ -111,16 +111,22 @@ Karta „Obliczenia przy cukrzycy” w widokach pacjenta, opiekunów i dyżuru (
 - `kidney`: kategoria ryzyka nerkowego z siatki KDIGO;
 - `homa`: HOMA-IR, z odmową u osób przyjmujących insulinę.
 
-Pod wynikiem widać źródło wzoru i ograniczenia. Żaden kalkulator nie przyjmuje przelicznika ani współczynnika i nie podaje dawki; pilnuje tego test w `tests/calc.mjs`. Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
+Pod wynikiem widać źródło wzoru i ograniczenia. Żaden kalkulator nie przyjmuje przelicznika ani współczynnika i nie podaje dawki; pilnuje tego test w `tests/calc.mjs`. **Wiadomości** (karta „Wiadomości”, `/api/chat/*`, osoby fikcyjne):
+- kanały: rodzina (pacjent i rodzice), rodzina i zespół, pacjent i zespół (rodzice widzą tylko liczbę wiadomości);
+- grupa nastolatków: otwarta dopiero po zgodzie rodzica. Dane kontaktowe są blokowane, a porady o leczeniu, propozycje spotkań i możliwe nękanie czekają na decyzję zespołu;
+- każda wiadomość pokazuje „zapisana” i kto ją przeczytał. Przeczytanie nie oznacza, że ktoś zajął się sprawą;
+- każdy kanał przypomina, że wiadomość to nie alarm.
+
+Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
-- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`) i tabele WHO (`who-bmi.mjs`).
+- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`) i wiadomości (`chat.mjs`).
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.
