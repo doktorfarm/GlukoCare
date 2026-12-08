@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "allowJs": true, "checkJs": true, "noEmit": true, "strict": true,
+    "target": "es2023", "module": "nodenext", "moduleResolution": "nodenext",
+    "lib": ["es2023", "webworker"], "types": [], "skipLibCheck": true
+  },
+  "files": ["index.js", "env.d.ts"]
+}

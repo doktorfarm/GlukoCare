@@ -2,7 +2,7 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "typecheck": "tsc -p . && tsc -p client"
+    "typecheck": "tsc -p . && tsc -p client && tsc -p worker && tsc -p pwa"
   },
   "devDependencies": {
     "typescript": "7.0.2"

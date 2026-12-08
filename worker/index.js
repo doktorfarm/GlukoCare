@@ -8,8 +8,16 @@ import {SW_SOURCE} from "../lib/sw-source.mjs";
 import {CLIENT_SCRIPT} from "../lib/client-script.mjs";
 import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
+// Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
+/** @typedef {import("../lib/zrm.mjs").View} View */
+/** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
+/** @typedef {import("../lib/chat.mjs").Person} Person */
+/** @typedef {import("../lib/chat.mjs").ChatState} ChatState */
+/** @typedef {import("../lib/chat.mjs").Message} Message */
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+/** @param {unknown} body @param {number} [status] */
 const json = (body,status=200)=>Response.json(body,{status,headers});
+/** @param {string} message @param {number} status */
 const error=(message,status)=>json({error:message},status);
 const DELAY=6400;
 const DEMO_WINDOW=10000;
@@ -19,6 +27,8 @@ const STALE_AFTER=2000;
 const ZRM_WINDOW=15000;
 const values=[109,108,106,103,100,98,95,92,89,85,82,78,74,70,66,62,59,57,56,55,55,56,57];
 const interval=400;
+// A scenario step: [ms after start, actor, label, changes]. A change set to true means "at this step's time".
+/** @type {Record<string, [number, string, string, Record<string, string|boolean|null>?][]>} */
 const catalog={
   quick:[
     [0,"System","Uruchomiono fikcyjny sensor"],
@@ -83,32 +93,37 @@ const catalog={
     [4800,"System","Brak nowych danych. Trend zatrzymany; nie utworzono alertu z nieaktualnych danych.",{phase:"sensor_stale",sensorStale:true}]
   ]
 };
+/** @param {DemoRow} row @param {number} now @param {number} since @param {number} index @returns {LiveState} */
 function scripted(row,now,since,index){
-  const scenario=row.scenario, events=catalog[scenario], timeline=[];
+  const scenario=row.scenario, events=catalog[scenario], timeline=/** @type {NonNullable<LiveState["timeline"]>} */ ([]);
   const maxIndex=scenario==="sensor_loss"?Math.min(index,7):index;
+  /** @type {LiveState} */
   const state={run:row.run,scenario,now,started:row.started,phase:"monitoring",received:null,accepted:null,contacted:null,
     acceptedBy:null,deskPhase:null,samples:values.slice(0,maxIndex+1),sampleMs:interval,totalSamples:values.length,
-    sampleObservedAt:row.started+maxIndex*interval,timeline,scenarioComplete:since>=events.at(-1)[0]};
+    sampleObservedAt:row.started+maxIndex*interval,timeline,scenarioComplete:since>=/** @type {typeof events[number]} */ (events.at(-1))[0]};
   for(const [offset,actor,label,patch] of events){
     if(offset>since)break;
     const at=row.started+offset;
     timeline.push({at,offset,actor,label});
     for(const [key,value] of Object.entries(patch??{})){
-      state[key]=value===true&&["received","accepted","contacted","backupAt","failedA","failedB","deskStart","deskTaken","deskAttempt","deskEnded"].includes(key)?at:value;
+      /** @type {Record<string, unknown>} */ (state)[key]=value===true&&["received","accepted","contacted","backupAt","failedA","failedB","deskStart","deskTaken","deskAttempt","deskEnded"].includes(key)?at:value;
     }
   }
   return state;
 }
 // Summary of the synthetic readings, computed with lib/cgm-metrics.mjs. Coverage runs until now (capped at the
 // end of the stream), so a lost sensor lowers sensor activity instead of being hidden.
+/** @param {LiveState} state @param {number} now */
 function summarize(state,now){
   if(!state.samples?.length||state.started==null)return state;
-  const end=Math.max(state.sampleObservedAt+interval,Math.min(now,state.started+state.totalSamples*interval));
-  const readings=state.samples.map((value,i)=>({t:state.started+i*interval,value}));
+  const end=Math.max(/** @type {number} */ (state.sampleObservedAt)+interval,Math.min(now,state.started+state.totalSamples*interval));
+  const readings=state.samples.map((value,i)=>({t:/** @type {number} */ (state.started)+i*interval,value}));
   state.summary=cgmMetrics(readings,{start:state.started,end,intervalMin:interval/60000});
   return state;
 }
+/** @param {DemoRow|null} row @param {number} now */
 function response(row,now){return summarize(stateOf(row,now),now);}
+/** @param {DemoRow|null} row @param {number} now @returns {LiveState} */
 function stateOf(row,now){
   if(!row) return {phase:"idle",samples:[],sampleMs:interval,totalSamples:values.length,now};
   const lostIndex=row.sensor_lost==null?values.length-1:Math.floor((row.sensor_lost-row.started)/interval);
@@ -122,21 +137,22 @@ function stateOf(row,now){
   const phase=row.received===null&&sensorStale?"sensor_stale":row.contacted!==null?"contacted":(row.failed_b!==null||row.timed_b!==null)?"no_contact":
     acceptedBy?"accepted":backupStarts===null?"monitoring":target==="A"?"alert":target==="B"?"backup":(row.failed_a!==null||row.timed_a!==null)?"no_contact":"unclaimed";
   const backupAt=backupStarts!==null&&now>=backupStarts&&acceptedBy!=="A"?backupStarts:null;
-  const deskStart=phase==="no_contact"||phase==="unclaimed"?(row.failed_b??row.timed_b??(backupStarts+DEMO_WINDOW)):null;
-  const deskDeadline=deskStart===null?null:(row.desk_attempt??row.desk_taken??deskStart)+DESK_WINDOW;
+  // These phases need a started backup (backupStarts set), and deskDeadline is set whenever deskPhase is.
+  const deskStart=phase==="no_contact"||phase==="unclaimed"?(row.failed_b??row.timed_b??(/** @type {number} */ (backupStarts)+DEMO_WINDOW)):null;
+  const deskDeadline=/** @type {number} */ (deskStart===null?null:(row.desk_attempt??row.desk_taken??deskStart)+DESK_WINDOW);
   const deskPhase=deskStart===null?null:row.desk_result==="confirmed"?"confirmed":row.desk_result==="failed"?"unresolved":
     row.desk_taken===null?(now<deskDeadline?"waiting":"unattended"):
     now>=deskDeadline?"no_result":row.desk_attempt===null?"owned":"attempted";
   const deskLate=row.desk_ended!=null&&row.desk_attempt!=null&&row.desk_ended>=row.desk_attempt+DESK_WINDOW;
   const deskMissed=deskPhase==="no_result"||deskLate?deskDeadline:null;
-  const familyDeadline=phase==="accepted"?row.accepted+FAMILY_CONTACT_WINDOW:null;
+  const familyDeadline=phase==="accepted"?/** @type {number} */ (row.accepted)+FAMILY_CONTACT_WINDOW:null;
   return {sensorLost:row.sensor_lost??null,sensorStale,deskPhase,deskLate,deskMissed,deskStart,deskTaken:row.desk_taken,deskAttempt:row.desk_attempt,deskEnded:row.desk_ended,
     timedA:row.timed_a,timedB:row.timed_b,familySeconds:familyDeadline===null?null:Math.max(0,Math.ceil((familyDeadline-now)/1000)),
-    deskSeconds:["waiting","owned","attempted"].includes(deskPhase)?Math.max(0,Math.ceil((deskDeadline-now)/1000)):null,
+    deskSeconds:/** @type {(string|null)[]} */ (["waiting","owned","attempted"]).includes(deskPhase)?Math.max(0,Math.ceil((deskDeadline-now)/1000)):null,
     run:row.run,now,started:row.started,sampleObservedAt:row.started+index*interval,samples:values.slice(0,index+1),sampleMs:interval,totalSamples:values.length,
     alertAt:row.received===null?null:row.started+DELAY,received:row.received,
     accepted:row.accepted,contacted:row.contacted,acceptedBy,phase,target,backupAt,failedA:row.failed_a,firstAccepted:row.failed_a_accepted,failedB:row.failed_b,
-    secondsLeft:target?Math.max(0,Math.ceil((backupStarts+(target==="A"?0:DEMO_WINDOW)-now)/1000)):null
+    secondsLeft:target?Math.max(0,Math.ceil((/** @type {number} */ (backupStarts)+(target==="A"?0:DEMO_WINDOW)-now)/1000)):null
   };
 }
 // FHIR R4 preview following the HL7 CGM IG 1.0.0 profiles (http://hl7.org/fhir/uv/cgm), on synthetic data only.
@@ -144,27 +160,33 @@ function stateOf(row,now){
 // identifiers. This is a collection for preview, not the IG's $submit-cgm-bundle transaction.
 const CGM_IG="http://hl7.org/fhir/uv/cgm/StructureDefinition/";
 const FHIR_BASE="https://glukocare.demo/fhir/";
+/** @param {string} code @param {string} [display] */
 const loinc=(code,display)=>({coding:[{system:"http://loinc.org",code,display}]});
+/** @param {number} v */
 const pct=v=>({value:Math.round(v*100)/100,unit:"%",system:"http://unitsofmeasure.org",code:"%"});
 // With {pseudonym}, builds the research export instead: the Patient carries only the pseudonym, there are no raw
 // readings, and every id is a fresh random UUID, so nothing links the export to the run or to the preview above.
+/** @param {LiveState} state @param {{pseudonym?: string}} [options] */
 function fhirBundle(state,{pseudonym}={}){
   if(!state.samples?.length||state.started==null)return {resourceType:"Bundle",type:"collection",entry:[]};
   const research=pseudonym!=null;
   const tag={tag:[{system:"urn:glukocare:demo",code:"synthetic",display:"Synthetic observation – not for clinical use"}]};
+  /** @param {string} suffix */
   const idOf=suffix=>research?crypto.randomUUID():state.run+"-"+suffix;
   const pid=research?crypto.randomUUID():"demo-"+state.run, subject={reference:"Patient/"+pid};
+  /** @param {{resourceType: string, id: string} & Record<string, unknown>} resource */
   const entry=(resource)=>({fullUrl:FHIR_BASE+resource.resourceType+"/"+resource.id,resource});
   const out=[entry(research?{resourceType:"Patient",id:pid,meta:tag,identifier:[{system:"urn:glukocare:demo:pseudonym",value:pseudonym}]}:
     {resourceType:"Patient",id:pid,meta:tag,name:[{text:"Pacjent fikcyjny (demo)"}]})];
   if(!research)state.samples.forEach((value,i)=>out.push(entry({
     resourceType:"Observation",id:state.run+"-"+i,status:"final",meta:{...tag,profile:[CGM_IG+"cgm-sensor-reading-mass-per-volume"]},
     code:loinc("99504-3","Glucose [Mass/volume] in Interstitial fluid"),subject,
-    effectiveDateTime:new Date(state.started+i*interval).toISOString(),
+    effectiveDateTime:new Date(/** @type {number} */ (state.started)+i*interval).toISOString(),
     valueQuantity:{value,unit:"mg/dl",system:"http://unitsofmeasure.org",code:"mg/dL"}
   })));
-  const m=state.summary, day=t=>new Date(t).toISOString().slice(0,10);
+  const m=/** @type {SummaryWithReadings} */ (state.summary), day=/** @param {number} t */ t=>new Date(t).toISOString().slice(0,10);
   const period={start:day(m.start),end:day(m.end-1)};
+  /** @param {string} id @param {string} profile @param {ReturnType<typeof loinc>} code @param {object} extra */
   const summary=(id,profile,code,extra)=>({resourceType:"Observation",id:idOf(id),status:"final",
     meta:{...tag,profile:[CGM_IG+profile]},code,subject,effectivePeriod:period,...extra});
   const members=[
@@ -199,9 +221,11 @@ function newPseudonym(){
 }
 const CSV_COLUMNS=["pseudonym","synthetic","definitions","period_start","period_end","readings","expected_readings","sensor_active_percent","sufficient","insufficient_because",
   "pct_very_low","pct_low","pct_in_range","pct_tight_range","pct_high","pct_very_high","mean_mg_dl","sd_mg_dl","cv_percent","gmi_percent"];
+/** @param {unknown} v */
 const csvCell=v=>{const t=v==null?"":String(v);return /[",;\n\r]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+/** @param {NonNullable<LiveState["summary"]>} m @param {string} pseudonym */
 function researchCsvRow(m,pseudonym){
-  const r2=x=>x==null?null:Math.round(x*100)/100, day=t=>new Date(t).toISOString().slice(0,10), p=m.percent;
+  const r2=/** @param {number|null|undefined} x */ x=>x==null?null:Math.round(x*100)/100, day=/** @param {number} t */ t=>new Date(t).toISOString().slice(0,10), p=m.percent;
   return [pseudonym,"true",m.definitions,day(m.start),day(m.end-1),m.readings,m.expectedReadings,r2(m.activePercent),m.sufficient?"true":"false",m.insufficientBecause.join("; "),
     r2(p?.veryLow),r2(p?.low),r2(p?.inRange),r2(p?.tightRange),r2(p?.high),r2(p?.veryHigh),r2(m.mean),r2(m.sd),r2(m.cvPercent),r2(m.gmiPercent)].map(csvCell).join(",")+"\r\n";
 }
@@ -210,11 +234,13 @@ function researchCsvRow(m,pseudonym){
 const AGP_ZONES={"Europe/Warsaw":"czas polski","UTC":"UTC"};
 const DEFAULT_AGP_ZONE="Europe/Warsaw";
 // The fixed 14-day synthetic cohort (lib/synthetic-cgm.mjs), computed once per zone: same seeds, same numbers.
+/** @type {Map<string, CohortMember[]>} */
 const cohortCache=new Map();
+/** @param {string} [timeZone] @returns {CohortMember[]} */
 function syntheticCohort(timeZone=DEFAULT_AGP_ZONE){
   if(!cohortCache.has(timeZone)){
     const start=SYNTHETIC_START,end=start+SYNTHETIC_DAYS*86400000;
-    const r0=v=>v==null?null:Math.round(v);
+    const r0=/** @param {number|null|undefined} v */ v=>v==null?null:Math.round(v);
     cohortCache.set(timeZone,SYNTHETIC_PROFILES.map(p=>{
       const readings=syntheticReadings(p);
       // AGP as [p5,p25,p50,p75,p95] per 15-minute bin of local time of day, or null for a sparse bin.
@@ -222,21 +248,28 @@ function syntheticCohort(timeZone=DEFAULT_AGP_ZONE){
       return {id:p.id,label:p.label,metrics:cgmMetrics(readings,{start,end}),agp};
     }));
   }
-  return cohortCache.get(timeZone);
+  return /** @type {CohortMember[]} */ (cohortCache.get(timeZone));
 }
+/** @param {NonNullable<LiveState["summary"]>} m @param {string} pseudonym */
 function researchCsv(m,pseudonym){return CSV_COLUMNS.join(",")+"\r\n"+researchCsvRow(m,pseudonym);}
-async function researchRow(db,owner){return db.prepare("SELECT * FROM research WHERE owner=?").bind(owner).first();}
+/** @param {D1Database} db @param {string} owner */
+async function researchRow(db,owner){return /** @type {ResearchRow|null} */ (await db.prepare("SELECT * FROM research WHERE owner=?").bind(owner).first());}
+/** @param {ResearchRow|null} row */
 const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).slice(-20).reverse()}:{pseudonym:null,audit:[]};
 // Access policy: which view may read or change what. In the demo the user picks the view (X-GlukoCare-View header,
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
+/** @type {Record<string, View>} */
 const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R"};
+/** @type {Record<"live"|"zrm"|"research"|"calc"|"chat", View[]>} */
 const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"]};
+/** @param {Request} request @param {URL} u @returns {View|null} */
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
-  if(header!=null)return Object.values(VIEW_CODES).includes(header)?header:null;
-  return Object.hasOwn(VIEW_CODES,u.searchParams.get("widok"))?VIEW_CODES[u.searchParams.get("widok")]:null;
+  if(header!=null)return /** @type {string[]} */ (Object.values(VIEW_CODES)).includes(header)?/** @type {View} */ (header):null;
+  return Object.hasOwn(VIEW_CODES,/** @type {string} */ (u.searchParams.get("widok")))?VIEW_CODES[/** @type {string} */ (u.searchParams.get("widok"))]:null;
 }
+/** @param {View|null} view @param {keyof typeof ACCESS} area */
 function denied(view,area){
   if(!view)return error("Brak widoku w żądaniu.",400);
   if(ACCESS[area].includes(view))return null;
@@ -248,11 +281,12 @@ function denied(view,area){
 }
 // Append-only access log. The write succeeds only if nobody changed the list since we read it;
 // a read is retried a few times, and data is never served if its log entry could not be written.
+/** @param {D1Database} db @param {string} owner @param {object} entry @param {number} now @param {number} attempts */
 async function appendAudit(db,owner,entry,now,attempts){
   await db.prepare("INSERT INTO research(owner,pseudonym,created,audit) VALUES(?,?,?,?) ON CONFLICT(owner) DO NOTHING")
     .bind(owner,newPseudonym(),now,JSON.stringify([{at:now,role:"system",action:"pseudonym"}])).run();
   for(let i=0;i<attempts;i++){
-    const before=await researchRow(db,owner);
+    const before=/** @type {ResearchRow} */ (await researchRow(db,owner)); // the INSERT above leaves a row
     const appended=await db.prepare("UPDATE research SET audit=? WHERE owner=? AND audit=?")
       .bind(JSON.stringify([...JSON.parse(before.audit),entry]),owner,before.audit).run();
     if(appended.meta.changes)return before;
@@ -261,8 +295,9 @@ async function appendAudit(db,owner,entry,now,attempts){
 }
 // Dose-free calculators (lib/diabetes-calc.mjs). Stateless: nothing is stored, so they work without the database.
 const WHO_BMI={male:WHO_BMI_MALE,female:WHO_BMI_FEMALE,firstMonth:WHO_BMI_FIRST_MONTH};
+/** @param {Request} request @param {URL} u @param {View|null} view */
 async function calculate(request,u,view){
-  const name=u.pathname.slice("/api/calc/".length);
+  const name=/** @type {keyof typeof CALCULATORS} */ (u.pathname.slice("/api/calc/".length));
   if(!Object.hasOwn(CALCULATORS,name))return error("Nie ma takiego kalkulatora.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
   const no=denied(view,"calc");if(no)return no;
@@ -270,6 +305,7 @@ async function calculate(request,u,view){
     return error("Niedozwolone źródło żądania.",403);
   const raw=await request.text();
   if(raw.length>600)return error("Nieprawidłowe żądanie.",400);
+  /** @type {unknown} */
   let input; try { input=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
   if(!input||typeof input!=="object"||Array.isArray(input))return error("Nieprawidłowe żądanie.",400);
   try { return json({calculator:name,result:CALCULATORS[name](input,WHO_BMI),evidence:evidenceFor(name)}); }
@@ -277,10 +313,13 @@ async function calculate(request,u,view){
 }
 // Messaging (lib/chat.mjs). The state is one JSON row per account; every change is a conditional UPDATE on the row as
 // read, retried a few times, so two sends at once both land and a late request cannot overwrite a newer state.
+/** @param {D1Database} db @param {string} owner @returns {Promise<{raw: string|null, state: ChatState}>} */
 async function chatState(db,owner){
-  const row=await db.prepare("SELECT * FROM chat WHERE owner=?").bind(owner).first();
+  const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM chat WHERE owner=?").bind(owner).first());
   return row?{raw:row.state,state:JSON.parse(row.state)}:{raw:null,state:emptyChat()};
 }
+/** @typedef {{state: ChatState, message?: Message}} ChatChange */
+/** @param {D1Database} db @param {string} owner @param {(state: ChatState) => ChatChange} change @returns {Promise<ChatChange|null>} */
 async function chatChange(db,owner,change){
   await db.prepare("INSERT INTO chat(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,JSON.stringify(emptyChat())).run();
   for(let i=0;i<4;i++){
@@ -292,13 +331,15 @@ async function chatChange(db,owner,change){
   }
   return null;
 }
+/** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now */
 async function chat(request,u,view,db,owner,now){
   const no=denied(view,"chat");if(no)return no;
+  const who=/** @type {Person} */ (view); // denied() lets only P, A, B and D through
   const parts=u.pathname.split("/").slice(3); // after /api/chat
   if(request.method==="GET"){
     const {state}=await chatState(db,owner);
-    if(parts.length===0)return json({banner:BANNER,channels:overview(state,view)});
-    if(parts.length===1)return json(channelView(state,parts[0],view));
+    if(parts.length===0)return json({banner:BANNER,channels:overview(state,who)});
+    if(parts.length===1)return json(channelView(state,parts[0],who));
     return error("Brak takiego adresu.",404);
   }
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
@@ -310,22 +351,26 @@ async function chat(request,u,view,db,owner,now){
   if(!args||typeof args!=="object")return error("Nieprawidłowe żądanie.",400);
   if((args.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
   const route=parts.join("/");
+  /** @type {((s: ChatState) => ChatChange)|null} */
   const change=
-    parts.length===2&&parts[1]==="send"?s=>{const r=send(s,{channel:parts[0],text:args.text,who:view,now});return {state:r.state,message:r.message};}:
-    parts.length===2&&parts[1]==="read"?s=>markRead(s,{channel:parts[0],upTo:args.upTo,who:view}):
-    route==="consent"?s=>({state:setConsent(s,{granted:args.granted,who:view,now})}):
-    route==="decide"?s=>({state:decide(s,{id:args.id,decision:args.decision,who:view,now})}):null;
+    parts.length===2&&parts[1]==="send"?s=>{const r=send(s,{channel:parts[0],text:args.text,who,now});return {state:r.state,message:r.message};}:
+    parts.length===2&&parts[1]==="read"?s=>markRead(s,{channel:parts[0],upTo:args.upTo,who}):
+    route==="consent"?s=>({state:setConsent(s,{granted:args.granted,who,now})}):
+    route==="decide"?s=>({state:decide(s,{id:args.id,decision:args.decision,who,now})}):null;
   if(!change)return error("Brak takiego adresu.",404);
   const out=await chatChange(db,owner,change);
   if(!out)return error("Nie udało się zapisać zmiany. Spróbuj ponownie.",409);
-  const channel=parts.length===2?parts[0]:route==="consent"||route==="decide"?"grupa":null;
-  return json({message:out.message,channel:channelView(out.state,channel,view)});
+  const channel=/** @type {string} */ (parts.length===2?parts[0]:route==="consent"||route==="decide"?"grupa":null); // change above was one of these
+  return json({message:out.message,channel:channelView(out.state,channel,who)});
 }
 // Simulated ZRM step and nearest facilities (lib/zrm.mjs). The case is bound to the demo run and readable by every live
 // view; only the desk acts. Opening hours use Polish time.
 const warsawParts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Warsaw",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+/** @type {Record<string, number>} */
 const WEEKDAYS={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7};
+/** @param {number} t */
 function warsawClock(t){const p=Object.fromEntries(warsawParts.formatToParts(t).map(x=>[x.type,x.value]));return {weekday:WEEKDAYS[p.weekday],minute:Number(p.hour)*60+Number(p.minute)};}
+/** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now @param {LiveState} state */
 async function zrm(request,u,view,db,owner,now,state){
   const no=denied(view,"zrm");if(no)return no;
   if(u.pathname==="/api/places"){
@@ -333,14 +378,15 @@ async function zrm(request,u,view,db,owner,now,state){
     const where=u.searchParams.has("x")?{x:u.searchParams.get("x"),y:u.searchParams.get("y")}:(u.searchParams.get("miejsce")??"dom");
     return json({...nearest(positionOf(where),warsawClock(now)),positions:Object.entries(POSITIONS).map(([id,p])=>({id,...p}))});
   }
-  const row=await db.prepare("SELECT * FROM zrm WHERE owner=?").bind(owner).first();
+  const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM zrm WHERE owner=?").bind(owner).first());
+  /** @type {ZrmCase|null} */
   const kase=row?JSON.parse(row.state):null;
   const ctx={run:state.run??null,deskPhase:state.deskPhase??null,now,window:ZRM_WINDOW};
   if(u.pathname==="/api/zrm"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return json({run:ctx.run,...zrmView(kase,ctx,view)});
   }
-  const step={"/api/zrm/prepare":"prepare","/api/zrm/handover":"handover","/api/zrm/dispatcher-accept":"accept"}[u.pathname];
+  const step=/** @type {Record<string, string>} */ ({"/api/zrm/prepare":"prepare","/api/zrm/handover":"handover","/api/zrm/dispatcher-accept":"accept"})[u.pathname];
   if(!step)return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
@@ -365,7 +411,9 @@ const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name
   start_url:"/",scope:"/",display:"standalone",background_color:"#0b0a18",theme_color:"#0b0a18",
   icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},
     {src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]});
+/** @param {string} b64 */
 const png=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+/** @type {Record<string, () => Response>} */
 const PWA_FILES={
   "/manifest.webmanifest":()=>new Response(MANIFEST,{headers:{...headers,"Cache-Control":"no-cache","Content-Type":"application/manifest+json; charset=utf-8"}}),
   "/sw.js":()=>new Response(SW_SOURCE,{headers:{...headers,"Cache-Control":"no-cache","Content-Type":"text/javascript; charset=utf-8",
@@ -373,6 +421,7 @@ const PWA_FILES={
   "/icon-192.png":()=>new Response(png(ICON_192),{headers:{...headers,"Cache-Control":"public, max-age=86400","Content-Type":"image/png"}}),
   "/icon-512.png":()=>new Response(png(ICON_512),{headers:{...headers,"Cache-Control":"public, max-age=86400","Content-Type":"image/png"}}),
 };
+/** @param {Request} request @param {Env} env @returns {Promise<Response>} */
 async function handle(request,env){
   const u=new URL(request.url);
   if(Object.hasOwn(PWA_FILES,u.pathname)){
@@ -397,7 +446,7 @@ async function handle(request,env){
   if(!env.DB) return error("Baza demo niedostępna.",503);
   const now=Date.now();
   const db=env.DB.withSession?env.DB.withSession("first-primary"):env.DB;
-  const get=()=>db.prepare("SELECT * FROM demo WHERE owner = ?").bind(owner).first();
+  const get=async()=>/** @type {DemoRow|null} */ (await db.prepare("SELECT * FROM demo WHERE owner = ?").bind(owner).first());
   async function advanced(){
     let row=await get();
     if(row?.scenario!=="manual")return row;
@@ -458,17 +507,20 @@ async function handle(request,env){
     if(args.dataset!=null&&!cohort)return error("Nieznany zestaw danych.",400);
     if(cohort&&args.format!=="csv")return error("Zestaw syntetyczny eksportujemy jako CSV.",400);
     const state=cohort?null:response(await advanced(),now);
-    if(!cohort&&!state.summary)return error("Brak odczytów do eksportu. Uruchom symulację.",409);
+    // For the run export (not the cohort): its state, and its summary once checked below. Unused for the cohort.
+    const run=/** @type {LiveState} */ (state);
+    if(!cohort&&!run.summary)return error("Brak odczytów do eksportu. Uruchom symulację.",409);
+    const summary=/** @type {Summary} */ (state?.summary);
     const entry=cohort?{at:now,role:"R",action:"export",format:"csv",dataset:"synthetic-14d",participants:syntheticCohort().length}:
-      {at:now,role:"R",action:"export",format:args.format,definitions:state.summary.definitions,sufficient:state.summary.sufficient};
+      {at:now,role:"R",action:"export",format:args.format,definitions:summary.definitions,sufficient:summary.sufficient};
     const before=await appendAudit(db,owner,entry,now,1);
     if(!before)return error("Dziennik zmienił się w tej chwili. Spróbuj ponownie.",409);
     const body=cohort?CSV_COLUMNS.join(",")+"\r\n"+syntheticCohort().map(p=>researchCsvRow(p.metrics,p.id)).join(""):
-      args.format==="csv"?researchCsv(state.summary,before.pseudonym):JSON.stringify(fhirBundle(state,{pseudonym:before.pseudonym}),null,2);
+      args.format==="csv"?researchCsv(summary,before.pseudonym):JSON.stringify(fhirBundle(run,{pseudonym:before.pseudonym}),null,2);
     return json({format:args.format,filename:cohort?"glukocare-syntetyczny-14-dni.csv":"glukocare-"+before.pseudonym+(args.format==="csv"?".csv":".fhir.json"),
       contentType:args.format==="csv"?"text/csv; charset=utf-8":"application/fhir+json; charset=utf-8",body,...auditView(await researchRow(db,owner))});
   }
-  const action=u.pathname.split("/").pop();
+  const action=/** @type {string} */ (u.pathname.split("/").pop());
   if(u.pathname!=="/api/"+action || !["start","sensor-loss","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail"].includes(action))return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
@@ -524,7 +576,7 @@ async function handle(request,env){
   }
   return json(response(await get(),now));
 }
-export default {async fetch(request,env){try{return await handle(request,env);}catch{return error("Serwer demo jest chwilowo niedostępny.",503);}}};
+export default {async fetch(/** @type {Request} */ request,/** @type {Env} */ env){try{return await handle(request,env);}catch{return error("Serwer demo jest chwilowo niedostępny.",503);}}};
 const page=String.raw`<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>GlukoCare • Na żywo</title>
