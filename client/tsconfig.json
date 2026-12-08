@@ -1,0 +1,14 @@
+{
+  // Type check of the page script (a classic browser script, no modules). Like the root tsconfig.json: no output.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "types": [],
+    "skipLibCheck": true
+  },
+  "files": ["app.js", "globals.d.ts"]
+}
