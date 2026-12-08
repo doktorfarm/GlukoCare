@@ -51,7 +51,8 @@ const times=[...delivery.matchAll(/\[(\d+),/g)].map(m=>Number(m[1])).filter(t=>t
 for(const t of times)assert.ok(blocks[2].includes(String(t/1000).replace('.',',')+' s'),'diagram 3 has the step at '+t+' ms');
 
 // Access table in the code matches diagram 5.
-assert.match(src,/const ACCESS=\{live:\["P","A","B","D"\],research:\["R"\],calc:\["P","A","B","D"\]\};/);
+assert.match(src,/const ACCESS=\{live:\["P","A","B","D"\],research:\["R"\],calc:\["P","A","B","D"\],chat:\["P","A","B","D"\]\};/);
+assert.match(blocks[4],/subgraph chat\["Wiadomości: P, A, B, D"\]/);assert.match(blocks[4],/A & B --- UC16\n/);assert.match(blocks[4],/D --- UC17\n/);
 assert.match(blocks[4],/subgraph calc\["Kalkulatory bez dawek: P, A, B, D"\]/);assert.match(blocks[4],/P & A & B & D --- UC14\n/);
 const calcNames=Object.keys(await import('../lib/diabetes-calc.mjs').then(m=>m.CALCULATORS));
 assert.ok(blocks[4].includes('/api/calc/'+calcNames.join(', ')),'diagram 5 lists every calculator');

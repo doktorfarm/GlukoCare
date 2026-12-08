@@ -25,7 +25,7 @@ Pewność źródeł oznaczam jak w `docs/badania/wytyczne.md`:
 | Etap | Co | Stan |
 |---|---|---|
 | 1 | Kalkulatory bez dawek: API `/api/calc/*` i karta w interfejsie | **zrobione w tej gałęzi** |
-| 2 | Wiadomości z kanałami bezpiecznymi dla dzieci (symulacja, fikcyjne osoby) | do zrobienia |
+| 2 | Wiadomości z kanałami bezpiecznymi dla dzieci (symulacja, fikcyjne osoby) | **zrobione** (`lib/chat.mjs`, `/api/chat/*`) |
 | 3 | Symulowana eskalacja do ZRM i widok najbliższej stacji ZRM i przychodni (fikcyjna mapa) | do zrobienia |
 | 4 | PWA: manifest, praca offline dla kalkulatorów, ekran instalacji | do zrobienia |
 | 5 | Funkcje oparte na modelach językowych (rozdział 4): najpierw te bez wpływu na bezpieczeństwo | po decyzji o kluczu API i hostingu |
@@ -264,7 +264,13 @@ Do rejestru `docs/badania/wytyczne.md` dopisuję tylko to, co sprawdziłem w tej
 
 ## 8. Wiadomości i ZRM: projekt etapów 2 i 3
 
-### Wiadomości (etap 2)
+### Wiadomości (etap 2, zrobione)
+
+W demo moderację robią jawne reguły (`lib/chat.mjs`, `moderate`), bez modelu językowego:
+- dane kontaktowe (telefon, e-mail, link, adres) są blokowane i nie wychodzą;
+- porady o leczeniu, propozycje spotkań, możliwe nękanie i sygnały złego nastroju czekają na decyzję moderatora z zespołu.
+
+Model (F2) można później dodać przed regułami, nigdy zamiast nich. Rodzice widzą w kanale „Ola i zespół” i w grupie tylko liczbę wiadomości, nie treść; to ustawienie domyślne do decyzji (rozdział 9, punkt 6).
 
 Kanały i kto może pisać:
 

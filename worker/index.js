@@ -2,6 +2,7 @@ import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
 import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
+import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
 const error=(message,status)=>json({error:message},status);
@@ -212,7 +213,7 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R"};
-const ACCESS={live:["P","A","B","D"],research:["R"],calc:["P","A","B","D"]};
+const ACCESS={live:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"]};
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
   if(header!=null)return Object.values(VIEW_CODES).includes(header)?header:null;
@@ -222,6 +223,7 @@ function denied(view,area){
   if(!view)return error("Brak widoku w żądaniu.",400);
   if(ACCESS[area].includes(view))return null;
   if(area==="calc")return error("Kalkulatory są w widokach pacjenta, opiekunów i dyżuru.",403);
+  if(area==="chat")return error("Wiadomości są w widokach pacjenta, opiekunów i zespołu.",403);
   return error(area==="research"?"Dane badawcze są dostępne tylko w widoku badacza.":
     "Widok badacza nie ma dostępu do odczytów ani historii zdarzeń, tylko do eksportu metryk pod pseudonimem.",403);
 }
@@ -254,6 +256,52 @@ async function calculate(request,u,view){
   try { return json({calculator:name,result:CALCULATORS[name](input,WHO_BMI)}); }
   catch(e){ if(e instanceof CalcError)return error(e.message,400); throw e; }
 }
+// Messaging (lib/chat.mjs). The state is one JSON row per account; every change is a conditional UPDATE on the row as
+// read, retried a few times, so two sends at once both land and a late request cannot overwrite a newer state.
+async function chatState(db,owner){
+  const row=await db.prepare("SELECT * FROM chat WHERE owner=?").bind(owner).first();
+  return row?{raw:row.state,state:JSON.parse(row.state)}:{raw:null,state:emptyChat()};
+}
+async function chatChange(db,owner,change){
+  await db.prepare("INSERT INTO chat(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,JSON.stringify(emptyChat())).run();
+  for(let i=0;i<4;i++){
+    const {raw,state}=await chatState(db,owner);
+    const out=change(state);
+    if(out.state===state)return out;
+    const done=await db.prepare("UPDATE chat SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(out.state),owner,raw).run();
+    if(done.meta.changes)return out;
+  }
+  return null;
+}
+async function chat(request,u,view,db,owner,now){
+  const no=denied(view,"chat");if(no)return no;
+  const parts=u.pathname.split("/").slice(3); // after /api/chat
+  if(request.method==="GET"){
+    const {state}=await chatState(db,owner);
+    if(parts.length===0)return json({banner:BANNER,channels:overview(state,view)});
+    if(parts.length===1)return json(channelView(state,parts[0],view));
+    return error("Brak takiego adresu.",404);
+  }
+  if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+    return error("Niedozwolone źródło żądania.",403);
+  const raw=await request.text();
+  if(raw.length>1500)return error("Nieprawidłowe żądanie.",400);
+  let args; try { args=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
+  if(!args||typeof args!=="object")return error("Nieprawidłowe żądanie.",400);
+  if((args.role??null)!==(view==="P"?null:view))return error("Rola w żądaniu nie zgadza się z widokiem.",403);
+  const route=parts.join("/");
+  const change=
+    parts.length===2&&parts[1]==="send"?s=>{const r=send(s,{channel:parts[0],text:args.text,who:view,now});return {state:r.state,message:r.message};}:
+    parts.length===2&&parts[1]==="read"?s=>markRead(s,{channel:parts[0],upTo:args.upTo,who:view}):
+    route==="consent"?s=>({state:setConsent(s,{granted:args.granted,who:view,now})}):
+    route==="decide"?s=>({state:decide(s,{id:args.id,decision:args.decision,who:view,now})}):null;
+  if(!change)return error("Brak takiego adresu.",404);
+  const out=await chatChange(db,owner,change);
+  if(!out)return error("Nie udało się zapisać zmiany. Spróbuj ponownie.",409);
+  const channel=parts.length===2?parts[0]:route==="consent"||route==="decide"?"grupa":null;
+  return json({message:out.message,channel:channelView(out.state,channel,view)});
+}
 async function handle(request,env){
   const u=new URL(request.url);
   const owner=request.headers.get("oai-authenticated-user-id");
@@ -281,6 +329,10 @@ async function handle(request,env){
       row=await get();
     }
     return row;
+  }
+  if(u.pathname==="/api/chat"||u.pathname.startsWith("/api/chat/")){
+    try { return await chat(request,u,view,db,owner,now); }
+    catch(e){ if(e instanceof ChatError)return error(e.message,e.status); throw e; }
   }
   if(u.pathname==="/api/demo/fhir" && request.method==="GET"){
     const no=denied(view,"live");if(no)return no;
@@ -490,6 +542,19 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .calc-fields label.check{flex-direction:row;align-items:center;gap:8px}.calc-fields label.check input{min-height:auto;width:20px;height:20px}
 .calc-out{margin:12px 0 0;padding:0;list-style:none}.calc-out li{padding:6px 0;border-top:1px solid var(--edge)}.calc-out strong{font-size:1.25rem;color:var(--text)}
 .calc-src{font-size:.75rem;color:var(--muted);margin:8px 0 0}
+/* Messages card. */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.chat-banner{margin:4px 0 10px;padding:8px 12px;border-radius:12px;background:#fb718514;border:1px solid #fb718540;font-size:.8125rem;color:#fecdd3}
+.chat-tabs button{display:inline-flex;align-items:center;gap:6px}.chat-tabs .n{min-width:20px;padding:0 6px;border-radius:999px;background:#fb7185;color:#1a0b14;font-size:.75rem;text-align:center}
+.chat-list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:360px;overflow:auto}
+.chat-list li{padding:8px 12px;border-radius:14px;background:#ffffff0a;border:1px solid var(--edge);max-width:88%}
+.chat-list li.mine{align-self:flex-end;background:#7c3aed2e}
+.chat-list li[data-status="blocked"],.chat-list li[data-status="rejected"]{border-color:#fb718580;background:#fb718514}
+.chat-list li[data-status="review"]{border-color:#fbbf2480;background:#fbbf2414}
+.chat-who{font-size:.75rem;color:var(--muted);margin:0 0 2px}.chat-state{font-size:.75rem;color:var(--muted);margin:4px 0 0}
+.chat-compose{display:flex;gap:8px;align-items:flex-end}.chat-compose textarea{flex:1;min-height:48px;max-height:140px;padding:10px;border-radius:12px;border:1px solid var(--edge);background:#0b0a18;color:var(--text);font:inherit;resize:vertical}
+.chat-mod{display:flex;gap:6px;margin-top:6px}.chat-mod button{min-height:40px;padding:6px 12px}
+.chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
@@ -564,6 +629,15 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <div class="calc-fields" id="calcFields"></div>
 <button id="calcGo" class="primary">Oblicz</button>
 <div aria-live="polite"><p class="sub" id="calcMsg" hidden></p><ul class="calc-out" id="calcOut"></ul><p class="calc-src" id="calcSrc"></p></div>
+</section>
+<section class="card chat" id="chatCard" aria-label="Wiadomości"><p class="label">WIADOMOŚCI · OSOBY FIKCYJNE</p><h2>Wiadomości</h2>
+<p class="chat-banner" id="chatBanner">Wiadomość to nie alarm. W nagłej sytuacji użyj alertu albo zadzwoń pod 112.</p>
+<div class="calc-tabs chat-tabs" id="chatTabs" role="group" aria-label="Wybór rozmowy"></div>
+<p class="sub" id="chatNote" hidden></p>
+<div class="chat-consent" id="chatConsent" hidden><span id="chatConsentText"></span><button class="secondary" id="chatConsentBtn"></button></div>
+<ul class="chat-list" id="chatList" aria-live="polite"></ul>
+<div class="chat-compose" id="chatCompose" hidden><label class="sr" for="chatText">Treść wiadomości</label><textarea id="chatText" maxlength="500" rows="2" placeholder="Napisz wiadomość"></textarea><button class="primary" id="chatSend">Wyślij</button></div>
+<p class="sub" id="chatMsg" role="alert" hidden></p>
 </section>
 <footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <span id="fhirNote"><a class="lablink" id="fhirLink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</span></footer></main>
 <script>
@@ -1035,5 +1109,67 @@ el("calcGo").onclick=async()=>{
  }catch{el("calcMsg").hidden=false;el("calcMsg").textContent="Brak połączenia z serwerem.";}
 };
 if(role==="R")el("calcCard").hidden=true;else calcForm();
+// Messages: the server decides what each view may see and write; the page shows it and says what each state means.
+const chatTime=new Intl.DateTimeFormat("pl-PL",{timeStyle:"short",timeZone:"Europe/Warsaw"});
+let chatChannel=null,chatData=null,chatList=[],chatBusy=false;
+const chatJson=(path,body)=>fetch(path,{method:body?"POST":"GET",cache:"no-store",headers:body?{...viewHeader,"Content-Type":"application/json"}:viewHeader,
+ body:body?JSON.stringify({...body,role}):undefined}).then(async r=>{const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.error||"Nie udało się.");return d;});
+function chatState(m){
+ if(m.status==="blocked")return "Nie wysłano: "+m.reasons.join(", ")+". Takich danych nie udostępniamy w grupie.";
+ if(m.status==="review")return "Czeka na moderatora ("+m.reasons.join(", ")+"). Nikt poza moderatorem jej nie widzi.";
+ if(m.status==="rejected")return "Moderator nie dopuścił wiadomości.";
+ return "Zapisana "+chatTime.format(m.at)+(m.readBy.length?" · przeczytali: "+m.readBy.join(", "):"");
+}
+function chatShowError(text){el("chatMsg").hidden=!text;el("chatMsg").textContent=text||"";}
+function renderChatTabs(){
+ el("chatTabs").replaceChildren(...chatList.map(c=>{const b=document.createElement("button");b.className="secondary";b.id="chat-"+c.id;
+  b.setAttribute("aria-pressed",String(c.id===chatChannel));b.append(c.name);
+  const extra=c.pending?c.pending:c.unread;if(extra){const n=document.createElement("span");n.className="n";n.textContent=String(extra);b.append(n);}
+  b.onclick=()=>{chatChannel=c.id;chatShowError("");renderChatTabs();loadChannel();};return b;}));
+}
+function renderChannel(v){
+ chatData=v;
+ el("chatNote").hidden=!v.note;el("chatNote").textContent=v.note||"";
+ el("chatCompose").hidden=!v.canWrite;
+ const parent=v.moderated&&(role==="A"||role==="B");
+ el("chatConsent").hidden=!parent;
+ if(parent){const on=v.consent?.granted===true;
+  el("chatConsentText").textContent=on?"Zgoda na grupę: tak ("+v.consent.byName+")":"Zgoda na grupę: brak";
+  el("chatConsentBtn").textContent=on?"Wycofaj zgodę":"Wyrażam zgodę";el("chatConsentBtn").onclick=()=>chatAct("/api/chat/consent",{granted:!on});}
+ el("chatList").replaceChildren(...v.messages.map(m=>{const li=document.createElement("li");li.dataset.status=m.status;if(m.from===chatSelf())li.className="mine";
+  const who=document.createElement("p");who.className="chat-who";who.textContent=m.fromName;
+  const text=document.createElement("p");text.textContent=m.text;
+  const st=document.createElement("p");st.className="chat-state";st.textContent=chatState(m);
+  li.append(who,text,st);
+  if(v.role==="moderator"&&m.status==="review"){const box=document.createElement("div");box.className="chat-mod";
+   for(const [d,label] of [["approve","Dopuść"],["reject","Odrzuć"]]){const b=document.createElement("button");b.className="secondary";b.textContent=label;b.onclick=()=>chatAct("/api/chat/decide",{id:m.id,decision:d});box.append(b);}
+   li.append(box);}
+  return li;}));
+ el("chatList").scrollTop=1e9;
+ if(v.count!=null&&!v.messages.length&&v.role==="peek")el("chatNote").textContent=v.note+" Wiadomości: "+v.count+".";
+ const last=Math.max(0,...v.messages.filter(m=>m.status==="delivered").map(m=>m.id));
+ const seen=chatList.find(c=>c.id===v.id);
+ if(v.role==="member"&&seen?.unread)chatJson("/api/chat/"+v.id+"/read",{upTo:last}).then(()=>loadChat(false)).catch(()=>{});
+}
+function chatSelf(){return role??"P";}
+function loadChannel(){
+ const id=chatChannel;if(!id)return Promise.resolve();
+ return chatJson("/api/chat/"+id).then(v=>{if(id===chatChannel)renderChannel(v);}).catch(e=>chatShowError(e.message));
+}
+function loadChat(withChannel=true){
+ return chatJson("/api/chat").then(d=>{chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
+  renderChatTabs();if(withChannel)return loadChannel();}).catch(()=>{});
+}
+async function chatAct(path,body){
+ if(chatBusy)return;chatBusy=true;chatShowError("");
+ try{const d=await chatJson(path,body);if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
+ catch(e){chatShowError(e.message);}finally{chatBusy=false;}
+}
+el("chatSend").onclick=async()=>{
+ const text=el("chatText").value;if(!text.trim())return;
+ const d=await chatAct("/api/chat/"+chatChannel+"/send",{text});
+ if(d)el("chatText").value="";
+};
 if(role!=="R"){sync();setInterval(tick,100);}
+if(role==="R")el("chatCard").hidden=true;else{loadChat();setInterval(()=>{if(!document.hidden&&!chatBusy)loadChat();},3000);}
 </script></body></html>`;
