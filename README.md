@@ -64,6 +64,17 @@ Widoki w demo nie są logowaniem: każdy na tym samym koncie może przełączyć
 
 `node tests/agent.mjs` sprawdza, że definicja agenta jest poprawna i wskazuje istniejące pliki.
 
+## Proces: diagramy UML
+`docs/proces.md` opisuje obsługę alertu w sześciu diagramach (Mermaid, GitHub wyświetla je jako rysunki):
+1. stany sprawy;
+2. stany kolejki dyżuru;
+3. sekwencję scenariusza „Alert nie dotarł”;
+4. sekwencję dwóch telefonów naraz i spóźnionej wiadomości;
+5. przypadki użycia ról;
+6. aktywność przy odczycie i eksporcie danych badawczych.
+
+`tests/process.mjs` pilnuje, żeby diagramy zgadzały się z kodem: fazy, stany dyżuru, adresy akcji, czasy i uprawnienia.
+
 ## Role i dostęp
 Każdy endpoint pyta jedną tabelę uprawnień (`ACCESS` w `worker/index.js`). Widok jest wysyłany w nagłówku `X-GlukoCare-View`: `P`, `A`, `B`, `D` lub `R`. Link do podglądu FHIR przekazuje widok parametrem `?widok=`.
 
