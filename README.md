@@ -102,13 +102,25 @@ Ciemny motyw ze szklanymi panelami. Wszystkie style są w pliku workera: bez CDN
 - **Paski w zestawie syntetycznym** pokazują odsetek odczytów w pięciu zakresach (<54, 54–69, 70–180, 181–250, >250 mg/dL). Szerokości pasków to dokładnie metryki z `cgmMetrics`.
 - **Na ekranie od 1024 px** układ ma dwie kolumny.
 
+## Kalkulatory bez dawek
+Karta „Obliczenia przy cukrzycy” w widokach pacjenta, opiekunów i dyżuru (widok badacza jej nie ma). Liczy po stronie serwera (`POST /api/calc/<nazwa>`), nic nie zapisuje i działa bez bazy:
+- `a1c`: szacowane HbA1c (ADAG) i GMI ze średniej glikemii;
+- `meal`: wymienniki WW i WBT oraz energia posiłku;
+- `bmi`: BMI, dla 5–19 lat centyl i z-score według WHO 2007 (zgodne z oprogramowaniem WHO);
+- `egfr`: CKD-EPI 2021 dla dorosłych, przyłóżkowy Schwartz dla dzieci;
+- `kidney`: kategoria ryzyka nerkowego z siatki KDIGO;
+- `homa`: HOMA-IR, z odmową u osób przyjmujących insulinę.
+
+Pod wynikiem widać źródło wzoru i ograniczenia. Żaden kalkulator nie przyjmuje przelicznika ani współczynnika i nie podaje dawki; pilnuje tego test w `tests/calc.mjs`. Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
+
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs` i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 ## Pliki
 - `worker/index.js`: interfejs, API i stan obiegu.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
+- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`) i tabele WHO (`who-bmi.mjs`).
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.

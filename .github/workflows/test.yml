@@ -24,4 +24,5 @@ jobs:
       - run: node tests/agent.mjs
       - run: node tests/metrics.mjs
       - run: node tests/process.mjs
+      - run: node tests/calc.mjs
       - run: node hosted/build.mjs

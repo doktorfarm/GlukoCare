@@ -205,12 +205,16 @@ flowchart LR
         UC12(["Eksport metryk pod pseudonimem: CSV, FHIR"])
         UC13(["Dziennik dostępu"])
     end
+    subgraph calc["Kalkulatory bez dawek: P, A, B, D"]
+        UC14(["Oblicz: /api/calc/a1c, meal, bmi, egfr, kidney, homa"])
+    end
 
     P --- UC1 & UC2 & UC3 & UC4
     A --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     B --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     D --- UC1 & UC2 & UC3 & UC8 & UC9 & UC10
     R --- UC11 & UC12 & UC13
+    P & A & B & D --- UC14
     UC11 -. "zawsze z wpisem" .-> UC13
     UC12 -. "zawsze z wpisem" .-> UC13
 ```
@@ -222,6 +226,7 @@ Warunki przy przypadkach użycia:
 - **Kroki dyżuru:** tylko w kolejności z diagramu 2.
 - **Zgodność roli z widokiem:** rola w treści akcji musi zgadzać się z widokiem, inaczej 403.
 - **Brak widoku:** żądanie bez widoku albo z nieznanym widokiem dostaje 400.
+- **Kalkulatory:** nic nie zapisują i nie podają dawek. Widok badacza dostaje 403.
 
 ## 6. Diagram aktywności: odczyt zestawu i eksport do badania
 

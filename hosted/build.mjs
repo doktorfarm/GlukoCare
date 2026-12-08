@@ -24,7 +24,7 @@ let html = await res.text();
 let source = read("worker/index.js");
 // Each module runs in its own function scope (so top-level names cannot clash) and hands back what is imported.
 for (const [line, names, file] of [...source.matchAll(/^import \{([^}]*)\} from "\.\.\/(lib\/[\w-]+\.mjs)";\n/gm)].map(m => [m[0], m[1], m[2]])) {
-  const mod = read(file).replace(/^export (const|function) /gm, "$1 ");
+  const mod = read(file).replace(/^export (const|function|class) /gm, "$1 ");
   if (/^\s*(import|export)\b/m.test(mod)) throw new Error("hosted/build.mjs: " + file + " has an import/export the build does not handle");
   const list = names.split(",").map(n => n.trim()).filter(Boolean).join(",");
   source = swap(source, line, "const {" + list + "}=(()=>{\n" + mod + "\nreturn {" + list + "};\n})();\n");

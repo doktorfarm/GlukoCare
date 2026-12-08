@@ -1,5 +1,7 @@
 import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
+import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
+import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json = (body,status=200)=>Response.json(body,{status,headers});
 const error=(message,status)=>json({error:message},status);
@@ -210,7 +212,7 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R"};
-const ACCESS={live:["P","A","B","D"],research:["R"]};
+const ACCESS={live:["P","A","B","D"],research:["R"],calc:["P","A","B","D"]};
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
   if(header!=null)return Object.values(VIEW_CODES).includes(header)?header:null;
@@ -219,6 +221,7 @@ function viewOf(request,u){
 function denied(view,area){
   if(!view)return error("Brak widoku w żądaniu.",400);
   if(ACCESS[area].includes(view))return null;
+  if(area==="calc")return error("Kalkulatory są w widokach pacjenta, opiekunów i dyżuru.",403);
   return error(area==="research"?"Dane badawcze są dostępne tylko w widoku badacza.":
     "Widok badacza nie ma dostępu do odczytów ani historii zdarzeń, tylko do eksportu metryk pod pseudonimem.",403);
 }
@@ -235,6 +238,22 @@ async function appendAudit(db,owner,entry,now,attempts){
   }
   return null;
 }
+// Dose-free calculators (lib/diabetes-calc.mjs). Stateless: nothing is stored, so they work without the database.
+const WHO_BMI={male:WHO_BMI_MALE,female:WHO_BMI_FEMALE,firstMonth:WHO_BMI_FIRST_MONTH};
+async function calculate(request,u,view){
+  const name=u.pathname.slice("/api/calc/".length);
+  if(!Object.hasOwn(CALCULATORS,name))return error("Nie ma takiego kalkulatora.",404);
+  if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  const no=denied(view,"calc");if(no)return no;
+  if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+    return error("Niedozwolone źródło żądania.",403);
+  const raw=await request.text();
+  if(raw.length>600)return error("Nieprawidłowe żądanie.",400);
+  let input; try { input=JSON.parse(raw); } catch { return error("Nieprawidłowe żądanie.",400); }
+  if(!input||typeof input!=="object"||Array.isArray(input))return error("Nieprawidłowe żądanie.",400);
+  try { return json({calculator:name,result:CALCULATORS[name](input,WHO_BMI)}); }
+  catch(e){ if(e instanceof CalcError)return error(e.message,400); throw e; }
+}
 async function handle(request,env){
   const u=new URL(request.url);
   const owner=request.headers.get("oai-authenticated-user-id");
@@ -244,9 +263,10 @@ async function handle(request,env){
     return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
+  const view=viewOf(request,u);
+  if(u.pathname.startsWith("/api/calc/"))return calculate(request,u,view);
   if(!env.DB) return error("Baza demo niedostępna.",503);
   const now=Date.now();
-  const view=viewOf(request,u);
   const db=env.DB.withSession?env.DB.withSession("first-primary"):env.DB;
   const get=()=>db.prepare("SELECT * FROM demo WHERE owner = ?").bind(owner).first();
   async function advanced(){
@@ -462,6 +482,14 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .tir-key li{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.tir-key i{width:10px;height:10px;border-radius:2px;display:inline-block}
 /* Wide screens: two columns, researcher panel and header full width. */
 @media(min-width:1024px){main{max-width:1180px}.cohort{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;padding-left:0;list-style:none}.cohort li{background:#ffffff08;border:1px solid var(--edge);border-radius:16px;padding:12px}.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;align-items:start}}
+/* Calculators card. */
+.calc-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}.calc-tabs button{min-height:40px;padding:8px 12px}.calc-tabs button[aria-pressed="true"]{background:linear-gradient(140deg,#7c3aed,#b324c8);color:#fff;border-color:transparent}
+.calc-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:0 0 12px}
+.calc-fields label{display:flex;flex-direction:column;gap:4px;font-size:.8125rem;color:var(--muted)}
+.calc-fields input,.calc-fields select{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--edge);background:#0b0a18;color:var(--text);font:inherit}
+.calc-fields label.check{flex-direction:row;align-items:center;gap:8px}.calc-fields label.check input{min-height:auto;width:20px;height:20px}
+.calc-out{margin:12px 0 0;padding:0;list-style:none}.calc-out li{padding:6px 0;border-top:1px solid var(--edge)}.calc-out strong{font-size:1.25rem;color:var(--text)}
+.calc-src{font-size:.75rem;color:var(--muted);margin:8px 0 0}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
@@ -530,6 +558,13 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 <p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
 </section>
 </div></div>
+<section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK</p><h2>Obliczenia przy cukrzycy</h2>
+<p class="sub">Wynik opisuje stan lub posiłek. Aplikacja nie podaje dawek insuliny ani leków.</p>
+<div class="calc-tabs" id="calcTabs" role="group" aria-label="Wybór kalkulatora"></div>
+<div class="calc-fields" id="calcFields"></div>
+<button id="calcGo" class="primary">Oblicz</button>
+<div aria-live="polite"><p class="sub" id="calcMsg" hidden></p><ul class="calc-out" id="calcOut"></ul><p class="calc-src" id="calcSrc"></p></div>
+</section>
 <footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <span id="fhirNote"><a class="lablink" id="fhirLink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</span></footer></main>
 <script>
 const el=id=>document.getElementById(id);
@@ -945,5 +980,60 @@ async function tick(){
  nextPoll=Date.now()+pollingDelay();
  await sync();
 }
+// Calculators: forms built from this table; the server computes, the page only shows the answer.
+const CALC_FORMS={
+ a1c:["HbA1c ze średniej",[["meanGlucose","Średnia glikemia"],["unit","Jednostka",["mg/dL","mmol/L"]]]],
+ meal:["Wymienniki WW/WBT",[["carbsG","Węglowodany ogółem (g)"],["fiberG","w tym błonnik (g)"],["proteinG","Białko (g)"],["fatG","Tłuszcz (g)"]]],
+ bmi:["BMI i centyle",[["weightKg","Masa ciała (kg)"],["heightCm","Wzrost (cm)"],["ageYears","Wiek (lata, puste = dorosły)"],["sex","Płeć",["","K","M"]]]],
+ egfr:["eGFR",[["creatinine","Kreatynina"],["unit","Jednostka",["mg/dL","µmol/L"]],["ageYears","Wiek (lata)"],["sex","Płeć",["","K","M"]],["heightCm","Wzrost (cm, dzieci)"]]],
+ kidney:["Ryzyko nerkowe",[["egfrValue","eGFR"],["uacr","Albumina/kreatynina w moczu"],["uacrUnit","Jednostka",["mg/g","mg/mmol"]]]],
+ homa:["HOMA-IR",[["glucose","Glukoza na czczo"],["unit","Jednostka",["mg/dL","mmol/L"]],["insulin","Insulina na czczo (µU/ml)"],["onInsulin","Przyjmuje insulinę",null,true]]]
+};
+let calcType="a1c";
+function calcForm(){
+ el("calcTabs").replaceChildren(...Object.entries(CALC_FORMS).map(([k,[name]])=>{const b=document.createElement("button");b.className="secondary";b.textContent=name;b.id="calc-"+k;b.setAttribute("aria-pressed",String(k===calcType));b.onclick=()=>{calcType=k;calcForm();};return b;}));
+ el("calcFields").replaceChildren(...CALC_FORMS[calcType][1].map(([key,label,options,check])=>{
+  const l=document.createElement("label");let f;
+  if(check){l.className="check";f=document.createElement("input");f.type="checkbox";}
+  else if(options){f=document.createElement("select");for(const o of options){const opt=document.createElement("option");opt.value=o;opt.textContent=o||"—";f.append(opt);}}
+  else{f=document.createElement("input");f.inputMode="decimal";f.autocomplete="off";}
+  f.id="cf-"+key;f.dataset.key=key;l.append(check?f:label,check?label:f);return l;}));
+ el("calcOut").replaceChildren();el("calcSrc").textContent="";el("calcMsg").hidden=true;
+}
+function calcInput(){
+ const input={};
+ for(const f of el("calcFields").querySelectorAll("[data-key]")){
+  if(f.type==="checkbox"){input[f.dataset.key]=f.checked;continue;}
+  if(f.value.trim()==="")continue;
+  input[f.dataset.key]=f.tagName==="SELECT"?f.value:f.value.trim();
+ }
+ if(calcType==="bmi"&&input.ageYears!=null){input.ageMonths=Number(String(input.ageYears).replace(",","."))*12;delete input.ageYears;}
+ return input;
+}
+const num1=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:2});
+function calcLines(type,r){
+ const n=x=>num1.format(x);
+ if(type==="a1c")return [["Szacowane HbA1c (eA1c)",n(r.eA1c.value)+" % ("+r.eA1c.mmolMol+" mmol/mol)"],["GMI",n(r.gmi.value)+" %"]];
+ if(type==="meal")return [["Wymienniki węglowodanowe",n(r.ww.value)+" WW ("+n(r.ww.grams)+" g)"],["Wymienniki białkowo-tłuszczowe",n(r.wbt.value)+" WBT ("+r.wbt.kcal+" kcal)"],["Energia posiłku",r.kcal+" kcal"]];
+ if(type==="bmi")return [["BMI",n(r.bmi.value)+" kg/m²"],...(r.who?[["Centyl (WHO 2007)",n(r.who.centile)+" (z = "+n(r.who.z)+")"]]:[]),["Kategoria",r.category]];
+ if(type==="egfr")return [["eGFR",r.value+" "+r.unit],["Metoda",r.method],["Kategoria",r.stage]];
+ if(type==="kidney")return [["Kategorie",r.g+" "+r.a],["Ryzyko wg KDIGO",r.risk]];
+ return [["HOMA-IR",n(r.value)]];
+}
+el("calcGo").onclick=async()=>{
+ const type=calcType;
+ el("calcMsg").hidden=true;el("calcOut").replaceChildren();el("calcSrc").textContent="";
+ try{
+  const res=await fetch("/api/calc/"+type,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify(calcInput())});
+  const d=await res.json().catch(()=>null);
+  if(type!==calcType)return;
+  if(!res.ok){el("calcMsg").hidden=false;el("calcMsg").textContent=d?.error||"Nie udało się obliczyć.";return;}
+  const r=d.result;
+  el("calcOut").replaceChildren(...calcLines(type,r).map(([k,v])=>{const li=document.createElement("li");const s=document.createElement("strong");s.textContent=v;li.append(k+": ",s);return li;}));
+  const src=r.source||r.eA1c?.source||r.bmi?.source;
+  el("calcSrc").textContent=[r.note,r.who?.source||src].filter(Boolean).join(" Źródło: ");
+ }catch{el("calcMsg").hidden=false;el("calcMsg").textContent="Brak połączenia z serwerem.";}
+};
+if(role==="R")el("calcCard").hidden=true;else calcForm();
 if(role!=="R"){sync();setInterval(tick,100);}
 </script></body></html>`;
