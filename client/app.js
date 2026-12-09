@@ -12,8 +12,8 @@ const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
-let model=null,reading="",busy=false,online=false;
-let frame=null,activeRun=null,drawIndex=-1;
+let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
+let frame=/** @type {number|null} */ (null),activeRun=/** @type {string|null|undefined} */ (null),drawIndex=-1;
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const SVG_NS="http://www.w3.org/2000/svg";
 const tz=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"Europe/Warsaw"});
@@ -22,6 +22,7 @@ const dur=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:1});
 const presets={goQuick:["quick","Szybka reakcja"],goDelivery:["delivery","Alert nie dotarł"],goContact:["no_contact","Przejęty bez kontaktu"],goSensor:["sensor_loss","Utrata danych z sensora"],goDesk:["desk","Eskalacja do dyżuru"],goDeskFail:["desk_fail","Dyżur bez kontaktu"],goUnknown:["unknown","Brak potwierdzenia dostawy"]};
 const labels=Object.fromEntries(Object.values(presets));
 let lastTimeline="";
+/** @type {Record<string, [string, string]>} */
 const deskCopy={
  waiting:["Sprawa czeka na dyżur demo","Opiekunowie nie potwierdzili kontaktu. Nikt z dyżuru jeszcze nie przejął sprawy."],
  owned:["Dyżur demo przejął sprawę","Nie odnotowano jeszcze próby kontaktu."],
@@ -31,9 +32,12 @@ const deskCopy={
  unattended:["Dyżur demo nie przejął sprawy","Sprawa pozostaje otwarta. Nikt nie potwierdził kontaktu."],
  no_result:["Brak wyniku od dyżuru demo","Sprawa pozostaje otwarta. Nie można uznać, że doszło do kontaktu."]
 };
+/** @type {Record<string, string>} */
 const deskAction={waiting:"desk-accept",owned:"desk-attempt",attempted:"desk-confirm"};
+/** @type {Record<string, string>} */
 const actionLabels={start:"Uruchom symulację",accept:"Przejmuję alert",contact:"Potwierdź kontakt demo",
  "desk-accept":"Przejmuję sprawę", "desk-attempt":"Zapisz próbę kontaktu", "desk-confirm":"Potwierdź kontakt demo"};
+/** @type {Record<string, [string, string]>} */
 const copy={
  idle:["Gotowi do testu",carer?"Uruchom symulację w widoku pacjenta.":"Zobacz, jak fikcyjny odczyt trafia do opiekuna."],
  monitoring:["Symulacja trwa","Serwer przekazuje fikcyjne odczyty do widoków demonstracyjnych."],
@@ -46,11 +50,11 @@ const copy={
  contacted:["Kontakt potwierdzony","Symulowany kontakt został zapisany i jest widoczny we wszystkich widokach."]
 };
 function scannerState(){
- const mode=!online?"lost":model?.deskPhase==="confirmed"?"ack":({monitoring:"scan",sensor_stale:"stale",alert:"alert",backup:"alert",unclaimed:"unclaimed",no_contact:"no_contact",accepted:"ack",contacted:"ack"}[model?.phase]||"idle");
+ const mode=!online?"lost":model?.deskPhase==="confirmed"?"ack":(/** @type {Record<string, string>} */ ({monitoring:"scan",sensor_stale:"stale",alert:"alert",backup:"alert",unclaimed:"unclaimed",no_contact:"no_contact",accepted:"ack",contacted:"ack"})[/** @type {string} */ (model?.phase)]||"idle");
  const node=el("scanner");
  if(node.dataset.signal===mode)return;
  node.dataset.signal=mode;
- el("signalText").textContent={lost:"Brak połączenia z serwerem",stale:"Brak nowych danych z sensora",scan:"Odczyt z czujnika demo",alert:"Alert zapisany na serwerze",ack:"Potwierdzenie zapisane",unclaimed:"Brak reakcji na alert",no_contact:"Brak kontaktu",idle:"Gotowy do symulacji"}[mode];
+ el("signalText").textContent=/** @type {Record<string, string>} */ ({lost:"Brak połączenia z serwerem",stale:"Brak nowych danych z sensora",scan:"Odczyt z czujnika demo",alert:"Alert zapisany na serwerze",ack:"Potwierdzenie zapisane",unclaimed:"Brak reakcji na alert",no_contact:"Brak kontaktu",idle:"Gotowy do symulacji"})[mode];
 }
 function controls(){
  scannerState();
@@ -60,25 +64,26 @@ function controls(){
  const graphKey=phase+(model?.failedA?":A":"")+(model?.deliveryA||"")+":"+(model?.deskPhase||"");
  if(graph.dataset.key!==graphKey){
   graph.dataset.key=graphKey;graph.dataset.result=phase;graph.dataset.flow=graphPhase;
-  el("flowText").textContent={idle:"Uruchom symulację, aby zobaczyć przepływ.",monitoring:"Sensor demo przekazuje odczyt do serwera.",sensor_stale:"Nie docierają nowe odczyty. Ostatnia próbka zachowała swój czas.",alert:"Alert jest widoczny we wszystkich widokach.",backup:model?.deliveryA==="failed"?"Potwierdzony błąd dostawy do A. System próbuje u B.":model?.deliveryA==="unknown"?"Brak potwierdzenia dostawy do A. System próbuje u B.":model?.failedA?"Opiekun A nie nawiązał kontaktu. Teraz alert czeka na B.":"Brak reakcji opiekuna A. Teraz alert czeka na opiekuna B.",no_contact:"Nie potwierdzono kontaktu. Sprawa pozostaje otwarta.",unclaimed:"Żaden opiekun nie przejął alertu.",accepted:"Opiekun przejął alert. Kontakt nie jest jeszcze potwierdzony.",contacted:"Potwierdzenie kontaktu jest już widoczne u pacjenta.",lost:"Brak połączenia. Schemat nie pokazuje aktualnego stanu."}[phase];
+  el("flowText").textContent=/** @type {Record<string, string>} */ ({idle:"Uruchom symulację, aby zobaczyć przepływ.",monitoring:"Sensor demo przekazuje odczyt do serwera.",sensor_stale:"Nie docierają nowe odczyty. Ostatnia próbka zachowała swój czas.",alert:"Alert jest widoczny we wszystkich widokach.",backup:model?.deliveryA==="failed"?"Potwierdzony błąd dostawy do A. System próbuje u B.":model?.deliveryA==="unknown"?"Brak potwierdzenia dostawy do A. System próbuje u B.":model?.failedA?"Opiekun A nie nawiązał kontaktu. Teraz alert czeka na B.":"Brak reakcji opiekuna A. Teraz alert czeka na opiekuna B.",no_contact:"Nie potwierdzono kontaktu. Sprawa pozostaje otwarta.",unclaimed:"Żaden opiekun nie przejął alertu.",accepted:"Opiekun przejął alert. Kontakt nie jest jeszcze potwierdzony.",contacted:"Potwierdzenie kontaktu jest już widoczne u pacjenta.",lost:"Brak połączenia. Schemat nie pokazuje aktualnego stanu."})[phase];
   if(online&&model?.deskPhase==="confirmed")el("flowText").textContent="Dyżur demo potwierdził kontakt. To nie jest potwierdzenie udzielenia pomocy.";
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
  for(const id of Object.keys(presets))el(id).disabled=busy||!online;
- const action=playing?null:role==="D"?(deskAction[model?.deskPhase]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
+ const action=playing?null:role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
  const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
  const timer=el("demoTimer");
  const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft;
  timer.hidden=!online||seconds==null;
- if(!timer.hidden)timer.textContent=(model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":model.target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
+ if(!timer.hidden)timer.textContent=(model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":/** @type {LiveState} */ (model).target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
  el("testHint").hidden=carer||p!=="idle";
  const failed=el("failedContact");failed.hidden=action!=="contact"&&action!=="desk-confirm";
  const lose=el("sensorLoss");lose.hidden=carer||playing||p!=="monitoring"||model?.sensorLost!=null;lose.disabled=busy||!online;
  const r=el("restart"); r.hidden=carer||!p||p==="idle";r.textContent=playing?"Uruchom tryb ręczny":"Uruchom od nowa";b.disabled=r.disabled=failed.disabled=busy||!online;
 }
+/** @param {number[]} vals @param {number} total */
 function makeTrend(vals,total){
- const pts=vals.map((y,i)=>[34+i*(352/Math.max(1,total-1)),19+(110-y)*1.8]);
+ const pts=vals.map((y,i)=>/** @type {[number, number]} */ ([34+i*(352/Math.max(1,total-1)),19+(110-y)*1.8]));
  const delta=pts.slice(1).map((p,i)=>p[1]-pts[i][1]);
  const slope=pts.map((_,i)=>{
    if(i===0)return delta[0]??0;
@@ -88,12 +93,13 @@ function makeTrend(vals,total){
  });
  const segments=pts.slice(1).map((end,i)=>{
    const start=pts[i], dx=end[0]-start[0], min=Math.min(start[1],end[1]), max=Math.max(start[1],end[1]);
-   const clamp=y=>Math.min(max,Math.max(min,y));
+   const clamp=/** @param {number} y */ y=>Math.min(max,Math.max(min,y));
    return [start,[start[0]+dx/3,clamp(start[1]+slope[i]/3)],[end[0]-dx/3,clamp(end[1]-slope[i+1]/3)],end];
  });
  const line=pts.length?"M"+pts[0].join(" ")+segments.map(s=>" C"+s.slice(1).map(p=>p.join(" ")).join(" ")).join(""):"";
  return {pts,segments,line};
 }
+/** @param {LiveState} v */
 function plot(v){
  const vals=v.samples;
  const signature=(v.run||"")+":"+vals.join(",");
@@ -115,17 +121,19 @@ function plot(v){
  el("value").textContent=vals.at(-1)??"—";
  el("sampleInfo").textContent=vals.length===v.totalSamples?"Koniec serii · "+vals.length+" próbek":"Próbka demo co 0,4 s"+(vals.length?" · "+vals.length:"");
  el("trendChart").setAttribute("aria-label",last?"Wykres symulacji: "+vals.length+" próbek. Ostatnia: "+vals.at(-1)+" mg/dL.":"Wykres symulacji. Brak próbek.");
+ /** @param {number} x @param {number} y */
  function show(x,y){
   el("trendReveal").setAttribute("width",String(Math.max(0,x-30)+.15));
-  point.setAttribute("cx",x);point.setAttribute("cy",y);
+  point.setAttribute("cx",String(x));point.setAttribute("cy",String(y));
  }
  if(!last){drawIndex=-1;el("trendReveal").setAttribute("width","0");return;}
  const end=pts.length-1,start=drawIndex;
  if(reduced.matches||start<0||end<=start||end-start>2||document.hidden){drawIndex=end;show(...last);return;}
  const begin=performance.now();
+ /** @param {number} now */
  function step(now){
   const progress=Math.min(1,Math.max(0,(now-begin)/220)), idx=start+(end-start)*progress;
-  if(progress===1){drawIndex=end;show(...last);frame=null;return;}
+  if(progress===1){drawIndex=end;show(.../** @type {[number, number]} */ (last));frame=null;return;}
   const i=Math.floor(idx),t=idx-i,u=1-t;
   const [a,b,c,d]=segments[i];
   show(a[0]+(d[0]-a[0])*t,u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]);
@@ -133,6 +141,7 @@ function plot(v){
  }
  frame=requestAnimationFrame(step);
 }
+/** @param {LiveState} v */
 function ownership(v){
  const p=v.phase,d=v.deskPhase;
  if(!p||["idle","monitoring","sensor_stale"].includes(p))return null;
@@ -147,6 +156,7 @@ function ownership(v){
  if(p==="backup")return ["open","Sprawa otwarta · czeka na opiekuna B"];
  return ["open","Sprawa otwarta · nikt jej nie prowadzi"];
 }
+/** @param {LiveState} v */
 function stages(v){
  const p=v.phase,d=v.deskPhase;
  if(!p||["idle","monitoring","sensor_stale"].includes(p))return null;
@@ -156,6 +166,7 @@ function stages(v){
  const tookOver=Boolean(v.acceptedBy||v.accepted||v.firstAccepted||v.failedA||v.failedB||v.timedA||v.timedB);
  return names.map((name,i)=>[name,i<now?(name==="Przejęcie"&&!tookOver?"missed":"done"):i===now?"now":""]);
 }
+/** @param {LiveState} v */
 function render(v){
  model=v;
  const variant=v.scenario||"";
@@ -186,10 +197,10 @@ function render(v){
  const sm=v.summary,mNode=el("metrics");
  mNode.hidden=!sm?.percent;
  if(sm?.percent){
-   const p=x=>Math.round(x)+"%";
+   const p=/** @param {number} x */ x=>Math.round(x)+"%";
    mNode.textContent="Z odczytów demo: w zakresie 70–180 mg/dL "+p(sm.percent.inRange)+", poniżej 70: "+p(sm.percent.below)+", powyżej 180: "+p(sm.percent.above)+
      ". Aktywność sensora "+p(sm.activePercent)+"."+
-     (sm.sufficient?" CV "+p(sm.cvPercent)+", GMI "+sm.gmiPercent.toFixed(1)+"%.":" Za mało danych do oceny ("+sm.insufficientBecause.join(", ")+"), więc bez CV i GMI.");
+     (sm.sufficient?" CV "+p(/** @type {number} */ (sm.cvPercent))+", GMI "+/** @type {number} */ (sm.gmiPercent).toFixed(1)+"%.":" Za mało danych do oceny ("+sm.insufficientBecause.join(", ")+"), więc bez CV i GMI.");
  }
  const own=ownership(v),ownNode=el("owner");
  ownNode.hidden=!own;if(own){ownNode.dataset.state=own[0];ownNode.textContent=own[1];}
@@ -223,12 +234,12 @@ function render(v){
  el("readingLabel").textContent=stale?"Ostatni dostępny odczyt":"Odczyt z symulatora";
  el("sampleClock").hidden=!stale;
  if(stale&&v.sampleObservedAt)el("sampleClock").textContent="Godzina ostatniej próbki: "+tz.format(v.sampleObservedAt);
- for(const id of ["sensorLost","received","backupAt","accepted","contacted","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"]){
+ for(const id of /** @type {const} */ (["sensorLost","received","backupAt","accepted","contacted","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"])){
    const value=v[id];
-   el(id).textContent=value?tz.format(value)+(id==="accepted"||id==="contacted"?" · "+dur.format((value-v.received)/1000)+" s":""):"—";
+   el(id).textContent=value?tz.format(value)+(id==="accepted"||id==="contacted"?" · "+dur.format((value-/** @type {number} */ (v.received))/1000)+" s":""):"—";
  }
  el("backupRow").hidden=!v.backupAt;
- for(const id of ["sensorLost","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"])el(id+"Row").hidden=!v[id];
+ for(const id of /** @type {const} */ (["sensorLost","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"]))el(id+"Row").hidden=!v[id];
  el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
  setWave(waveState(v,online));
@@ -236,14 +247,16 @@ function render(v){
 }
 // Decorative wave behind the reading card. Its colour and motion come only from the real state:
 // open alert, someone owns it, flow closed, sensor data stale, server unreachable. It never implies an outcome.
+/** @type {Record<string, number[]>} */
 const WAVE={idle:[139,92,246,.3,.6,9],monitoring:[167,139,250,.5,1,11],owned:[192,132,252,.5,.8,10],alert:[251,113,133,.6,1.8,15],closed:[94,234,212,.35,.4,6],stale:[148,143,170,.35,0,3],lost:[148,143,170,.25,0,3]};
+/** @param {LiveState|null} v @param {boolean} ok */
 function waveState(v,ok){
  if(!ok)return "lost";
  if(v?.sensorStale)return "stale";
  const desk=v?.deskPhase;
  if(desk)return desk==="confirmed"?"closed":desk==="owned"||desk==="attempted"?"owned":"alert";
  const phase=v?.phase;
- return phase==="contacted"?"closed":phase==="accepted"?"owned":["alert","backup","unclaimed","no_contact"].includes(phase)?"alert":phase==="monitoring"?"monitoring":"idle";
+ return phase==="contacted"?"closed":phase==="accepted"?"owned":/** @type {(string|undefined)[]} */ (["alert","backup","unclaimed","no_contact"]).includes(phase)?"alert":phase==="monitoring"?"monitoring":"idle";
 }
 const waveCanvas=el("wave"),waveCtx=waveCanvas.getContext?.("2d");
 let waveRaf=0,waveT=0,waveLast=0;
@@ -260,6 +273,7 @@ function drawWave(){
    waveCtx.fillStyle="rgba("+r+","+g+","+b+","+(a*(.22-k*.06))+")";waveCtx.fill();
  }
 }
+/** @param {number} t */
 function waveFrame(t){
  waveRaf=0;
  const speed=(WAVE[el("readingCard").dataset.wave]||WAVE.idle)[4],moving=speed>0&&!reduced.matches&&!document.hidden;
@@ -269,16 +283,19 @@ function waveFrame(t){
  if(moving)waveRaf=requestAnimationFrame(waveFrame);
 }
 function kickWave(){if(waveCtx&&!waveRaf)waveRaf=requestAnimationFrame(waveFrame);}
+/** @param {string} state */
 function setWave(state){
  if(el("readingCard").dataset.wave===state)return;
  el("readingCard").dataset.wave=state;kickWave();
 }
 if(waveCtx){addEventListener("resize",kickWave);document.addEventListener("visibilitychange",kickWave);reduced.addEventListener?.("change",kickWave);kickWave();}
+/** @param {boolean} ok */
 function network(ok){
  online=ok;setWave(waveState(model,ok));el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
  if(!ok)el("network").textContent="Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
  controls();
 }
+/** @param {string} [action] @param {string} [scenario] @returns {Promise<LiveState>} */
 async function request(action,scenario){
  /** @type {RequestInit & {headers: Record<string, string>}} */
  const opts={cache:"no-store",signal:AbortSignal.timeout(4500),headers:{...viewHeader}};
@@ -289,6 +306,7 @@ async function request(action,scenario){
  return res.json();
 }
 let polling=false;
+/** @param {string} [action] @param {string} [scenario] */
 async function sync(action,scenario){
  if(role==="R")return; // the researcher view never reads the live simulation
  if(action&&busy)return;
@@ -300,69 +318,84 @@ async function sync(action,scenario){
 el("primary").onclick=()=>sync(el("primary").dataset.action);
 el("restart").onclick=()=>sync("start");
 el("sensorLoss").onclick=()=>sync("sensor-loss");
+/** @param {ResearchAnswer} d */
 function showResearch(d){
  el("researchId").textContent=d.pseudonym?"Pseudonim uczestnika: "+d.pseudonym:"Pseudonim powstanie przy pierwszym eksporcie.";
  el("audit").replaceChildren(...(d.audit.length?d.audit:[null]).map(a=>{
    const li=document.createElement("li");
    li.textContent=!a?"Brak wpisów.":auditTime.format(a.at)+" · "+(a.action==="pseudonym"?"System: nadano pseudonim":
      a.action==="read"?"Badacz: odczyt zestawu syntetycznego 14 dni"+(a.timeZone==="UTC"?" (UTC)":a.timeZone?" (czas polski)":""):
-     "Badacz: eksport "+a.format.toUpperCase()+(a.dataset?" (zestaw syntetyczny 14 dni)":a.sufficient?"":" (za mało danych do oceny)"));
+     "Badacz: eksport "+/** @type {string} */ (a.format).toUpperCase()+(a.dataset?" (zestaw syntetyczny 14 dni)":a.sufficient?"":" (za mało danych do oceny)"));
    return li;
  }));
 }
 // AGP chart as SVG markup: 5–95 and 25–75 bands in one hue, median line, 70 and 180 mg/dL guides.
 // Only numbers from the server go into the markup.
 const AGP={w:320,h:150,l:30,r:8,t:8,b:20,lo:40,hi:400}; // the sensor range, so no band is clipped
-const agpX=i=>AGP.l+i*(AGP.w-AGP.l-AGP.r)/96, agpY=g=>AGP.t+(AGP.hi-Math.min(AGP.hi,Math.max(AGP.lo,g)))*(AGP.h-AGP.t-AGP.b)/(AGP.hi-AGP.lo);
+const agpX=/** @param {number} i */ i=>AGP.l+i*(AGP.w-AGP.l-AGP.r)/96, agpY=/** @param {number} g */ g=>AGP.t+(AGP.hi-Math.min(AGP.hi,Math.max(AGP.lo,g)))*(AGP.h-AGP.t-AGP.b)/(AGP.hi-AGP.lo);
+/** @param {number} m */
 const hhmm=m=>String(Math.floor(m/60)%24).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
-function agpRuns(agp){const runs=[];let cur=null;agp.forEach((b,i)=>{if(b){if(!cur)runs.push(cur=[]);cur.push([i,b]);}else cur=null;});return runs;}
+/** @typedef {CohortMember["agp"]} Agp */
+/** @param {Agp} agp */
+function agpRuns(agp){const runs=/** @type {[number, number[]][][]} */ ([]);let cur=/** @type {[number, number[]][]|null} */ (null);agp.forEach((b,i)=>{if(b){if(!cur)runs.push(cur=[]);cur.push([i,b]);}else cur=null;});return runs;}
+/** @param {Agp} agp @param {string} label */
 function agpSvg(agp,label){
- const f=n=>Math.round(n*10)/10, mid=i=>agpX(i+.5);
+ const f=/** @param {number} n */ n=>Math.round(n*10)/10, mid=/** @param {number} i */ i=>agpX(i+.5);
+ /** @param {number} lo @param {number} hi */
  const band=(lo,hi)=>agpRuns(agp).map(run=>"M"+run.map(([i,b])=>f(mid(i))+","+f(agpY(b[hi]))).join("L")+"L"+run.slice().reverse().map(([i,b])=>f(mid(i))+","+f(agpY(b[lo]))).join("L")+"Z").join("");
  const line=agpRuns(agp).map(run=>"M"+run.map(([i,b])=>f(mid(i))+","+f(agpY(b[2]))).join("L")).join("");
+ /** @param {number} g @param {string} t @param {string} [cls] */
  const guide=(g,t,cls="agp-guide")=>'<line class="'+cls+'" x1="'+AGP.l+'" x2="'+(AGP.w-AGP.r)+'" y1="'+f(agpY(g))+'" y2="'+f(agpY(g))+'"/><text class="agp-axis" x="'+(AGP.l-4)+'" y="'+f(agpY(g)+4)+'" text-anchor="end">'+t+'</text>';
  const ticks=[0,6,12,18,24].map(h=>'<text class="agp-axis" x="'+f(agpX(h*4))+'" y="'+(AGP.h-5)+'" text-anchor="'+(h===0?"start":h===24?"end":"middle")+'">'+String(h).padStart(2,"0")+':00</text>').join("");
  return '<svg class="agp" viewBox="0 0 '+AGP.w+' '+AGP.h+'" role="img" aria-label="'+label+'">'+
    '<path class="agp-outer" d="'+band(0,4)+'"/><path class="agp-inner" d="'+band(1,3)+'"/>'+guide(300,"300","agp-grid")+guide(70,"70")+guide(180,"180")+
    '<path class="agp-median" d="'+line+'"/><line class="agp-cursor" id="agpCursor" x1="0" x2="0" y1="'+AGP.t+'" y2="'+(AGP.h-AGP.b)+'" visibility="hidden"/>'+ticks+'</svg>';
 }
+/** @param {Agp} agp @param {number} i */
 function agpReadout(agp,i){
  const b=agp[i], when=hhmm(i*15)+"–"+hhmm(i*15+15);
  return b?when+" · mediana "+b[2]+" · 25–75: "+b[1]+"–"+b[3]+" · 5–95: "+b[0]+"–"+b[4]+" mg/dL":when+" · za mało odczytów w tym przedziale";
 }
+/** @param {Agp} agp */
 function agpTable(agp){
  const rows=[];for(let h=0;h<24;h++){const b=agp[h*4];rows.push("<tr><td>"+hhmm(h*60)+"</td>"+(b?b.map(v=>"<td>"+v+"</td>").join(""):'<td colspan="5">za mało odczytów</td>')+"</tr>");}
  return '<details class="agp-table"><summary>Tabela wartości (pełne godziny)</summary><table><thead><tr><th>Godzina</th><th>5.</th><th>25.</th><th>Mediana</th><th>75.</th><th>95.</th></tr></thead><tbody>'+rows.join("")+"</tbody></table></details>";
 }
+/** @type {Record<string, string>} */
 const AGP_ZONE_NOTE={"Europe/Warsaw":"czas polski, z uwzględnieniem czasu letniego","UTC":"czas UTC"};
 let agpZone="Europe/Warsaw",agpZoneShown="Europe/Warsaw";
+/** @param {Agp} agp @param {string} id */
 function agpFigure(agp,id){
  const fig=document.createElement("figure");fig.className="agp-figure";
  fig.innerHTML='<p class="agp-key"><span class="k"><i class="k-outer"></i>5.–95. percentyl</span><span class="k"><i class="k-inner"></i>25.–75. percentyl</span><span class="k"><i class="k-median"></i>mediana</span><span class="k"><i class="k-guide"></i>70 i 180 mg/dL</span></p>'+
    agpSvg(agp,"AGP "+id+" (dane syntetyczne): percentyle glukozy według pory dnia z 14 dni")+'<p class="agp-readout" aria-live="polite">Dotknij wykresu, aby zobaczyć wartości dla pory dnia ('+AGP_ZONE_NOTE[agpZoneShown]+').</p>'+agpTable(agp);
+ /** @param {PointerEvent} e */
  const show=e=>{
-   const svg=fig.querySelector("svg"),box=svg.getBoundingClientRect(),x=(e.clientX-box.left)*AGP.w/box.width;
+   const svg=/** @type {SVGSVGElement} */ (fig.querySelector("svg")),box=svg.getBoundingClientRect(),x=(e.clientX-box.left)*AGP.w/box.width;
    const i=Math.max(0,Math.min(95,Math.floor((x-AGP.l)/((AGP.w-AGP.l-AGP.r)/96))));
-   const c=fig.querySelector(".agp-cursor");c.setAttribute("x1",String(agpX(i+.5)));c.setAttribute("x2",String(agpX(i+.5)));c.setAttribute("visibility","visible");
-   fig.querySelector(".agp-readout").textContent=agpReadout(agp,i);
+   const c=/** @type {Element} */ (fig.querySelector(".agp-cursor"));c.setAttribute("x1",String(agpX(i+.5)));c.setAttribute("x2",String(agpX(i+.5)));c.setAttribute("visibility","visible");
+   /** @type {Element} */ (fig.querySelector(".agp-readout")).textContent=agpReadout(agp,i);
  };
  // Mouse hover and a tap on a phone both show the values for that time of day.
  fig.addEventListener?.("pointermove",e=>{if(/** @type {Element} */ (e.target).closest?.("svg"))show(e);});
  fig.addEventListener?.("pointerdown",e=>{if(/** @type {Element} */ (e.target).closest?.("svg"))show(e);});
- fig.addEventListener?.("pointerleave",()=>fig.querySelector(".agp-cursor").setAttribute("visibility","hidden"));
+ fig.addEventListener?.("pointerleave",()=>/** @type {Element} */ (fig.querySelector(".agp-cursor")).setAttribute("visibility","hidden"));
  return fig;
 }
 // Stacked bar of the five disjoint bands; widths are the cohort metrics themselves, nothing is rounded into them.
+/** @type {[keyof Percentages, string, string][]} */
 const TIR_BANDS=[["veryLow","t-vlow","<54"],["low","t-low","54–69"],["inRange","t-in","70–180"],["high","t-high","181–250"],["veryHigh","t-vhigh",">250"]];
+/** @param {Percentages} pc */
 function tirBar(pc){
- const f=x=>dur.format(Math.round(x*10)/10)+"%";
+ const f=/** @param {number} x */ x=>dur.format(Math.round(x*10)/10)+"%";
  const label="Odsetek odczytów (mg/dL): "+TIR_BANDS.map(([k,,name])=>name+" "+f(pc[k])).join(", ");
  return '<div class="tir" role="img" aria-label="'+label.replace(/</g,"&lt;").replace(/>/g,"&gt;")+'">'+
   TIR_BANDS.filter(([k])=>pc[k]>0).map(([k,cls])=>'<i class="'+cls+'" style="flex:'+pc[k]+' 1 0"></i>').join("")+'</div>';
 }
+/** @param {CohortAnswer} d */
 function showCohort(d){
  agpZoneShown=Object.hasOwn(AGP_ZONE_NOTE,d.timeZone)?d.timeZone:"UTC"; // label what the server computed, not what was asked
- const p=x=>dur.format(Math.round(x*10)/10)+"%";
+ const p=/** @param {number} x */ x=>dur.format(Math.round(x*10)/10)+"%";
  el("cohort").replaceChildren(...d.participants.map(({id,label,metrics:m,agp})=>{
    const li=document.createElement("li");
    li.textContent=id+" · "+label+": w zakresie "+p(m.percent.inRange)+", poniżej "+p(m.percent.below)+" (<54: "+p(m.percent.veryLow)+"), powyżej "+p(m.percent.above)+
@@ -373,12 +406,14 @@ function showCohort(d){
    return li;
  }));
 }
+/** @param {string} format @param {string} [dataset] */
 async function exportAs(format,dataset){
  // The cohort export shows its result under the cohort, the simulation export under its own buttons.
  const ids=dataset?{msg:"cohortMsg",out:"cohortOut",link:"cohortDownload"}:{msg:"researchMsg",out:"exportOut",link:"exportDownload"};
  const msg=el(ids.msg);msg.hidden=true;
  try{
    const r=await fetch("/api/research/export",{method:"POST",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify(dataset?{role,format,dataset}:{role,format})});
+   /** @type {ExportAnswer} */
    const d=await r.json();
    if(!r.ok){msg.hidden=false;msg.textContent=d.error||"Eksport nie został wykonany.";return;}
    el(ids.out).hidden=false;el(ids.out).textContent=d.body;showResearch(d);
@@ -386,7 +421,7 @@ async function exportAs(format,dataset){
    try{link.href=URL.createObjectURL(new Blob([d.body],{type:d.contentType}));link.download=d.filename;link.hidden=false;}catch{link.hidden=true;}
  }catch{msg.hidden=false;msg.textContent="Brak połączenia z serwerem demo. Eksport nie został wykonany.";}
 }
-el("fhirLink").href="/api/demo/fhir?widok="+({A:"opiekun",B:"rezerwowy",D:"dyzur",R:"badacz"}[role]||"pacjent");
+el("fhirLink").href="/api/demo/fhir?widok="+(/** @type {Record<string, string>} */ ({A:"opiekun",B:"rezerwowy",D:"dyzur",R:"badacz"})[/** @type {string} */ (role)]||"pacjent");
 if(role==="R"){
  el("research").hidden=false;
  // Only pseudonymised metrics in this view: the live cards and the FHIR preview with raw readings stay hidden.
@@ -442,6 +477,7 @@ function calcForm(){
  el("calcOut").replaceChildren();el("calcSrc").textContent="";el("calcMsg").hidden=true;
 }
 function calcInput(){
+ /** @type {Record<string, string|number|boolean>} */
  const input={};
  for(const f of el("calcFields").querySelectorAll("[data-key]")){
   if(f.type==="checkbox"){input[f.dataset.key]=f.checked;continue;}
@@ -452,13 +488,15 @@ function calcInput(){
  return input;
 }
 const num1=new Intl.NumberFormat("pl-PL",{maximumFractionDigits:2});
-function calcLines(type,r){
- const n=x=>num1.format(x);
- if(type==="a1c")return [["Szacowane HbA1c (eA1c)",n(r.eA1c.value)+" % ("+r.eA1c.mmolMol+" mmol/mol)"],["GMI",n(r.gmi.value)+" %"]];
- if(type==="meal")return [["Wymienniki węglowodanowe",n(r.ww.value)+" WW ("+n(r.ww.grams)+" g)"],["Wymienniki białkowo-tłuszczowe",n(r.wbt.value)+" WBT ("+r.wbt.kcal+" kcal)"],["Energia posiłku",r.kcal+" kcal"]];
- if(type==="bmi")return [["BMI",n(r.bmi.value)+" kg/m²"],...(r.who?[["Centyl (WHO 2007)",n(r.who.centile)+" (z = "+n(r.who.z)+")"]]:[]),["Kategoria",r.category]];
- if(type==="egfr")return [["eGFR",r.value+" "+r.unit],["Metoda",r.method],["Kategoria",r.stage]];
- if(type==="kidney")return [["Kategorie",r.g+" "+r.a],["Ryzyko wg KDIGO",r.risk]];
+/** @param {string} type @param {CalcAnswer["result"]} result @returns {[string, string][]} */
+function calcLines(type,result){
+ const n=/** @param {number} x */ x=>num1.format(x);
+ if(type==="a1c"){const r=/** @type {CalcResults["a1c"]} */ (result);return [["Szacowane HbA1c (eA1c)",n(r.eA1c.value)+" % ("+r.eA1c.mmolMol+" mmol/mol)"],["GMI",n(r.gmi.value)+" %"]];}
+ if(type==="meal"){const r=/** @type {CalcResults["meal"]} */ (result);return [["Wymienniki węglowodanowe",n(r.ww.value)+" WW ("+n(r.ww.grams)+" g)"],["Wymienniki białkowo-tłuszczowe",n(r.wbt.value)+" WBT ("+r.wbt.kcal+" kcal)"],["Energia posiłku",r.kcal+" kcal"]];}
+ if(type==="bmi"){const r=/** @type {CalcResults["bmi"]} */ (result);return [["BMI",n(r.bmi.value)+" kg/m²"],...(r.who?[/** @type {[string, string]} */ (["Centyl (WHO 2007)",n(r.who.centile)+" (z = "+n(r.who.z)+")"])]:[]),["Kategoria",/** @type {string} */ (r.category)]];}
+ if(type==="egfr"){const r=/** @type {CalcResults["egfr"]} */ (result);return [["eGFR",r.value+" "+r.unit],["Metoda",r.method],["Kategoria",r.stage]];}
+ if(type==="kidney"){const r=/** @type {CalcResults["kidney"]} */ (result);return [["Kategorie",r.g+" "+r.a],["Ryzyko wg KDIGO",r.risk]];}
+ const r=/** @type {CalcResults["homa"]} */ (result);
  return [["HOMA-IR",n(r.value)]];
 }
 el("calcGo").onclick=async()=>{
@@ -466,21 +504,24 @@ el("calcGo").onclick=async()=>{
  el("calcMsg").hidden=true;el("calcOut").replaceChildren();el("calcSrc").textContent="";el("calcEv").replaceChildren();
  try{
   const res=await fetch("/api/calc/"+type,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify(calcInput())});
+  /** @type {(CalcAnswer & {error?: string})|null} */
   const d=await res.json().catch(()=>null);
   if(type!==calcType)return;
   if(!res.ok){el("calcMsg").hidden=false;el("calcMsg").textContent=d?.error||"Nie udało się obliczyć.";return;}
-  const r=d.result;
+  // A 200 without JSON leaves d null: ans.result then throws and the catch below reports the connection.
+  const ans=/** @type {CalcAnswer} */ (d);
+  const r=/** @type {CalcAnswer["result"] & CalcCommon} */ (ans.result);
   el("calcOut").replaceChildren(...calcLines(type,r).map(([k,v])=>{const li=document.createElement("li");const s=document.createElement("strong");s.textContent=v;li.append(k+": ",s);return li;}));
   const src=r.source||r.eA1c?.source||r.bmi?.source;
-  el("calcSrc").textContent=(d.offline?"Policzone na tym urządzeniu, bez połączenia z serwerem. ":"")+[r.note,r.who?.source||src].filter(Boolean).join(" Źródło: ");
-  el("calcEv").replaceChildren(...(d.evidence||[]).map(e=>{const li=document.createElement("li");li.textContent="Podstawa: "+e.title+" · "+e.kind+" · pewność "+e.certainty+" ("+e.certaintyText+"), sprawdzono "+e.checked+".";return li;}));
+  el("calcSrc").textContent=(ans.offline?"Policzone na tym urządzeniu, bez połączenia z serwerem. ":"")+[r.note,r.who?.source||src].filter(Boolean).join(" Źródło: ");
+  el("calcEv").replaceChildren(...(ans.evidence||[]).map(e=>{const li=document.createElement("li");li.textContent="Podstawa: "+e.title+" · "+e.kind+" · pewność "+e.certainty+" ("+e.certaintyText+"), sprawdzono "+e.checked+".";return li;}));
  }catch{el("calcMsg").hidden=false;el("calcMsg").textContent="Brak połączenia z serwerem.";}
 };
 if(role==="R")el("calcCard").hidden=true;else calcForm();
 // The evidence register is read when the card is first opened.
 let evLoaded=false;
 el("evDetails").ontoggle=()=>{if(!el("evDetails").open||evLoaded)return;evLoaded=true;
- fetch("/api/evidence",{headers:viewHeader}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+ fetch("/api/evidence",{headers:viewHeader}).then(r=>r.ok?r.json():Promise.reject()).then(/** @param {EvidenceAnswer} d */ d=>{
   el("evNote").textContent=d.note+" Stan rejestru: "+d.asOf+". Pewność: PT pełny tekst, S streszczenie lub wyszukiwanie, M do sprawdzenia.";
   el("evList").replaceChildren(...d.entries.map(e=>{const li=document.createElement("li"),t=document.createElement("strong"),st=document.createElement("span"),m=document.createElement("span");
    t.textContent=e.title;st.textContent=e.statement;m.className="ev-meta";
@@ -494,24 +535,27 @@ el("evDetails").ontoggle=()=>{if(!el("evDetails").open||evLoaded)return;evLoaded
 /** @type {Partial<Navigator> & {standalone?: boolean}} */
 const nav=globalThis.navigator||{};
 if(nav.serviceWorker&&!globalThis.glukoWorker)nav.serviceWorker.register("/sw.js").catch(()=>{});
-let installPrompt=null;
+let installPrompt=/** @type {BeforeInstallPromptEvent|null} */ (null);
 const standalone=matchMedia("(display-mode: standalone)").matches||nav.standalone===true;
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=e;el("installCard").hidden=false;el("installBtn").hidden=false;});
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();installPrompt=/** @type {BeforeInstallPromptEvent} */ (e);el("installCard").hidden=false;el("installBtn").hidden=false;});
 addEventListener("appinstalled",()=>{installPrompt=null;el("installCard").hidden=true;});
 el("installBtn").onclick=async()=>{if(!installPrompt)return;const p=installPrompt;installPrompt=null;el("installBtn").hidden=true;await p.prompt();};
 if(!standalone&&!globalThis.glukoWorker&&/iPhone|iPad|iPod/.test(nav.userAgent||"")){el("installCard").hidden=false;
  el("installText").textContent="Na iPhonie: w Safari stuknij Udostępnij, potem „Do ekranu początkowego”. Bez połączenia działają tylko kalkulatory; odczyty, alerty, wiadomości i ZRM wymagają sieci.";}
 // Messages: the server decides what each view may see and write; the page shows it and says what each state means.
 const chatTime=new Intl.DateTimeFormat("pl-PL",{timeStyle:"short",timeZone:"Europe/Warsaw"});
-let chatChannel=null,chatData=null,chatList=[],chatBusy=false;
+let chatChannel=/** @type {string|null} */ (null),chatData=/** @type {ChatChannel|null} */ (null),chatList=/** @type {ChatTab[]} */ ([]),chatBusy=false;
+/** @param {string} path @param {object} [body] @returns {Promise<any>} JSON as the server sent it */
 const chatJson=(path,body)=>fetch(path,{method:body?"POST":"GET",cache:"no-store",headers:body?{...viewHeader,"Content-Type":"application/json"}:viewHeader,
  body:body?JSON.stringify({...body,role}):undefined}).then(async r=>{const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.error||"Nie udało się.");return d;});
+/** @param {ChatMessageView} m */
 function chatState(m){
  if(m.status==="blocked")return "Nie wysłano: "+m.reasons.join(", ")+". Takich danych nie udostępniamy w grupie.";
  if(m.status==="review")return "Czeka na moderatora ("+m.reasons.join(", ")+"). Nikt poza moderatorem jej nie widzi.";
  if(m.status==="rejected")return "Moderator nie dopuścił wiadomości.";
  return "Zapisana "+chatTime.format(m.at)+(m.readBy.length?" · przeczytali: "+m.readBy.join(", "):"");
 }
+/** @param {string} text */
 function chatShowError(text){el("chatMsg").hidden=!text;el("chatMsg").textContent=text||"";}
 function renderChatTabs(){
  el("chatTabs").replaceChildren(...chatList.map(c=>{const b=document.createElement("button");b.className="secondary";b.id="chat-"+c.id;
@@ -519,6 +563,7 @@ function renderChatTabs(){
   const extra=c.pending?c.pending:c.unread;if(extra){const n=document.createElement("span");n.className="n";n.textContent=String(extra);b.append(n);}
   b.onclick=()=>{chatChannel=c.id;chatShowError("");renderChatTabs();loadChannel();};return b;}));
 }
+/** @param {ChatChannel} v */
 function renderChannel(v){
  chatData=v;
  el("chatNote").hidden=!v.note;el("chatNote").textContent=v.note||"";
@@ -526,7 +571,7 @@ function renderChannel(v){
  const parent=v.moderated&&(role==="A"||role==="B");
  el("chatConsent").hidden=!parent;
  if(parent){const on=v.consent?.granted===true;
-  el("chatConsentText").textContent=on?"Zgoda na grupę: tak ("+v.consent.byName+")":"Zgoda na grupę: brak";
+  el("chatConsentText").textContent=on?"Zgoda na grupę: tak ("+/** @type {NonNullable<ChatChannel["consent"]>} */ (v.consent).byName+")":"Zgoda na grupę: brak";
   el("chatConsentBtn").textContent=on?"Wycofaj zgodę":"Wyrażam zgodę";el("chatConsentBtn").onclick=()=>chatAct("/api/chat/consent",{granted:!on});}
  el("chatList").replaceChildren(...v.messages.map(m=>{const li=document.createElement("li");li.dataset.status=m.status;if(m.from===chatSelf())li.className="mine";
   const who=document.createElement("p");who.className="chat-who";who.textContent=m.fromName;
@@ -538,7 +583,8 @@ function renderChannel(v){
    li.append(box);}
   return li;}));
  el("chatList").scrollTop=1e9;
- if(v.count!=null&&!v.messages.length&&v.role==="peek")el("chatNote").textContent=v.note+" Wiadomości: "+v.count+".";
+ const count=/** @type {{count?: number}} */ (v).count; // only a peek gets the count
+ if(count!=null&&!v.messages.length&&v.role==="peek")el("chatNote").textContent=v.note+" Wiadomości: "+count+".";
  const last=Math.max(0,...v.messages.filter(m=>m.status==="delivered").map(m=>m.id));
  const seen=chatList.find(c=>c.id===v.id);
  if(v.role==="member"&&seen?.unread)chatJson("/api/chat/"+v.id+"/read",{upTo:last}).then(()=>loadChat(false)).catch(()=>{});
@@ -546,16 +592,18 @@ function renderChannel(v){
 function chatSelf(){return role??"P";}
 function loadChannel(){
  const id=chatChannel;if(!id)return Promise.resolve();
- return chatJson("/api/chat/"+id).then(v=>{if(id===chatChannel)renderChannel(v);}).catch(e=>chatShowError(e.message));
+ return chatJson("/api/chat/"+id).then(/** @param {ChatChannel} v */ v=>{if(id===chatChannel)renderChannel(v);}).catch(e=>chatShowError(e.message));
 }
 function loadChat(withChannel=true){
- return chatJson("/api/chat").then(d=>{chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
+ return chatJson("/api/chat").then(/** @param {{channels: ChatTab[]}} d */ d=>{chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
   renderChatTabs();if(withChannel)return loadChannel();}).catch(()=>{});
 }
+/** @param {string} path @param {object} body */
 async function chatAct(path,body){
  if(chatBusy)return;chatBusy=true;chatShowError("");
- try{const d=await chatJson(path,body);if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
- catch(e){chatShowError(e.message);}finally{chatBusy=false;}
+ try{/** @type {{message?: unknown, channel: ChatChannel}} */
+  const d=await chatJson(path,body);if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
+ catch(e){chatShowError(/** @type {Error} */ (e).message);}finally{chatBusy=false;}
 }
 el("chatSend").onclick=async()=>{
  const text=el("chatText").value;if(!text.trim())return;
@@ -567,25 +615,30 @@ if(role!=="R"){sync();setInterval(tick,100);}
 const kmFmt=new Intl.NumberFormat("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1});
 const clock=new Intl.DateTimeFormat("pl-PL",{timeStyle:"medium",timeZone:"Europe/Warsaw"});
 let zrmPlace="dom",zrmSeen=0,zrmAsked=0,zrmBusy=false;
+/** @type {Record<string, [string, string]>} */
 const ZRM_ACTIONS={prepare:["/api/zrm/prepare","Przygotuj zgłoszenie (symulacja)"],handover:["/api/zrm/handover","Przekaż dyspozytorowi (symulacja)"],"dispatcher-accept":["/api/zrm/dispatcher-accept","Pokaz: dyspozytor przyjął"]};
+/** @param {string} tag @param {Record<string, string|number>} attrs @param {string} [text] */
 function svgEl(tag,attrs,text){const e=document.createElementNS(SVG_NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(text!=null)e.textContent=text;return e;}
+/** @param {PlacesAnswer} d */
 function renderPlaces(d){
  el("zrmPlaces").replaceChildren(...d.positions.map(p=>{const b=document.createElement("button");b.className="secondary";b.id="place-"+p.id;b.textContent=p.name;
   b.setAttribute("aria-pressed",String(p.id===zrmPlace));b.onclick=()=>{zrmPlace=p.id;loadPlaces();};return b;}));
- const X=v=>5+v*9,Y=v=>95-v*9,nodes=[];
+ const X=/** @param {number} v */ v=>5+v*9,Y=/** @param {number} v */ v=>95-v*9,nodes=/** @type {Element[]} */ ([]);
  // Labels of points near the right edge go to their left, so they stay inside the map.
+ /** @param {{x: number, y: number}} p @param {number} dy @param {string} t */
  const label=(p,dy,t)=>svgEl("text",p.x>6.5?{x:X(p.x)-3,y:Y(p.y)+dy,"text-anchor":"end"}:{x:X(p.x)+3,y:Y(p.y)+dy},t);
  for(let i=0;i<=10;i+=2)nodes.push(svgEl("line",{class:"grid",x1:X(i),y1:Y(0),x2:X(i),y2:Y(10)}),svgEl("line",{class:"grid",x1:X(0),y1:Y(i),x2:X(10),y2:Y(i)}));
  for(const p of d.zrm)nodes.push(svgEl("rect",{class:"zrm",x:X(p.x)-2,y:Y(p.y)-2,width:4,height:4}),label(p,1,p.name));
  for(const p of d.clinics)nodes.push(svgEl("circle",{class:"clinic",cx:X(p.x),cy:Y(p.y),r:1.8}),label(p,1,p.short||p.name));
  nodes.push(svgEl("circle",{class:"me",cx:X(d.position.x),cy:Y(d.position.y),r:2.4}),label(d.position,d.position.y<3?-3:5,d.position.name));
  el("zrmMap").replaceChildren(...nodes);
- const li=t=>{const e=document.createElement("li");e.textContent=t;return e;};
+ const li=/** @param {string} t */ t=>{const e=document.createElement("li");e.textContent=t;return e;};
  el("zrmStations").replaceChildren(...d.zrm.map(p=>li(p.name+" · "+kmFmt.format(p.km)+" km")));
  el("zrmClinics").replaceChildren(...d.clinics.map(p=>li(p.name+" · "+kmFmt.format(p.km)+" km · "+(p.openNow?"otwarta teraz":"zamknięta teraz")+" ("+p.hours+")")));
  el("zrmNote").textContent=d.note+" "+d.town+".";
 }
-function loadPlaces(){const want=zrmPlace;return fetch("/api/places?miejsce="+encodeURIComponent(want),{headers:viewHeader}).then(r=>r.ok?r.json():null).then(d=>{if(d&&want===zrmPlace)renderPlaces(d);}).catch(()=>{});}
+function loadPlaces(){const want=zrmPlace;return fetch("/api/places?miejsce="+encodeURIComponent(want),{headers:viewHeader}).then(r=>r.ok?r.json():null).then(/** @param {PlacesAnswer|null} d */ d=>{if(d&&want===zrmPlace)renderPlaces(d);}).catch(()=>{});}
+/** @param {ZrmAnswer} z */
 function renderZrm(z){
  el("zrmCase").hidden=!z.open;el("zrmCase").dataset.phase=z.phase;
  if(!z.open)return;
@@ -605,15 +658,17 @@ function renderZrm(z){
 }
 function loadZrm(){
  const id=++zrmAsked;
- return fetch("/api/zrm",{cache:"no-store",headers:viewHeader}).then(r=>r.ok?r.json():null).then(z=>{if(z&&id>zrmSeen){zrmSeen=id;renderZrm(z);}}).catch(()=>{});
+ return fetch("/api/zrm",{cache:"no-store",headers:viewHeader}).then(r=>r.ok?r.json():null).then(/** @param {ZrmAnswer|null} z */ z=>{if(z&&id>zrmSeen){zrmSeen=id;renderZrm(z);}}).catch(()=>{});
 }
+/** @param {string} path @param {string|null} run */
 async function zrmAct(path,run){
  if(zrmBusy)return;zrmBusy=true;el("zrmMsg").hidden=true;
  try{
   const res=await fetch(path,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify({run,role,place:zrmPlace})});
+  /** @type {(ZrmAnswer & {error?: string})|null} */
   const d=await res.json().catch(()=>null);
   if(!res.ok){el("zrmMsg").hidden=false;el("zrmMsg").textContent=d?.error||"Nie udało się.";}
-  else{zrmSeen=++zrmAsked;renderZrm(d);}
+  else{zrmSeen=++zrmAsked;renderZrm(/** @type {ZrmAnswer} */ (d));} // null throws: reported as no connection
  }catch{el("zrmMsg").hidden=false;el("zrmMsg").textContent="Brak połączenia z serwerem.";}
  finally{zrmBusy=false;}
 }

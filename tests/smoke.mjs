@@ -313,9 +313,10 @@ Date.now=original;
 console.log('PASS: JS, login, origin, isolation, two views, atomic acceptance, separate contact, restart, scanner and synthetic FHIR');
 
 const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
+// Like a browser, the fake element keeps attribute values as text.
 const elements=new Map();
 const get=id=>{
- if(!elements.has(id))elements.set(id,{dataset:{},attributes:{},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...nodes){this.children=nodes;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}}});
+ if(!elements.has(id))elements.set(id,{dataset:{},attributes:{},setAttribute(k,v){this.attributes[k]=String(v);},replaceChildren(...nodes){this.children=nodes;},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}}});
  return elements.get(id);
 };
 let callback; let reduced=false;
@@ -354,14 +355,14 @@ assert.equal(get("value").textContent,108);
 assert.equal(get("sampleMarkers").children.length,2);
 assert.match(get("history").attributes.d,/ C/);
 callback(110);
-assert.equal(get("point").attributes.cx,42);
+assert.equal(get("point").attributes.cx,"42");
 callback(220);
-assert.equal(get("point").attributes.cx,50);
+assert.equal(get("point").attributes.cx,"50");
 reduced=true;
 vm.runInContext('plot({run:"x",samples:[109,108,106],totalSamples:23})',ctx);
-assert.equal(get("point").attributes.cx,66);
+assert.equal(get("point").attributes.cx,"66");
 vm.runInContext('plot({run:"y",samples:[109],totalSamples:23})',ctx);
-assert.equal(get("point").attributes.cx,34);
+assert.equal(get("point").attributes.cx,"34");
 assert.equal(get("sampleMarkers").children.length,1);
 console.log("PASS: SVG tweens between confirmed samples only, exact numeric value, reduced motion and reset");
 const roleView=vm.createContext({
