@@ -21,6 +21,22 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
 
+  browsers:
+    # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
+    name: Przeglądarki (Chromium i WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium webkit
+      - run: node tests/browsers.mjs
+        env:
+          BROWSERS: chromium,webkit
+
   smoke:
     name: Smoke tests (Node 24)
     runs-on: ubuntu-latest

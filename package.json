@@ -5,6 +5,7 @@
     "typecheck": "tsc -p . && tsc -p client && tsc -p worker && tsc -p pwa"
   },
   "devDependencies": {
+    "playwright": "1.63.0",
     "typescript": "7.0.2"
   }
 }

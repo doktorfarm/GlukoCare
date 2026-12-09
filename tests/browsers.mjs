@@ -1,0 +1,174 @@
+// The app in real browsers: Chromium and WebKit (the engine of Safari and of every browser on iPhone), each against its
+// own fresh local.mjs. Usage: node tests/browsers.mjs            (Chromium only)
+//                             BROWSERS=chromium,webkit node tests/browsers.mjs
+// Needs the dev package playwright and its browsers (CI: npx playwright install --with-deps chromium webkit).
+// ONLY=<part of a title> runs just the matching scenarios.
+// Every scenario uses fictional data only, and every page must stay free of script errors.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {chromium,webkit,devices} from 'playwright';
+import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+
+const ENGINES={chromium:{type:chromium,device:{viewport:{width:390,height:844}}},webkit:{type:webkit,device:devices['iPhone 13']}};
+const wanted=(process.env.BROWSERS||'chromium').split(',').map(s=>s.trim()).filter(Boolean);
+for(const name of wanted)if(!ENGINES[name])throw new Error('Nieznana przeglądarka: '+name+' (chromium, webkit)');
+const root=new URL('../',import.meta.url);
+
+/** Starts local.mjs on a free-enough port and resolves once it listens. @param {number} port */
+function server(port){
+  return new Promise((resolve,reject)=>{
+    const child=spawn(process.execPath,['local.mjs'],{cwd:root,env:{...process.env,PORT:String(port),NODE_NO_WARNINGS:'1'},stdio:['ignore','pipe','inherit']});
+    child.stdout.on('data',d=>{if(String(d).includes('GlukoCare demo'))resolve(child);});
+    child.on('exit',code=>reject(new Error('local.mjs zakończył się kodem '+code)));
+  });
+}
+
+/** One scenario in one browser: a context with the engine's phone, pages that collect script errors. */
+async function scenario(engine,base,title,run,child){
+  const {type,device}=ENGINES[engine];
+  const browser=await type.launch();
+  const ctx=await browser.newContext({...device});
+  const errors=[];
+  /** Collects the page's script errors. @param {import('playwright').Page} p @param {string} view */
+  const watch=(p,view)=>{
+    p.on('pageerror',e=>errors.push(title+' '+view+': '+e.message));
+    // The browser also logs every refused or offline request as an error; those are expected here (validation,
+    // offline), so only other console errors count.
+    p.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource'))errors.push(title+' '+view+' console: '+m.text());});
+    return p;
+  };
+  /** @param {string} [view] */
+  const open=async(view='')=>{
+    const p=watch(await ctx.newPage(),view);
+    await p.goto(base+'/'+(view?'?widok='+view:''));
+    return p;
+  };
+  const started=Date.now();
+  // stop(): the server goes away for real (connection refused), as when the phone loses the network or the server is down.
+  const stop=()=>new Promise(resolve=>{child.once('exit',resolve);child.kill();});
+  try{await run({open,ctx,stop,watch});}
+  catch(e){throw new Error('['+engine+'] '+title+': '+e.message);}
+  finally{await browser.close();}
+  if(errors.length)throw new Error('['+engine+'] '+title+': script errors: '+errors.join(' | '));
+  console.log('  ok '+title+' ('+((Date.now()-started)/1000).toFixed(1)+' s)');
+}
+const text=(p,sel)=>p.locator(sel).first().textContent();
+
+// The hosted copy (what GitHub Pages publishes): the server runs inside the page. Served as static files, like Pages.
+let hostedBase=null;
+function hosted(){
+  if(hostedBase)return hostedBase;
+  execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8']};
+  const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
+    if(!f){res.writeHead(404).end();return;}
+    res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
+  srv.listen(8790,'127.0.0.1');srv.unref();
+  return hostedBase='http://127.0.0.1:8790';
+}
+
+const SCENARIOS={
+  // Patient starts, the alert reaches A, A takes it and records contact; the patient sees who owns the case.
+  async 'alert: pacjent → opiekun A → kontakt'({open}){
+    const patient=await open(),carer=await open('opiekun');
+    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
+    // The patient's page reads the state on its own schedule (every 0.4 s), so wait for it rather than assume it.
+    await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:5000});
+    await carer.click('#primary');
+    await patient.waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
+    await carer.waitForFunction(()=>document.getElementById('primary').textContent==='Potwierdź kontakt demo');
+    await carer.click('#primary');
+    await patient.waitForFunction(()=>document.getElementById('owner').dataset.state==='closed',null,{timeout:10000});
+    assert.match(await text(patient,'#owner'),/kontakt potwierdzony przez opiekuna A/);
+  },
+  async 'kalkulatory: HbA1c, BMI dziecka, błąd walidacji'({open}){
+    const p=await open();
+    await p.waitForSelector('#calc-a1c');
+    await p.fill('#cf-meanGlucose','154');await p.click('#calcGo');await p.waitForSelector('#calcOut li');
+    assert.match(await text(p,'#calcOut'),/7 %/);
+    await p.click('#calc-bmi');await p.fill('#cf-weightKg','31,2');await p.fill('#cf-heightCm','140');await p.fill('#cf-ageYears','10');await p.selectOption('#cf-sex','M');
+    await p.click('#calcGo');await p.waitForFunction(()=>document.querySelectorAll('#calcOut li').length===3);
+    assert.match(await text(p,'#calcOut'),/Centyl \(WHO 2007\)/);
+    await p.click('#calc-egfr');await p.fill('#cf-creatinine','1');await p.click('#calcGo');await p.waitForSelector('#calcMsg:not([hidden])');
+    assert.match(await text(p,'#calcMsg'),/wiek/);
+  },
+  async 'wiadomości: rodzic → pacjentka, zgoda, moderacja, blokada numeru'({open}){
+    const a=await open('opiekun');await a.waitForSelector('#chatTabs button');
+    await a.fill('#chatText','Obiad o 14, pamiętaj o pomiarze.');await a.click('#chatSend');
+    const p=await open();await p.waitForFunction(()=>/Obiad o 14/.test(document.getElementById('chatList').textContent),null,{timeout:10000});
+    await a.click('#chat-grupa');await a.waitForSelector('#chatConsent:not([hidden])');await a.click('#chatConsentBtn');
+    await a.waitForFunction(()=>/tak/.test(document.getElementById('chatConsentText').textContent));
+    await p.click('#chat-grupa');await p.waitForSelector('#chatCompose:not([hidden])',{timeout:10000});
+    await p.fill('#chatText','Ile jednostek bierzesz do pizzy?');await p.click('#chatSend');await p.waitForSelector('#chatList li[data-status="review"]');
+    await p.fill('#chatText','mój numer 600 700 800');await p.click('#chatSend');await p.waitForSelector('#chatList li[data-status="blocked"]');
+    const d=await open('dyzur');await d.waitForSelector('#chat-grupa');await d.click('#chat-grupa');await d.waitForSelector('.chat-mod button');
+    await d.click('.chat-mod button:has-text("Dopuść")');
+    await p.waitForSelector('#chatList li[data-status="delivered"]',{timeout:10000});
+  },
+  // Desk without contact, then the simulated ZRM steps; handing over is not acceptance and the case stays open.
+  async 'ZRM: dyżur bez kontaktu → zgłoszenie → brak potwierdzenia'({open}){
+    const d=await open('dyzur');await d.waitForSelector('#zrmStations li');
+    await d.click('#place-basen');await d.waitForFunction(()=>/Południe/.test(document.querySelector('#zrmStations li').textContent));
+    const p=await open();await p.waitForSelector('#goDeskFail:not([disabled])');await p.click('#goDeskFail');
+    await d.waitForSelector('#zrm-prepare',{timeout:40000});await d.click('#zrm-prepare');
+    await d.waitForSelector('#zrm-handover');await d.click('#zrm-handover');
+    await d.waitForSelector('#zrm-dispatcher-accept');
+    assert.match(await text(d,'#zrmText'),/Przekazanie nie oznacza przyjęcia/);
+    await d.waitForFunction(()=>document.getElementById('zrmCase').dataset.phase==='no_confirmation',null,{timeout:25000});
+    assert.match(await text(d,'#zrmText'),/Sprawa pozostaje otwarta/);
+  },
+  async 'badania: kohorta i AGP, eksport pod pseudonimem'({open}){
+    const r=await open('badacz');
+    await r.waitForFunction(()=>document.querySelectorAll('#cohort svg.agp').length===4,null,{timeout:10000});
+    assert.equal(await r.isVisible('#readingCard'),false,'the researcher never sees live readings');
+    const chart=r.locator('#cohort svg.agp').first(),box=await chart.boundingBox();
+    await chart.click({position:{x:Math.round(box.width*0.6),y:Math.round(box.height/2)}});
+    assert.match(await text(r,'.agp-readout'),/mediana \d+/);
+    await r.click('#exportCohort');await r.waitForSelector('#cohortOut:not([hidden])');
+    assert.match(await text(r,'#cohortOut'),/^pseudonym,synthetic/);
+    await r.waitForFunction(()=>/eksport CSV/.test(document.getElementById('audit').textContent));
+  },
+  async 'wersja hostowana (Pages): alert i kalkulator w samej przeglądarce'({ctx,watch}){
+    const base=hosted();
+    const patient=watch(await ctx.newPage(),'pacjent');await patient.goto(base+'/#pacjent');
+    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:20000});
+    await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
+    await patient.waitForFunction(()=>/22,9/.test(document.getElementById('calcOut').textContent),null,{timeout:10000});
+    const carer=watch(await ctx.newPage(),'opiekun');await carer.goto(base+'/#opiekun');
+    assert.equal(await carer.locator('#calcTabs button').count(),6);
+  },
+  // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never
+  // answered from a cache. The server is stopped for real, the same way in every engine.
+  async 'bez serwera: strona z pamięci, kalkulator na urządzeniu'({open,stop}){
+    const p=await open();
+    await p.evaluate(()=>navigator.serviceWorker.ready);await p.reload();
+    await p.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:10000});
+    await stop();
+    const [status,offline]=await p.evaluate(async()=>{const r=await fetch('/api/calc/bmi',{method:'POST',headers:{'Content-Type':'application/json','X-GlukoCare-View':'P'},body:JSON.stringify({weightKg:70,heightCm:175})});return [r.status,r.headers.get('X-GlukoCare-Offline')];});
+    assert.deepEqual([status,offline],[200,'1']);
+    const live=await p.evaluate(async()=>{try{const r=await fetch('/api/state',{headers:{'X-GlukoCare-View':'P'}});return r.status;}catch{return 'network error';}});
+    assert.equal(live,'network error','live data must not come from a cache');
+    await p.reload();assert.match(await p.title(),/GlukoCare/);
+    // And through the page itself: the calculator answers and says it was computed on this device.
+    await p.waitForSelector('#calc-bmi');await p.click('#calc-bmi');await p.fill('#cf-weightKg','70');await p.fill('#cf-heightCm','175');await p.click('#calcGo');
+    await p.waitForFunction(()=>/Policzone na tym urządzeniu/.test(document.getElementById('calcSrc').textContent),null,{timeout:10000});
+  },
+};
+
+let port=8800,failed=0,ran=0;
+for(const engine of wanted){
+  console.log(engine+':');
+  for(const [title,run] of Object.entries(SCENARIOS).filter(([t])=>!process.env.ONLY||t.includes(process.env.ONLY))){
+    // A fresh server per scenario: the demo state is one account, so scenarios must not inherit each other's state.
+    const child=await server(port++);ran++;
+    try{await scenario(engine,'http://127.0.0.1:'+(port-1),title,run,child);}
+    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,4).join(' / '));}
+    finally{if(child.exitCode===null&&child.signalCode===null)child.kill();}
+  }
+}
+if(failed){console.log(failed+' scenario(s) failed');process.exit(1);}
+console.log('PASS: browsers ('+wanted.join(', ')+'): '+ran+' scenario runs, no script errors');
