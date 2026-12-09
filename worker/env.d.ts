@@ -14,7 +14,14 @@ interface D1Database {
   /** Cloudflare D1 sessions: reads after writes see them. Missing in the local and hosted databases. */
   withSession?(constraint: string): D1Database;
 }
-interface Env { DB?: D1Database }
+interface Env {
+  DB?: D1Database;
+  /** "access" on Cloudflare (wrangler.toml): only Cloudflare Access tokens sign in. Unset for the private demo host. */
+  AUTH?: string;
+  /** The Cloudflare Access team name (<team>.cloudflareaccess.com) and the application's AUD tag. */
+  ACCESS_TEAM?: string;
+  ACCESS_AUD?: string;
+}
 
 /** One row of `demo` (drizzle/0000–0005): the run of the alert demo. Times are ms since epoch. */
 interface DemoRow {

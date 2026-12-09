@@ -7,6 +7,7 @@ import {ZrmError,POSITIONS,positionOf,nearest,zrmView,zrmPrepare,zrmHandOver,zrm
 import {SW_SOURCE} from "../lib/sw-source.mjs";
 import {CLIENT_SCRIPT} from "../lib/client-script.mjs";
 import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
+import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
@@ -433,7 +434,16 @@ async function handle(request,env){
     if(request.method!=="GET"&&request.method!=="HEAD")return error("Nieobsługiwana metoda.",405);
     return PWA_FILES[u.pathname]();
   }
-  const owner=request.headers.get("oai-authenticated-user-id");
+  // Who is asking. On Cloudflare (AUTH="access" in wrangler.toml) only a token signed by Cloudflare Access counts, and the
+  // header of the private demo host is ignored. Elsewhere that host (and local.mjs) sets the header after its own sign-in.
+  /** @type {string|null} */
+  let owner;
+  if(env.AUTH==="access"){
+    if(!validTeam(env.ACCESS_TEAM)||!validAud(env.ACCESS_AUD))return error("Logowanie nie jest skonfigurowane.",503);
+    try{owner=await accessOwner(request,{team:env.ACCESS_TEAM,aud:env.ACCESS_AUD});}
+    catch(e){if(e instanceof AccessUnavailable)return error("Logowanie jest chwilowo niedostępne. Spróbuj za chwilę.",503);throw e;}
+  }else if(env.AUTH!=null)return error("Logowanie nie jest skonfigurowane.",503);
+  else owner=request.headers.get("oai-authenticated-user-id");
   if(!owner) return error("Zaloguj się do prywatnego demo.",401);
   if(u.pathname==="/"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
@@ -587,7 +597,7 @@ async function handle(request,env){
 }
 export default {async fetch(/** @type {Request} */ request,/** @type {Env} */ env){try{return await handle(request,env);}catch{return error("Serwer demo jest chwilowo niedostępny.",503);}}};
 const page=String.raw`<!doctype html>
-<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>GlukoCare • Na żywo</title>
 <style>
 :root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}

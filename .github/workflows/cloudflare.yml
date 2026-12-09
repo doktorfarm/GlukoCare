@@ -1,0 +1,56 @@
+name: Cloudflare (wdrożenie)
+
+# Deploying is a separate decision by the owner (CLAUDE.md), so this runs only by hand:
+# Actions → Cloudflare (wdrożenie) → Run workflow. docs/cloudflare.md lists what to set up first.
+# Settings come from the repository: the secret CLOUDFLARE_API_TOKEN and the variables CLOUDFLARE_ACCOUNT_ID,
+# CLOUDFLARE_D1_ID, CLOUDFLARE_ACCESS_TEAM and CLOUDFLARE_ACCESS_AUD. None of them is written to the repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, migrate D1 and deploy the worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A GitHub environment, so the owner can require an approval before each run (Settings → Environments).
+    environment: cloudflare
+    env:
+      WRANGLER: wrangler@4.172.1
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      D1_ID: ${{ vars.CLOUDFLARE_D1_ID }}
+      ACCESS_TEAM: ${{ vars.CLOUDFLARE_ACCESS_TEAM }}
+      ACCESS_AUD: ${{ vars.CLOUDFLARE_ACCESS_AUD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node tests/smoke.mjs
+      - run: node tests/edges.mjs
+      - run: node tests/access.mjs
+      - run: node tests/requests.mjs
+      - name: Check the repository settings
+        run: |
+          fail=0
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Brak sekretu CLOUDFLARE_API_TOKEN."; fail=1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::CLOUDFLARE_ACCOUNT_ID: 32 znaki szesnastkowe."; fail=1; }
+          [[ "$D1_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "::error::CLOUDFLARE_D1_ID: identyfikator bazy D1 (UUID)."; fail=1; }
+          [[ "$ACCESS_TEAM" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || { echo "::error::CLOUDFLARE_ACCESS_TEAM: sama nazwa zespołu, bez .cloudflareaccess.com."; fail=1; }
+          [[ "$ACCESS_AUD" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::CLOUDFLARE_ACCESS_AUD: tag AUD aplikacji Access (64 znaki)."; fail=1; }
+          exit $fail
+      - name: Point wrangler.toml at the D1 database
+        run: sed -i "s/^database_id = \"00000000-0000-0000-0000-000000000000\"$/database_id = \"$D1_ID\"/" wrangler.toml && grep -q "$D1_ID" wrangler.toml
+      - name: Build without deploying (catches a bundling error before anything changes)
+        run: npx --yes "$WRANGLER" deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+      - name: Apply new migrations (drizzle/) to D1
+        run: npx --yes "$WRANGLER" d1 migrations apply DB --remote
+      - name: Deploy
+        run: npx --yes "$WRANGLER" deploy --var "ACCESS_TEAM:$ACCESS_TEAM" --var "ACCESS_AUD:$ACCESS_AUD"

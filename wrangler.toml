@@ -1,0 +1,19 @@
+# Cloudflare Workers configuration for the demo. Deploying is a separate decision of the owner (CLAUDE.md): it runs only
+# by hand from .github/workflows/cloudflare.yml. Nothing in this file is secret; docs/cloudflare.md lists the steps.
+name = "glukocare"
+main = "worker/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+# Only people let in by Cloudflare Access sign in (lib/access.mjs). ACCESS_TEAM and ACCESS_AUD come from the GitHub
+# repository variables at deployment; without them every address answers "Logowanie nie jest skonfigurowane."
+AUTH = "access"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "glukocare-demo"
+# Replaced at deployment by the CLOUDFLARE_D1_ID repository variable; this all-zero id matches no database.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "drizzle"
