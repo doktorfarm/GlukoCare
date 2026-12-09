@@ -159,6 +159,16 @@ Skrypt strony jest w `client/app.js` i też jest sprawdzany w trybie `strict` (`
 ## Testy na GitHubie
 Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs`, `node tests/client.mjs`, `node tests/requests.mjs`, sprawdzanie typów (`npm run typecheck`) i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
+Osobne zadanie „Przeglądarki (Chromium i WebKit)” uruchamia `tests/browsers.mjs`: prawdziwe przeglądarki, każdy scenariusz na świeżym `local.mjs`. Scenariusze: obieg alertu od pacjenta do kontaktu opiekuna A, kalkulatory, wiadomości z moderacją, ZRM po dyżurze bez kontaktu, badania z AGP, praca bez serwera (service worker) i wersja hostowana z Pages. WebKit to silnik Safari i każdej przeglądarki na iPhonie; uruchamiamy go w widoku iPhone'a 13. To nadal emulacja, nie prawdziwy telefon. Lokalnie (potrzebny pakiet deweloperski `playwright` i jego przeglądarki):
+
+```sh
+npm ci --ignore-scripts
+npx playwright install chromium webkit
+BROWSERS=chromium,webkit node tests/browsers.mjs
+```
+
+`ONLY=<fragment nazwy>` uruchamia tylko pasujące scenariusze.
+
 ## Pliki
 - `worker/index.js`: interfejs (HTML i CSS), API i stan obiegu.
 - `client/app.js`: skrypt strony; `client/build.mjs` kopiuje go do `lib/client-script.mjs`.
