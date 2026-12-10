@@ -87,6 +87,10 @@ const SCENARIOS={
     await carer.click('#primary');
     await patient.waitForFunction(()=>document.getElementById('owner').dataset.state==='closed',null,{timeout:10000});
     assert.match(await text(patient,'#owner'),/kontakt potwierdzony przez opiekuna A/);
+    // The case history: take-over and contact as two rows, closed, and never called help.
+    await patient.click('#caseShow');await patient.waitForSelector('#caseOut:not([hidden])');
+    assert.match(await text(patient,'#caseStatus'),/To nie jest potwierdzenie udzielenia pomocy/);
+    assert.equal(await patient.locator('#caseRows li').count(),4);assert.equal(await patient.isVisible('#casePrint'),true);
   },
   // The presenter page: four frames of the same app on one screen. The alert started in the patient column reaches A's
   // column, A takes it there, and every other column shows the same owner; framed pages have no header or tabs.
