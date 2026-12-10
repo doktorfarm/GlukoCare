@@ -10,6 +10,7 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
+import {caseReport} from "../lib/case-report.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -490,6 +491,11 @@ async function handle(request,env){
     try { return await chat(request,u,view,db,owner,now); }
     catch(e){ if(e instanceof ChatError)return error(e.message,e.status); throw e; }
   }
+  // Case history for the "Przebieg sprawy" card and its printout (lib/case-report.mjs); same views as the live state.
+  if(u.pathname==="/api/demo/report" && request.method==="GET"){
+    const no=denied(view,"live");if(no)return no;
+    return json(caseReport(stateOf(await get(),now),now));
+  }
   if(u.pathname==="/api/demo/fhir" && request.method==="GET"){
     const no=denied(view,"live");if(no)return no;
     return Response.json(fhirBundle(response(await get(),now)),{
@@ -728,10 +734,12 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .chat-compose{display:flex;gap:8px;align-items:flex-end}.chat-compose textarea{flex:1;min-height:48px;max-height:140px;padding:10px;border-radius:12px;border:1px solid var(--edge);background:#0b0a18;color:var(--text);font:inherit;resize:vertical}
 .chat-mod{display:flex;gap:6px;margin-top:6px}.chat-mod button{min-height:40px;padding:6px 12px}
 .chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
+.case-rows{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:.875rem}.case-rows li{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:9px;border-bottom:1px solid var(--line);padding:5px 0}.case-rows time{font-variant-numeric:tabular-nums;color:var(--muted)}.case-notes{margin:10px 0 0;padding-left:18px;font-size:.8125rem;color:var(--muted);line-height:1.45}
+@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
 /* All roles on one screen (/razem): the link shows on wide screens only; a page inside it (?osadzony=1) drops the chrome the column heading already gives. */
 .allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}
-html[data-embedded] :is(header,.intro,.tabs,.allroles,#calcCard,#evCard,#installCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
+html[data-embedded] :is(header,.intro,.tabs,.allroles,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
@@ -770,6 +778,9 @@ html[data-embedded] :is(header,.intro,.tabs,.allroles,#calcCard,#evCard,#install
 <p class="demo-timer" id="demoTimer" hidden></p><p class="network" id="network" role="status" hidden></p><div class="actions" id="actions"><button id="primary" hidden></button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="serverLoss" class="secondary" hidden>Symuluj brak serwera (8 s)</button><button id="failedContact" class="secondary" hidden>Nie udało się skontaktować</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button></div>
 <div id="showTimeline" hidden><h3>Oś zdarzeń</h3><ol class="timeline" id="timeline"></ol></div>
 <ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
+<section class="card casecard" id="caseCard" aria-label="Przebieg sprawy" hidden><h2>Przebieg sprawy</h2><p class="sub">Każdy krok osobno: alert, przekazanie, przejęcie, próba kontaktu i wynik. Do omówienia pokazu albo zapisania jako PDF.</p>
+<div class="actions"><button id="caseShow" class="secondary">Pokaż przebieg sprawy</button><button id="casePrint" class="secondary" hidden>Drukuj albo zapisz jako PDF</button></div>
+<div id="caseOut" hidden><p class="owner" id="caseStatus"></p><p class="sub" id="caseMeta"></p><ol class="case-rows" id="caseRows"></ol><ul class="case-notes" id="caseNotes"></ul></div><p class="sub" id="caseMsg" role="alert" hidden></p></section>
 <section class="scanner" id="scanner" data-signal="idle" aria-label="Skaner sygnału demonstracyjnego">
 <div><span class="scanner-kicker">SYGNAŁ Z SYMULATORA</span><strong>Skaner CGM</strong><small id="signalText">Gotowy do symulacji</small></div>
 <svg class="radial-eq" viewBox="0 0 120 120" aria-hidden="true">

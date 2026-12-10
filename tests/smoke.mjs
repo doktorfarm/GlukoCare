@@ -1126,7 +1126,7 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.match(html,/<p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="\/razem">Wszystkie role na jednym ekranie<\/a>/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');
- assert.deepEqual(rule[1].split(','),['header','.intro','.tabs','.allroles','#calcCard','#evCard','#installCard','footer']);
+ assert.deepEqual(rule[1].split(','),['header','.intro','.tabs','.allroles','#calcCard','#evCard','#installCard','#caseCard','footer']);
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const run=async href=>{
   const root={dataset:{}};const urls=[];
@@ -1192,3 +1192,84 @@ console.log('PASS: all roles on one screen: four live views framed from this ori
  Date.now=realNow;
 }
 console.log('PASS: server loss demo: one device only, last reading kept and marked old, not a sensor loss, no late answer shown, owner from the server after');
+{// Case history (GET /api/demo/report, lib/case-report.mjs): every step a row of its own, the case open without a confirmed
+ // contact, a contact never called help, the researcher kept out, and the client card read on request and printable.
+ const {caseReport}=await import('../lib/case-report.mjs');
+ assert.equal(caseReport({phase:'idle',now:1},1).state,'none');
+ assert.match(caseReport({phase:'sensor_stale',sensorStale:true,run:'x',now:1},1).status,/^Brak alertu: nie docierają nowe dane z sensora/);
+ const who='case-'+Math.random();let now=Date.now();const realNow=Date.now;Date.now=()=>now;
+ const act=(a,run,role)=>call('/api/'+a,{who,method:'POST',body:{run,role}});
+ const report=async(view='P')=>(await call('/api/demo/report',{who,view})).payload;
+ assert.equal((await report()).state,'none');
+ // Manual: A takes the alert and records no contact, B takes it and records no contact; the desk queue waits.
+ let run=(await call('/api/start',{who,method:'POST',body:{}})).payload.run;
+ for(let i=0;i<60&&(await call('/api/state',{who})).payload.phase!=='alert';i++)now+=400;
+ now+=500;assert.equal((await act('accept',run,'A')).status,200);
+ now+=500;assert.equal((await act('failed-contact',run,'A')).status,200);
+ now+=500;assert.equal((await act('accept',run,'B')).status,200);
+ now+=500;assert.equal((await act('failed-contact',run,'B')).status,200);
+ let r=await report('D');
+ assert.equal(r.state,'open');assert.equal(r.status,'Sprawa otwarta: sprawa czeka w kolejce dyżuru demo.');
+ assert.equal(r.run,run);assert.equal(r.scenario,'manual');
+ assert.deepEqual(r.rows.map(x=>x.actor+': '+x.text),['System: Uruchomiono fikcyjny sensor (tryb ręczny)',
+  'System: Alert zapisany na serwerze. Dostarczenie do telefonu nie jest w trybie ręcznym potwierdzane.',
+  'Opiekun A: Przejmuje alert','Opiekun A: Nie nawiązano kontaktu','System: Alert przekazany do opiekuna B',
+  'Opiekun B: Przejmuje alert','Opiekun B: Nie nawiązano kontaktu','System: Sprawa trafia do kolejki dyżuru demo']);
+ assert.ok(r.rows.every((x,i)=>i===0||x.at>=r.rows[i-1].at),'rows in time order');
+ assert.ok(r.notes.includes('Potwierdzony kontakt nie jest dowodem udzielenia pomocy.'));
+ assert.deepEqual(await report('A'),r,'every live view reads the same history');
+ assert.equal((await call('/api/demo/report',{who,view:'R'})).status,403);
+ assert.equal((await call('/api/demo/report',{who,view:null})).status,400);
+ assert.equal((await call('/api/demo/report',{who:null})).status,401);
+ // The desk takes it and the result never comes in time: still open, with the missed deadline as its own row.
+ now+=500;assert.equal((await act('desk-accept',run,'D')).status,200);
+ now+=500;assert.equal((await act('desk-attempt',run,'D')).status,200);
+ now+=60000;r=await report();
+ assert.equal(r.status,'Sprawa otwarta: brak wyniku od dyżuru demo w terminie.');
+ assert.deepEqual(r.rows.slice(-3).map(x=>x.text),['Przejmuje sprawę','Zapisuje próbę kontaktu','Dyżur demo: brak wyniku w terminie']);
+ // A late confirmation closes the flow but says it was late, and is still not help.
+ assert.equal((await act('desk-confirm',run,'D')).status,200);r=await report();
+ assert.equal(r.state,'closed');assert.match(r.status,/dyżur demo potwierdził kontakt\. To nie jest potwierdzenie udzielenia pomocy\.$/);
+ assert.equal(r.rows.at(-1).text,'Potwierdza kontakt. To nie jest potwierdzenie udzielenia pomocy. (po terminie)');
+ // Manual contact by A: the take-over and the contact are two rows.
+ run=(await call('/api/start',{who,method:'POST',body:{}})).payload.run;
+ for(let i=0;i<60&&(await call('/api/state',{who})).payload.phase!=='alert';i++)now+=400;
+ await act('accept',run,'A');now+=700;await act('contact',run,'A');r=await report();
+ assert.equal(r.state,'closed');assert.equal(r.status,'Obieg zakończony: opiekun A potwierdził kontakt. To nie jest potwierdzenie udzielenia pomocy.');
+ assert.deepEqual(r.rows.slice(-2).map(x=>x.actor+': '+x.text),['Opiekun A: Przejmuje alert','Opiekun A: Potwierdza kontakt. To nie jest potwierdzenie udzielenia pomocy.']);
+ // Scripted: the channel accepting the alert is not delivery; a desk without contact leaves the case open.
+ run=(await call('/api/start',{who,method:'POST',body:{scenario:'unknown'}})).payload.run;now+=6400;r=await report();
+ assert.equal(r.scenario,'unknown');assert.equal(r.state,'open');assert.equal(r.status,'Sprawa otwarta: alert czeka na opiekuna A.');
+ assert.match(r.rows.at(-1).text,/To nie jest potwierdzenie odbioru/);
+ run=(await call('/api/start',{who,method:'POST',body:{scenario:'desk_fail'}})).payload.run;now+=30000;r=await report();
+ assert.equal(r.state,'open');assert.equal(r.status,'Sprawa otwarta: dyżur demo nie nawiązał kontaktu.');
+ assert.equal(r.rows.at(-1).text,'Nie nawiązano kontaktu. Sprawa pozostaje otwarta.');
+ // Client: the card shows with a run, reads the report on request, and a new run hides the old history.
+ const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const ui=async href=>{
+  const els=new Map();const asked=[];
+  const make=()=>({dataset:{},attributes:{},style:{},textContent:'',children:[],setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},append(...n){this.children.push(...n);},
+   querySelectorAll(){return [];},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},addEventListener(){}});
+  const g=id=>{if(!els.has(id))els.set(id,make());return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS:make,createElement:make,addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,Date,
+   location:{href},fetch:async(u,o={})=>{if(!/^\/api\/(state|demo\/report)/.test(u))return Response.json({},{status:404});asked.push(u);
+    const res=await call(u,{who,view:o.headers['X-GlukoCare-View']});return Response.json(res.payload,{status:res.status});}});
+  vm.runInContext(script,c);for(let i=0;i<8;i++)await new Promise(setImmediate);
+  return {g,c,asked};
+ };
+ const d=await ui('https://demo.invalid/?widok=dyzur');
+ assert.equal(d.g('caseCard').hidden,false);assert.equal(d.g('caseOut').hidden,undefined);assert.ok(!d.asked.includes('/api/demo/report'),'not polled');
+ await d.g('caseShow').onclick();
+ assert.equal(d.g('caseOut').hidden,false);assert.equal(d.g('casePrint').hidden,false);assert.equal(d.g('caseShow').textContent,'Odśwież przebieg sprawy');
+ assert.equal(d.g('caseStatus').textContent,'Sprawa otwarta: dyżur demo nie nawiązał kontaktu.');assert.equal(d.g('caseStatus').dataset.state,'open');
+ assert.match(d.g('caseMeta').textContent,/^Dyżur bez kontaktu · stan na /);
+ assert.equal(d.g('caseRows').children.length,r.rows.length);assert.equal(d.g('caseNotes').children.length,3);
+ now+=1000;await call('/api/start',{who,method:'POST',body:{scenario:'quick'}});
+ vm.runInContext('sync()',d.c);for(let i=0;i<8;i++)await new Promise(setImmediate);
+ assert.equal(d.g('caseOut').hidden,true,'a new run hides the old history');assert.equal(d.g('caseShow').textContent,'Pokaż przebieg sprawy');
+ const rr=await ui('https://demo.invalid/?widok=badacz');assert.notEqual(rr.g('caseCard').hidden,false);assert.deepEqual(rr.asked,[]);
+ assert.ok(page.payload.includes('@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible'),'only the case card is printed');
+ Date.now=realNow;
+}
+console.log('PASS: case history: separate steps, open without confirmed contact, contact is not help, late result marked, researcher kept out, card on request');
