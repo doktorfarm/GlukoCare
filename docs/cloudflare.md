@@ -1,6 +1,6 @@
 # Wdrożenie na Cloudflare (Workers + D1 + Access)
 
-Ten sam serwer, który działa lokalnie (`local.mjs`) i w testach, może działać na Cloudflare Workers ze wspólną bazą D1. Wtedy pacjent, opiekunowie A i B oraz dyżur widzą ten sam stan na różnych telefonach.
+Ten sam serwer, który działa lokalnie (`local.mjs`) i w testach, może działać na Cloudflare Workers ze wspólną bazą D1. Wtedy pacjent, opiekunowie A i B oraz dyżur widzą ten sam stan na różnych telefonach, **o ile wszystkie telefony są zalogowane tym samym adresem e-mail** (patrz niżej).
 
 Wdrożenie to osobna decyzja właściciela (`CLAUDE.md`). Nic nie wdraża się samo: workflow `.github/workflows/cloudflare.yml` uruchamia się tylko ręcznie. Dane pozostają fikcyjne. Nie wprowadzaj do wdrożonego demo danych prawdziwych pacjentów.
 
@@ -17,6 +17,8 @@ Demo nie jest publiczne. Przed serwerem stoi **Cloudflare Access**: wpuszcza tyl
 
 Konto w bazie to identyfikator użytkownika z Access, nie adres e-mail. Adresy nie są nigdzie zapisywane.
 
+**Jedno logowanie to jedna symulacja.** Stan demo (alert, wiadomości, ZRM) jest zapisany osobno dla każdego konta Access. Każda zaproszona osoba, która zaloguje się własnym adresem, dostaje więc własne, osobne demo i nie widzi spraw innych osób. Żeby pokazać jedną sprawę z perspektywy pacjenta, A, B i dyżuru na kilku telefonach, zaloguj wszystkie telefony tym samym adresem e-mail, a widok wybierz na każdym z nich. Widok nie jest uprawnieniem: na wspólnym koncie każdy telefon może przełączyć się na dowolną rolę. To ograniczenie demo, nie model docelowych kont.
+
 ## Co przygotować (jednorazowo)
 
 Nazwy przycisków w panelu Cloudflare mogą się różnić od podanych tutaj, bo panel się zmienia.
@@ -28,7 +30,9 @@ Nazwy przycisków w panelu Cloudflare mogą się różnić od podanych tutaj, bo
    - domena: `glukocare.<subdomena>.workers.dev`;
    - zasada: *Allow*, z listą adresów e-mail osób zaproszonych do demo;
    - po zapisaniu skopiuj **Application Audience (AUD) Tag**: 64 znaki.
-5. **Token API.** W *My Profile → API Tokens* utwórz token z uprawnieniami konta *Workers Scripts: Edit* i *D1: Edit*, tylko dla tego konta. Skopiuj też **Account ID** (32 znaki, widoczny w panelu Workers).
+
+   Tę drogę wybierz przy pierwszym wdrożeniu. Cloudflare ma też przełącznik w ustawieniach samego Workera (*Workers & Pages →* Worker *→ Access* albo zakładka *Domains*, zależnie od wersji panelu). Ten przełącznik pojawia się dopiero dla już wdrożonego Workera, a workflow nie wdroży Workera bez tagu AUD. Aplikację utworzoną ręcznie możesz przygotować wcześniej, bo wymaga tylko adresu. Jeśli później włączysz przełącznik Workera, powstanie nowa aplikacja z innym tagiem AUD: wpisz go wtedy do zmiennej `CLOUDFLARE_ACCESS_AUD` i uruchom workflow ponownie.
+5. **Token API.** W *My Profile → API Tokens* utwórz token z uprawnieniami konta *Workers Scripts: Edit* i *D1: Edit*, tylko dla tego konta. Jeśli wdrożenie zgłosi brak uprawnień, zacznij od szablonu *Edit Cloudflare Workers* i dodaj *D1: Edit* (tego nie sprawdzono na prawdziwym koncie). Skopiuj też **Account ID** (32 znaki, widoczny w panelu Workers).
 6. **GitHub.** W *Settings → Secrets and variables → Actions* repozytorium dodaj:
    - sekret `CLOUDFLARE_API_TOKEN`: token z punktu 5;
    - zmienną `CLOUDFLARE_ACCOUNT_ID`: Account ID;
@@ -55,4 +59,5 @@ Narzędzie Cloudflare `wrangler` jest pobierane w przypiętej wersji tylko w tym
 
 - **Upływ czasu w demo.** Czas nadal przesuwa się przy odczycie. Bez otwartej karty nikt nie „budzi” eskalacji. Prawdziwy budzik po stronie serwera (`docs/plan-rozwoju.md`) to osobny krok.
 - **Brak powiadomień.** Demo nie wysyła SMS-ów ani powiadomień push i nie zgłasza niczego do służb.
+- **Wygaśnięcie logowania.** Gdy sesja Access wygaśnie przy otwartej karcie, zapytania do serwera dostają przekierowanie do logowania. Strona pokaże wtedy prawdopodobnie utratę połączenia z serwerem, a nie prośbę o zalogowanie (nie sprawdzono). Odśwież stronę, żeby zalogować się ponownie.
 - **Wylogowanie.** Wylogowanie z Access jest pod adresem `/cdn-cgi/access/logout`.

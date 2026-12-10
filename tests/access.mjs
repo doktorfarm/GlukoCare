@@ -50,6 +50,18 @@ try{
   assert.equal((await call('/api/state',{jwt:await token({sub:'user-2'})})).payload.phase,'idle');
   const owners=sqlite.prepare('SELECT owner FROM demo').all().map(r=>r.owner);
   assert.deepEqual(owners,['access:user-1']);assert.doesNotMatch(JSON.stringify(owners),/@/);
+  // One shared case needs one login (docs/cloudflare.md): the same person on a second phone (a new token, same user id)
+  // sees the same run in every view, and another invited person can neither see it nor act on it with its run id.
+  const run=started.payload.run;assert.match(run,/^[0-9a-f-]{36}$/);
+  now+=1000;const olaPhone2=await token();assert.notEqual(olaPhone2,ola);
+  for(const view of ['P','A','B','D']){
+    const r=await call('/api/state',{jwt:olaPhone2,extra:{'X-GlukoCare-View':view}});
+    assert.equal(r.status,200,view);assert.equal(r.payload.run,run,'same account, same run in view '+view);
+  }
+  {const r=await call('/api/accept',{jwt:await token({sub:'user-2'}),body:{run,role:'A'},extra:{'X-GlukoCare-View':'A'}});
+   assert.notEqual(r.status,200,'another account cannot act on this run');}
+  assert.equal(sqlite.prepare('SELECT accepted FROM demo WHERE owner=?').get('access:user-1').accepted,null);
+  assert.deepEqual(sqlite.prepare('SELECT owner FROM demo').all().map(r=>r.owner),['access:user-1'],'no row for the other account');
 
   // The header of the private demo host signs no one in here, with or without a token.
   await refused(undefined,'no token');
@@ -111,4 +123,4 @@ try{
   assert.ok(flow.indexOf('migrations apply')<flow.lastIndexOf('deploy --var'),'migrations before the new code');
   assert.doesNotMatch(flow,/run:.*\$\{\{/,'settings reach commands through env, not pasted into the script');
 }finally{globalThis.fetch=realFetch;Date.now=realNow;}
-console.log('PASS: Cloudflare Access sign-in: signed token required, own account by user id, host header ignored, 13 kinds of bad token refused, key rotation, keys outage 503, bad configuration closes the demo');
+console.log('PASS: Cloudflare Access sign-in: signed token required, own account by user id, one login shares a case across phones and views, host header ignored, 13 kinds of bad token refused, key rotation, keys outage 503, bad configuration closes the demo');
