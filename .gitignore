@@ -10,3 +10,4 @@ dist/
 
 tests/.hosted-smoke.tmp.mjs
 hosted/dist/
+.wrangler/

@@ -60,4 +60,5 @@ jobs:
       - run: node tests/client.mjs
       - run: node tests/requests.mjs
       - run: node tests/edges.mjs
+      - run: node tests/access.mjs
       - run: node hosted/build.mjs

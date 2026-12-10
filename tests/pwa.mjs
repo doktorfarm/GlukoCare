@@ -33,7 +33,7 @@ assert.equal((await get('/',{})).status,401,'the page itself still needs the log
 const page=await get('/',{headers:{'oai-authenticated-user-id':'pwa'}});const html=await page.text();
 const csp=page.headers.get('content-security-policy');
 for(const d of ["img-src 'self'","manifest-src 'self'","worker-src 'self'","connect-src 'self'","default-src 'none'"])assert.ok(csp.includes(d),d);
-assert.match(html,/<link rel="manifest" href="\/manifest\.webmanifest">/);assert.match(html,/<link rel="apple-touch-icon" href="\/icon-192\.png">/);
+assert.match(html,/<link rel="manifest" href="\/manifest\.webmanifest" crossorigin="use-credentials">/);assert.match(html,/<link rel="apple-touch-icon" href="\/icon-192\.png">/);
 assert.match(html,/id="installCard"[^>]*hidden/);
 execFileSync(process.execPath,['hosted/build.mjs'],{cwd:new URL('..',import.meta.url)});
 const hosted=readFileSync(new URL('../hosted/dist/index.html',import.meta.url),'utf8');

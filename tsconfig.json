@@ -13,5 +13,7 @@
     "types": [],
     "skipLibCheck": true
   },
-  "include": ["lib/**/*.mjs"]
+  "include": ["lib/**/*.mjs"],
+  // Uses Web Crypto and fetch, which plain lib/ code does not; worker/tsconfig.json checks it through its import.
+  "exclude": ["lib/access.mjs"]
 }

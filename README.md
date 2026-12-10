@@ -146,6 +146,12 @@ Karta „Pomoc w okolicy” w widokach pacjenta, opiekunów i dyżuru (badacz je
 
 Analizy i plan dalszych etapów (wiadomości, symulacja ZRM, PWA, modele językowe, EBM): `docs/plan-rozwoju.md`.
 
+## Wdrożenie na Cloudflare (przygotowane, nie wdrożone)
+
+Serwer jest gotowy do uruchomienia na Cloudflare Workers ze wspólną bazą D1. Wtedy pacjent, A, B i dyżur widzą ten sam stan na różnych telefonach. Wejście chroni Cloudflare Access: tylko zaproszone adresy e-mail. Serwer sam sprawdza podpisany token Access (`lib/access.mjs`, test `tests/access.mjs`).
+
+Konfiguracja jest w `wrangler.toml`. Wdrożenie uruchamia wyłącznie właściciel, ręcznie, przez workflow *Cloudflare (wdrożenie)*. Kroki przygotowania konta opisuje `docs/cloudflare.md`.
+
 ## Typy (TypeScript)
 Moduły w `lib/` mają typy zapisane w komentarzach JSDoc. Kompilator TypeScript je sprawdza (tryb `strict`), ale niczego nie generuje, więc aplikacja i testy dalej działają bez instalowania pakietów. Do sprawdzenia typów potrzebny jest jeden pakiet deweloperski (przypięta wersja w `package-lock.json`):
 
@@ -159,7 +165,7 @@ Wejścia z sieci (np. pola kalkulatorów) mają typ `unknown`, dopóki kod ich n
 Skrypt strony jest w `client/app.js` i też jest sprawdzany w trybie `strict` (`client/tsconfig.json`). Odpowiedzi serwera mają typy wyprowadzone z kodu, który je buduje (`client/globals.d.ts`), więc rozjazd strony i serwera wychodzi przy sprawdzaniu typów. Elementy strony z `el()` mają typ `any`, bo jaki to element (przycisk, pole, wykres), wie tylko HTML. Po zmianie `client/app.js` uruchom `node client/build.mjs`; skrypt zapisze `lib/client-script.mjs`, który `worker/index.js` wstawia do strony. `node tests/client.mjs` nie przejdzie, gdy ta kopia jest nieaktualna. `worker/index.js` (`worker/tsconfig.json`, typy wierszy bazy w `worker/env.d.ts`) i szablon `pwa/sw.js` (`pwa/tsconfig.json`) są sprawdzane w trybie `strict`. Treść każdego żądania z `JSON.parse` ma typ `Record<string, unknown>`: każde pole trzeba sprawdzić, zanim kod go użyje.
 
 ## Testy na GitHubie
-Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs`, `node tests/client.mjs`, `node tests/requests.mjs`, `node tests/edges.mjs` (ścieżki serwera, których nie sprawdzał żaden inny test: pacjent nie wykona kroku opiekuna, stare przyjęcie bez `accepted_by` należy do A, przegrany wyścig zapisu czatu kończy się 409, brak lub awaria bazy daje 503 bez szczegółów), sprawdzanie typów (`npm run typecheck`) i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
+Każdy pull request i każda zmiana w `main` uruchamia `node tests/smoke.mjs`, `node tests/hosted.mjs`, `node tests/agent.mjs`, `node tests/metrics.mjs`, `node tests/process.mjs`, `node tests/calc.mjs`, `node tests/chat.mjs`, `node tests/zrm.mjs`, `node tests/pwa.mjs`, `node tests/evidence.mjs`, `node tests/client.mjs`, `node tests/requests.mjs`, `node tests/access.mjs` (logowanie przez Cloudflare Access i konfiguracja wdrożenia), `node tests/edges.mjs` (ścieżki serwera, których nie sprawdzał żaden inny test: pacjent nie wykona kroku opiekuna, stare przyjęcie bez `accepted_by` należy do A, przegrany wyścig zapisu czatu kończy się 409, brak lub awaria bazy daje 503 bez szczegółów), sprawdzanie typów (`npm run typecheck`) i budowanie wersji hostowanej na Node 24 (`.github/workflows/test.yml`). Wynik widać w zakładce Checks pull requesta. Gdy zmieniasz zachowanie, dodaj test tego przypadku do `tests/smoke.mjs`.
 
 Osobne zadanie „Przeglądarki (Chromium i WebKit)” uruchamia `tests/browsers.mjs`: prawdziwe przeglądarki, każdy scenariusz na świeżym `local.mjs`. Scenariusze: obieg alertu od pacjenta do kontaktu opiekuna A, kalkulatory, wiadomości z moderacją, ZRM po dyżurze bez kontaktu, badania z AGP, praca bez serwera (service worker) i wersja hostowana z Pages. WebKit to silnik Safari i każdej przeglądarki na iPhonie; uruchamiamy go w widoku iPhone'a 13. To nadal emulacja, nie prawdziwy telefon. Lokalnie (potrzebny pakiet deweloperski `playwright` i jego przeglądarki):
 
@@ -181,6 +187,7 @@ BROWSERS=chromium,webkit node tests/browsers.mjs
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
 - `.github/workflows/test.yml`: automatyczne testy na GitHubie.
+- `wrangler.toml`, `lib/access.mjs`, `.github/workflows/cloudflare.yml`: konfiguracja Cloudflare, logowanie przez Access i ręczne wdrożenie (`docs/cloudflare.md`).
 - `CLAUDE.md`: zakres, reguły bezpieczeństwa i kryteria odbioru.
 
-Pakiet nie zawiera konfiguracji publikacji, danych kont, danych pacjentów ani kluczy. Zmiany lokalne ani scalenie do `main` nie aktualizują hostowanego demo w Claude ani na GitHub Pages; aktualizacja wymaga osobnej decyzji właściciela i zastosowania nowych migracji w bazie. To nie jest narzędzie kliniczne i nie zawiera integracji z prawdziwymi sensorami, dyżurami ani systemami alarmowymi.
+Pakiet nie zawiera danych kont Cloudflare (identyfikatory i token są w ustawieniach repozytorium na GitHubie), danych pacjentów ani kluczy. Zmiany lokalne ani scalenie do `main` nie aktualizują hostowanego demo w Claude ani na GitHub Pages; aktualizacja wymaga osobnej decyzji właściciela i zastosowania nowych migracji w bazie. To nie jest narzędzie kliniczne i nie zawiera integracji z prawdziwymi sensorami, dyżurami ani systemami alarmowymi.
