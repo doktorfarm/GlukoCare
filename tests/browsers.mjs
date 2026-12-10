@@ -170,7 +170,10 @@ const SCENARIOS={
   // Pages: razem.html frames index.html four times; the frames share the demo state through this browser's storage.
   async 'wersja hostowana (Pages): wszystkie role na jednym ekranie'({ctx,watch}){
     const base=hosted();
-    const p=watch(await ctx.newPage(),'razem');await p.setViewportSize({width:1440,height:900});await p.goto(base+'/');
+    // A desktop window, not the phone of the other scenarios: this page is for wide screens. (In WebKit with the iPhone
+    // profile stretched to 1440 px, a click inside these frames did not reach the button; cause not established.)
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'razem');await p.goto(base+'/');
     await p.click('#allRoles');await p.waitForURL(/razem\.html$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=v=>p.frames().find(f=>f.url().endsWith('#'+v));
@@ -185,6 +188,7 @@ const SCENARIOS={
     await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000}).catch(report);
     await col('opiekun').click('#primary');
     for(const v of ['pacjent','rezerwowy','dyzur'])await col(v).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
+    await desk.close();
   },
   async 'wersja hostowana (Pages): alert i kalkulator w samej przeglądarce'({ctx,watch}){
     const base=hosted();
