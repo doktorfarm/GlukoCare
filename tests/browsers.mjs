@@ -176,9 +176,12 @@ const SCENARIOS={
     const col=v=>p.frames().find(f=>f.url().endsWith('#'+v));
     for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector('#statusCard');
     assert.equal(await col('opiekun').isVisible('.tabs'),false);
+    // On a timeout, say what each frame shows, whether it was reloaded, and what the shared storage holds.
+    const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>{const b=document.getElementById('primary');return [document.getElementById('headline').textContent,document.getElementById('networkBadge').textContent,
+      document.getElementById('network').textContent,'primary '+b.textContent+(b.hidden?' hidden':'')+(b.disabled?' disabled':''),'nav '+performance.getEntriesByType('navigation').map(n=>n.type).join(','),
+      'run '+(JSON.parse(localStorage.getItem('glukocare-demo')||'null')?.row?.run??'brak'),location.href].join(' / ');}).catch(x=>x.message));throw new Error(e.message+' | '+seen.join(' | '));};
     await col('pacjent').waitForSelector('#primary:not([hidden])');await col('pacjent').click('#primary');
-    // On a timeout, say what each frame shows and what the shared storage holds.
-    const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>document.getElementById('headline').textContent+' / '+(document.getElementById('hostedNote')?.textContent||'')+' / run '+(JSON.parse(localStorage.getItem('glukocare-demo')||'null')?.row?.run??'brak')).catch(x=>x.message));throw new Error(e.message+' | '+seen.join(' | '));};
+    await col('pacjent').waitForFunction(()=>document.getElementById('headline').textContent!=='Gotowi do testu',null,{timeout:10000}).catch(report);
     await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000}).catch(report);
     await col('opiekun').click('#primary');
     for(const v of ['pacjent','rezerwowy','dyzur'])await col(v).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
