@@ -38,7 +38,7 @@ Strona serwowana przez worker albo `local.mjs` może być zainstalowana na telef
 `node hosted/build.mjs` buduje do `hosted/dist/` wersję demo, którą można opublikować jako artefakt Claude (`index.html` i `worker.js`). To ten sam `worker/index.js`, uruchomiony w przeglądarce:
 - zapytania SQL obsługuje `hosted/minisql.js`, mały silnik z dokładnie tym podzbiorem SQL, którego używa worker; nieobsługiwane zapytanie kończy się błędem;
 - w Claude stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez bazy Claude (np. na GitHub Pages) stan jest w pamięci przeglądarki, więc widzą go karty tej samej przeglądarki, ale nie inne urządzenia; strona zawsze mówi, który tryb działa;
-- nie ma strony `/razem` (wszystkie role naraz), bo artefakt ma tylko jeden adres; link do niej jest usuwany przy budowaniu;
+- strona wszystkich ról naraz to `razem.html` obok `index.html`; jej ramki wskazują widok przez `#` i dzielą stan przez pamięć przeglądarki, tak jak karty. Działa na GitHub Pages; w artefakcie Claude (jeden adres) link jest ukrywany;
 - widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`, `#badacz`; pseudonim i dziennik eksportów są zapisywane razem ze stanem demo; podgląd FHIR otwiera się w okienku.
 
 Ta sama strona może być opublikowana na GitHub Pages przez `.github/workflows/pages.yml`, ale tylko ręcznie (Actions → GitHub Pages → Run workflow) i dopiero gdy przejdą testy. Scalenie do `main` niczego nie publikuje: publikacja jest osobną decyzją właściciela. Pages jest publiczne: każdy z adresem widzi demo (wyłącznie fikcyjne dane).

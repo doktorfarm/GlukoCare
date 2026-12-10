@@ -57,7 +57,15 @@
     const snap = raw => ({ exists: raw != null, data: () => { try { return raw == null ? undefined : JSON.parse(raw); } catch { return undefined; } }, metadata: { hasPendingWrites: false } });
     return {
       get: async () => snap(localStorage.getItem(KEY)),
-      set: async body => localStorage.setItem(KEY, JSON.stringify(body)),
+      // Several pages of this browser write here (tabs, and the four frames of razem.html). A page that has not seen a
+      // part yet (it is null in its snapshot) must not wipe what another page stored, e.g. a run just started.
+      set: async body => {
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { stored = null; }
+        const merged = { ...body };
+        if (stored && typeof stored === "object") for (const k of ["row", "research", "chat", "zrm"]) if (merged[k] == null && stored[k] != null) merged[k] = stored[k];
+        localStorage.setItem(KEY, JSON.stringify(merged));
+      },
       onSnapshot(next) { addEventListener("storage", e => { if (e.key === KEY && e.newValue != null) next(snap(e.newValue)); }); },
     };
   }
@@ -75,6 +83,9 @@
         const body = s.data();
         if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null }) !== synced) apply(body);
       }, () => note("sync"));
+      // A write by another page between the first read and the listener would otherwise be missed until the next one.
+      const again = await ref.get();
+      if (again.exists) { const body = again.data(); if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null }) !== synced) apply(body); }
       finish(m);
     }
     const fallback = () => { const ref = browserDoc(); return ref ? attach(ref, "local-viewer", "browser").catch(() => finish("local")) : finish("local"); };
@@ -124,6 +135,9 @@
     };
     document.readyState === "loading" ? addEventListener("DOMContentLoaded", put) : put();
   }
+
+  // razem.html (all roles at once) exists on GitHub Pages, not in the Claude artifact, which serves one page.
+  if (window.claude) addEventListener("DOMContentLoaded", () => document.getElementById("allRolesNote")?.remove());
 
   // FHIR preview: no new address can be opened here, so show the bundle in a dialog.
   addEventListener("DOMContentLoaded", () => {
