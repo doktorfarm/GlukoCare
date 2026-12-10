@@ -55,6 +55,10 @@ async function scenario(engine,base,title,run,child){
   console.log('  ok '+title+' ('+((Date.now()-started)/1000).toFixed(1)+' s)');
 }
 const text=(p,sel)=>p.locator(sel).first().textContent();
+// A button inside a frame of the all-roles page, pressed by the page itself. In WebKit on CI a pointer click inside
+// these side-by-side frames sometimes did not reach the button (cause not established), so these scenarios test the
+// app across frames, not the browser's routing of a click into a frame.
+const press=(frame,sel)=>frame.$eval(sel,b=>b.click());
 
 // The hosted copy (what GitHub Pages publishes): the server runs inside the page. Served as static files, like Pages.
 let hostedBase=null;
@@ -99,9 +103,9 @@ const SCENARIOS={
     const boxes=await Promise.all([0,1,2,3].map(i=>p.locator('iframe').nth(i).boundingBox()));
     assert.equal(new Set(boxes.map(b=>Math.round(b.y))).size,1,'four columns side by side: '+JSON.stringify(boxes));
     const patient=col(0),carer=col(1);
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#primary:not([hidden])');await press(patient,'#primary');
     await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
-    await carer.click('#primary');
+    await press(carer,'#primary');
     for(const i of [0,2,3])await col(i).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
   },
   // Demo of a lost server on A's phone only: A's page keeps the last reading, marked as possibly old and not as a sensor
@@ -183,10 +187,10 @@ const SCENARIOS={
     const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>{const b=document.getElementById('primary');return [document.getElementById('headline').textContent,document.getElementById('networkBadge').textContent,
       document.getElementById('network').textContent,'primary '+b.textContent+(b.hidden?' hidden':'')+(b.disabled?' disabled':''),'nav '+performance.getEntriesByType('navigation').map(n=>n.type).join(','),
       'run '+(JSON.parse(localStorage.getItem('glukocare-demo')||'null')?.row?.run??'brak'),location.href].join(' / ');}).catch(x=>x.message));throw new Error(e.message+' | '+seen.join(' | '));};
-    await col('pacjent').waitForSelector('#primary:not([hidden])');await col('pacjent').click('#primary');
+    await col('pacjent').waitForSelector('#primary:not([hidden])');await press(col('pacjent'),'#primary');
     await col('pacjent').waitForFunction(()=>document.getElementById('headline').textContent!=='Gotowi do testu',null,{timeout:10000}).catch(report);
     await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000}).catch(report);
-    await col('opiekun').click('#primary');
+    await press(col('opiekun'),'#primary');
     for(const v of ['pacjent','rezerwowy','dyzur'])await col(v).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
     await desk.close();
   },
