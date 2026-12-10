@@ -177,7 +177,9 @@ const SCENARIOS={
     for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector('#statusCard');
     assert.equal(await col('opiekun').isVisible('.tabs'),false);
     await col('pacjent').waitForSelector('#primary:not([hidden])');await col('pacjent').click('#primary');
-    await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
+    // On a timeout, say what each frame shows and what the shared storage holds.
+    const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>document.getElementById('headline').textContent+' / '+(document.getElementById('hostedNote')?.textContent||'')+' / run '+(JSON.parse(localStorage.getItem('glukocare-demo')||'null')?.row?.run??'brak')).catch(x=>x.message));throw new Error(e.message+' | '+seen.join(' | '));};
+    await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000}).catch(report);
     await col('opiekun').click('#primary');
     for(const v of ['pacjent','rezerwowy','dyzur'])await col(v).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
   },
