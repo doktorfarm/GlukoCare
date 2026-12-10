@@ -35,8 +35,11 @@ assert.equal(CLIENT_SCRIPT.split(viewLine).length,2);
 const hostedScript=CLIENT_SCRIPT.replace(viewLine,'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
 assert.ok(hosted.includes('<script>\n'+hostedScript+'</script>'),'the hosted page has the same script, view line aside');
 assert.ok(hosted.indexOf('<script src="worker.js"></script>')<hosted.indexOf(hostedScript),'the hosted glue comes first');
-// The presenter page /razem needs a second address, which the artifact host does not have: no link to it there.
-assert.ok(html.includes('id="allRoles" href="/razem"'));assert.ok(!hosted.includes('href="/razem"'),'no link to /razem in the hosted copy');
+// The presenter page: /razem when served, razem.html beside index.html in the static copy, frames named by #hash.
+assert.ok(html.includes('id="allRoles" href="/razem"'));assert.ok(!hosted.includes('href="/razem"'));assert.ok(hosted.includes('id="allRoles" href="razem.html"'));
+const razem=readFileSync(new URL('../hosted/dist/razem.html',import.meta.url),'utf8');
+assert.deepEqual([...razem.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['./?osadzony=1#pacjent','./?osadzony=1#opiekun','./?osadzony=1#rezerwowy','./?osadzony=1#dyzur']);
+assert.ok(razem.includes('<a href="./">')&&!/(src|href)="\//.test(razem),'only relative addresses, so it works under a Pages subpath');
 
 // 5. The build refuses what would end the script element early or move the hosted glue.
 const head='// @ts-check\n/** @type {(id: string) => any} */\n';

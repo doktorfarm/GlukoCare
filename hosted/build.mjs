@@ -4,6 +4,7 @@
 // Usage: node hosted/build.mjs
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import worker from "../worker/index.js";
+import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -44,10 +45,13 @@ if (/<\/script|<!--/i.test(glue)) throw new Error("hosted/build.mjs: inline glue
 for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
 html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
   'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
-// The presenter page /razem frames the served page four times; the artifact host has no second address, so no link.
-const allRoles = html.match(/\n<p class="allroles" id="allRolesNote">.*?<\/p>/);
-if (!allRoles) throw new Error("hosted/build.mjs: the link to /razem is missing from the page");
-html = swap(html, allRoles[0], "");
+// The presenter page /razem becomes razem.html beside index.html (GitHub Pages serves both). Its frames name the view
+// by #hash here; they share the demo state through this browser's storage, like tabs. The artifact host in Claude has
+// no second address, so hosted/host.js removes the link there.
+html = swap(html, 'id="allRoles" href="/razem"', 'id="allRoles" href="razem.html"');
+let razem = ALL_ROLES_PAGE;
+for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem, `src="/?widok=${v}&amp;osadzony=1"`, `src="./?osadzony=1#${v}"`);
+razem = swap(razem, '<a href="/">', '<a href="./">');
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
 html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n<script>\nconst el=");
@@ -56,4 +60,5 @@ html = swap(html, "</style>", ".fhir-dialog{width:min(560px,92vw);max-height:80v
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL("index.html", out), html);
 writeFileSync(new URL("worker.js", out), source);
+writeFileSync(new URL("razem.html", out), razem);
 console.log("hosted/dist: index.html " + html.length + " B, worker.js " + source.length + " B");

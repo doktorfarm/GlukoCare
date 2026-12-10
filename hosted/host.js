@@ -125,6 +125,9 @@
     document.readyState === "loading" ? addEventListener("DOMContentLoaded", put) : put();
   }
 
+  // razem.html (all roles at once) exists on GitHub Pages, not in the Claude artifact, which serves one page.
+  if (window.claude) addEventListener("DOMContentLoaded", () => document.getElementById("allRolesNote")?.remove());
+
   // FHIR preview: no new address can be opened here, so show the bundle in a dialog.
   addEventListener("DOMContentLoaded", () => {
     const link = document.querySelector('a[href^="/api/demo/fhir"]'); // the page adds ?widok= for the current view
