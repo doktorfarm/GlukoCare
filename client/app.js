@@ -16,6 +16,14 @@ const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
+// Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
+// as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
+// SERVER_LOSS_MS is a demo parameter, not a clinical time. lastServerAt is the server time of the last answer seen.
+const SERVER_LOSS_MS=8000;
+let outageUntil=0,lastServerAt=/** @type {number|null} */ (null);
+const outage=()=>Date.now()<outageUntil;
+/** @type {(url: string, opts?: RequestInit) => Promise<Response>} */
+const liveFetch=(url,opts)=>outage()?Promise.reject(new TypeError("Symulowany brak serwera (demo)")):fetch(url,opts);
 let frame=/** @type {number|null} */ (null),activeRun=/** @type {string|null|undefined} */ (null),drawIndex=-1;
 const reduced=matchMedia("(prefers-reduced-motion: reduce)");
 const SVG_NS="http://www.w3.org/2000/svg";
@@ -82,6 +90,8 @@ function controls(){
  el("testHint").hidden=carer||p!=="idle";
  const failed=el("failedContact");failed.hidden=action!=="contact"&&action!=="desk-confirm";
  const lose=el("sensorLoss");lose.hidden=carer||playing||p!=="monitoring"||model?.sensorLost!=null;lose.disabled=busy||!online;
+ const cut=el("serverLoss");cut.hidden=!outage()&&(!online||!p||p==="idle");cut.disabled=busy&&!outage();
+ cut.textContent=outage()?"Przywróć połączenie z serwerem":"Symuluj brak serwera ("+SERVER_LOSS_MS/1000+" s)";
  const r=el("restart"); r.hidden=carer||!p||p==="idle";r.textContent=playing?"Uruchom tryb ręczny":"Uruchom od nowa";b.disabled=r.disabled=failed.disabled=busy||!online;
 }
 /** @param {number[]} vals @param {number} total */
@@ -232,11 +242,7 @@ function render(v){
       message.append(who,event.label);li.append(time,message);return li;
    }));
  }
- const stale=!!v.sensorStale;
- el("readingCard").dataset.stale=String(stale);
- el("readingLabel").textContent=stale?"Ostatni dostępny odczyt":"Odczyt z symulatora";
- el("sampleClock").hidden=!stale;
- if(stale&&v.sampleObservedAt)el("sampleClock").textContent="Godzina ostatniej próbki: "+tz.format(v.sampleObservedAt);
+ readingLabels(v);
  for(const id of /** @type {const} */ (["sensorLost","received","backupAt","accepted","contacted","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"])){
    const value=v[id];
    el(id).textContent=value?tz.format(value)+(id==="accepted"||id==="contacted"?" · "+dur.format((value-/** @type {number} */ (v.received))/1000)+" s":""):"—";
@@ -246,7 +252,7 @@ function render(v){
  el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
  setWave(waveState(v,online));
- plot(v);if(stale)el("sampleInfo").textContent="Trend zatrzymany";controls();
+ plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();
 }
 // Decorative wave behind the reading card. Its colour and motion come only from the real state:
 // open alert, someone owns it, flow closed, sensor data stale, server unreachable. It never implies an outcome.
@@ -292,18 +298,37 @@ function setWave(state){
  el("readingCard").dataset.wave=state;kickWave();
 }
 if(waveCtx){addEventListener("resize",kickWave);document.addEventListener("visibilitychange",kickWave);reduced.addEventListener?.("change",kickWave);kickWave();}
+// What the reading card says about its own age. Stale sensor data (the server says no new samples) and a lost server
+// (this page cannot ask) are different things and read differently: with no server the last reading is kept, marked
+// as possibly old, with the time of the last answer, and nothing claims the sensor stopped.
+/** @param {LiveState|null} v */
+function readingLabels(v){
+ const stale=!!v?.sensorStale,lost=!online&&!!v?.samples?.length;
+ el("readingCard").dataset.stale=String(stale);
+ el("readingCard").dataset.server=lost?"lost":"ok";
+ el("readingLabel").textContent=lost?"Ostatni odczyt z serwera (może być nieaktualny)":stale?"Ostatni dostępny odczyt":"Odczyt z symulatora";
+ el("sampleClock").hidden=!stale&&!lost;
+ if(lost)el("sampleClock").textContent="Ostatnia odpowiedź serwera: "+(lastServerAt?tz.format(lastServerAt):"—")+". To brak połączenia z serwerem, nie utrata danych z sensora."+(stale?" Już wcześniej nie docierały nowe próbki.":"");
+ else if(stale&&v?.sampleObservedAt)el("sampleClock").textContent="Godzina ostatniej próbki: "+tz.format(v.sampleObservedAt);
+}
 /** @param {boolean} ok */
 function network(ok){
  online=ok;setWave(waveState(model,ok));el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
- if(!ok)el("network").textContent="Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
- controls();
+ if(!ok)el("network").textContent=(outage()?"Symulowany brak serwera na tym urządzeniu (demo). Serwer i pozostałe widoki działają dalej. ":"")+"Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
+ readingLabels(model);controls();
+}
+/** Starts the demo outage on this device, or ends it early; either way the next poll asks the server at once. */
+function toggleServerLoss(){
+ outageUntil=outage()?0:Date.now()+SERVER_LOSS_MS;nextPoll=0;
+ if(outage())network(false);else{controls();sync();}
 }
 /** @param {string} [action] @param {string} [scenario] @returns {Promise<LiveState>} */
 async function request(action,scenario){
  /** @type {RequestInit & {headers: Record<string, string>}} */
  const opts={cache:"no-store",signal:AbortSignal.timeout(4500),headers:{...viewHeader}};
  if(action){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify({run:model?.run??null,role,scenario});}
- const res=await fetch("/api/"+(action||"state"),opts);
+ const res=await liveFetch("/api/"+(action||"state"),opts);
+ if(outage())throw new TypeError("Symulowany brak serwera (demo)"); // an answer that lands after the cut is not shown
  if(res.status===409)return request();
  if(!res.ok)throw Error(String(res.status));
  return res.json();
@@ -314,7 +339,7 @@ async function sync(action,scenario){
  if(role==="R")return; // the researcher view never reads the live simulation
  if(action&&busy)return;
  if(action){busy=true;controls();}else{if(busy||polling)return;polling=true;}
- try{const v=await request(action,scenario);if(!action&&busy)return; if(!model || v.now>=model.now){network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
+ try{const v=await request(action,scenario);if(!action&&busy)return; if(!model || v.now>=model.now){lastServerAt=v.now;network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
  catch{if(action||!busy)network(false);}
  finally{if(action){busy=false;controls();}else{polling=false;}}
 }
@@ -446,6 +471,7 @@ function loadCohort(){
    if(r.ok)showCohort(d);else{el("cohort").replaceChildren();el("cohortMsg").hidden=false;el("cohortMsg").textContent=d?.error||"Nie udało się wczytać zestawu.";}
  }).catch(()=>{}).finally(()=>fetch("/api/research",{headers:viewHeader}).then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{}));
 }
+el("serverLoss").onclick=toggleServerLoss;
 el("failedContact").onclick=()=>sync(role==="D"?"desk-fail":"failed-contact");
 for(const [id,[mode]] of Object.entries(presets))el(id).onclick=()=>sync("start",mode);
 addEventListener("focus",()=>sync());document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync();});
@@ -549,7 +575,7 @@ if(!standalone&&!globalThis.glukoWorker&&/iPhone|iPad|iPod/.test(nav.userAgent||
 const chatTime=new Intl.DateTimeFormat("pl-PL",{timeStyle:"short",timeZone:"Europe/Warsaw"});
 let chatChannel=/** @type {string|null} */ (null),chatData=/** @type {ChatChannel|null} */ (null),chatList=/** @type {ChatTab[]} */ ([]),chatBusy=false;
 /** @param {string} path @param {object} [body] @returns {Promise<any>} JSON as the server sent it */
-const chatJson=(path,body)=>fetch(path,{method:body?"POST":"GET",cache:"no-store",headers:body?{...viewHeader,"Content-Type":"application/json"}:viewHeader,
+const chatJson=(path,body)=>liveFetch(path,{method:body?"POST":"GET",cache:"no-store",headers:body?{...viewHeader,"Content-Type":"application/json"}:viewHeader,
  body:body?JSON.stringify({...body,role}):undefined}).then(async r=>{const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.error||"Nie udało się.");return d;});
 /** @param {ChatMessageView} m */
 function chatState(m){
@@ -661,13 +687,13 @@ function renderZrm(z){
 }
 function loadZrm(){
  const id=++zrmAsked;
- return fetch("/api/zrm",{cache:"no-store",headers:viewHeader}).then(r=>r.ok?r.json():null).then(/** @param {ZrmAnswer|null} z */ z=>{if(z&&id>zrmSeen){zrmSeen=id;renderZrm(z);}}).catch(()=>{});
+ return liveFetch("/api/zrm",{cache:"no-store",headers:viewHeader}).then(r=>r.ok?r.json():null).then(/** @param {ZrmAnswer|null} z */ z=>{if(z&&id>zrmSeen){zrmSeen=id;renderZrm(z);}}).catch(()=>{});
 }
 /** @param {string} path @param {string|null} run */
 async function zrmAct(path,run){
  if(zrmBusy)return;zrmBusy=true;el("zrmMsg").hidden=true;
  try{
-  const res=await fetch(path,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify({run,role,place:zrmPlace})});
+  const res=await liveFetch(path,{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify({run,role,place:zrmPlace})});
   /** @type {(ZrmAnswer & {error?: string})|null} */
   const d=await res.json().catch(()=>null);
   if(!res.ok){el("zrmMsg").hidden=false;el("zrmMsg").textContent=d?.error||"Nie udało się.";}

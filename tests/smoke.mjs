@@ -393,7 +393,7 @@ vm.runInContext('render({phase:"monitoring",samples:[100],now:2,summary:{percent
 assert.match(get("metrics").textContent,/Aktywność sensora 93%\. CV 34%, GMI 6\.8%\.$/);
 vm.runInContext('render({phase:"idle",samples:[],now:2})',ctx);
 assert.equal(get("metrics").hidden,true);
-vm.runInContext('render({phase:"sensor_stale",scenario:"sensor_loss",sensorStale:true,sampleObservedAt:1796500000000,timeline:[{at:1796500000000,offset:4800,actor:"System",label:"Brak nowych danych"}],samples:[109],totalSamples:23,run:"stale",now:3})',ctx);
+vm.runInContext('online=true;render({phase:"sensor_stale",scenario:"sensor_loss",sensorStale:true,sampleObservedAt:1796500000000,timeline:[{at:1796500000000,offset:4800,actor:"System",label:"Brak nowych danych"}],samples:[109],totalSamples:23,run:"stale",now:3})',ctx);
 assert.equal(get("readingLabel").textContent,"Ostatni dostępny odczyt");
 assert.match(get("sampleClock").textContent,/Godzina ostatniej próbki/);
 assert.equal(get("sampleInfo").textContent,"Trend zatrzymany");
@@ -1143,3 +1143,52 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.equal((await run('https://demo.invalid/?widok=opiekun&osadzony=0')).root.dataset.embedded,undefined);
 }
 console.log('PASS: all roles on one screen: four live views framed from this origin, researcher left out, framed pages without chrome');
+{// Demo of a lost server on one device: the page's live requests fail as with no network, the last reading stays but is
+ // marked as possibly old with the time of the last answer, and it is not called a sensor loss. The server goes on: the
+ // alert passes to B meanwhile, an answer landing during the cut is not shown, and after it the page shows B as owner.
+ const who='outage-'+Math.random();let now=Date.now();const realNow=Date.now;Date.now=()=>now;
+ const run=(await call('/api/start',{who,method:'POST',body:{}})).payload.run;
+ for(let i=0;i<60&&(await call('/api/state',{who})).payload.phase!=='alert';i++)now+=400;
+ assert.equal((await call('/api/state',{who})).payload.phase,'alert');
+ const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const els=new Map();const asked=[];const ticks=[];let held=null;
+ const make=()=>({dataset:{},attributes:{},style:{},textContent:'',setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},append(){},querySelectorAll(){return [];},
+  getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},addEventListener(){}});
+ const g=id=>{if(!els.has(id))els.set(id,make());return els.get(id);};
+ const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS:make,createElement:make,addEventListener(){}},
+  addEventListener(){},setInterval(f){ticks.push(f);},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,Date,
+  location:{href:'https://demo.invalid/?widok=opiekun'},fetch:async(u,o={})=>{
+   if(!u.startsWith('/api/state'))return Response.json({},{status:404});
+   asked.push(u);const res=await call(u,{who,view:o.headers['X-GlukoCare-View']});
+   if(held){const gate=held;held=null;await gate.promise;}
+   return Response.json(res.payload,{status:res.status});}});
+ vm.runInContext(script,c);
+ const settle=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};
+ const poll=async()=>{vm.runInContext('nextPoll=0',c);ticks.forEach(f=>f());await settle();};
+ await settle();
+ assert.equal(g('networkBadge').textContent,'Serwer online');assert.equal(g('primary').textContent,'Przejmuję alert');
+ assert.equal(g('serverLoss').hidden,false);assert.equal(g('serverLoss').textContent,'Symuluj brak serwera (8 s)');
+ // An answer computed now but landing after the cut is not shown.
+ let release;held={promise:new Promise(r=>release=r)};const late=vm.runInContext('sync()',c);await settle();
+ g('serverLoss').onclick();release();await late;await settle();
+ assert.equal(g('networkBadge').textContent,'Brak łączności');assert.equal(g('network').hidden,false);
+ assert.match(g('network').textContent,/^Symulowany brak serwera na tym urządzeniu \(demo\)\. Serwer i pozostałe widoki działają dalej\. Widoczne dane mogą być nieaktualne/);
+ assert.equal(g('readingCard').dataset.server,'lost');assert.equal(g('readingCard').dataset.stale,'false','a lost server is not stale sensor data');
+ assert.equal(g('readingCard').dataset.wave,'lost');
+ assert.equal(g('readingLabel').textContent,'Ostatni odczyt z serwera (może być nieaktualny)');assert.equal(g('sampleClock').hidden,false);
+ assert.match(g('sampleClock').textContent,/^Ostatnia odpowiedź serwera: \d\d:\d\d:\d\d\. To brak połączenia z serwerem, nie utrata danych z sensora\.$/);
+ assert.equal(g('primary').disabled,true,'no action without the server');assert.equal(g('demoTimer').hidden,true,'no countdown that may be wrong');
+ assert.equal(g('serverLoss').textContent,'Przywróć połączenie z serwerem');
+ // Meanwhile the server goes on: no reaction from A, so the alert passes to B, and B takes it.
+ const before=asked.length;now+=4000;await poll();assert.equal(asked.length,before,'no request leaves the page during the cut');
+ now+=7000;assert.equal((await call('/api/accept',{who,method:'POST',body:{run,role:'B'}})).status,200);
+ now+=1000;await poll();
+ assert.equal(g('networkBadge').textContent,'Serwer online','the cut ends by itself after 8 s');
+ assert.equal(g('readingCard').dataset.server,'ok');assert.equal(g('readingLabel').textContent,'Odczyt z symulatora');
+ assert.match(g('owner').textContent,/prowadzi: opiekun B/);assert.equal(g('primary').hidden,true,'A cannot take what B owns');
+ // Ending the cut early asks the server at once.
+ g('serverLoss').onclick();assert.equal(g('networkBadge').textContent,'Brak łączności');
+ const n=asked.length;g('serverLoss').onclick();await settle();assert.equal(asked.length,n+1);assert.equal(g('networkBadge').textContent,'Serwer online');
+ Date.now=realNow;
+}
+console.log('PASS: server loss demo: one device only, last reading kept and marked old, not a sensor loss, no late answer shown, owner from the server after');
