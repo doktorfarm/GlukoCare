@@ -104,6 +104,22 @@ const SCENARIOS={
     await carer.click('#primary');
     for(const i of [0,2,3])await col(i).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
   },
+  // Demo of a lost server on A's phone only: A's page keeps the last reading, marked as possibly old and not as a sensor
+  // loss; the patient's page stays online; when the cut ends, A sees what the server decided meanwhile (alert at B).
+  async 'brak serwera u opiekuna A: odczyt oznaczony, serwer działa dalej'({open}){
+    const patient=await open(),carer=await open('opiekun');
+    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await carer.waitForFunction(()=>document.getElementById('primary').textContent==='Przejmuję alert'&&!document.getElementById('primary').hidden,null,{timeout:20000});
+    await carer.click('#serverLoss');
+    await carer.waitForFunction(()=>document.getElementById('networkBadge').textContent==='Brak łączności');
+    assert.equal(await carer.getAttribute('#readingCard','data-server'),'lost');
+    assert.match(await text(carer,'#sampleClock'),/nie utrata danych z sensora/);
+    assert.equal(await carer.isDisabled('#primary'),true);
+    assert.equal(await text(patient,'#networkBadge'),'Serwer online','only A lost the server');
+    await carer.waitForFunction(()=>document.getElementById('networkBadge').textContent==='Serwer online',null,{timeout:15000});
+    assert.equal(await carer.getAttribute('#readingCard','data-server'),'ok');
+    await carer.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna B',null,{timeout:10000});
+  },
   async 'kalkulatory: HbA1c, BMI dziecka, błąd walidacji'({open}){
     const p=await open();
     await p.waitForSelector('#calc-a1c');
