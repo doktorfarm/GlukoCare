@@ -8,6 +8,9 @@
 /** @type {(id: string) => any} */
 const el=id=>document.getElementById(id);
 const view=new URL(location.href).searchParams.get("widok");
+// Inside the presenter page /razem each view sits in a frame with ?osadzony=1; the page then drops its own header, tabs
+// and the cards that do not belong to the alert flow (CSS on html[data-embedded]). Nothing else changes.
+if(new URL(location.href).searchParams.get("osadzony")==="1")document.documentElement.dataset.embedded="true";
 const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};

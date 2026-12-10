@@ -8,6 +8,7 @@ import {SW_SOURCE} from "../lib/sw-source.mjs";
 import {CLIENT_SCRIPT} from "../lib/client-script.mjs";
 import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
+import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -435,6 +436,12 @@ async function handle(request,env){
   }
   const owner=request.headers.get("oai-authenticated-user-id");
   if(!owner) return error("Zaloguj się do prywatnego demo.",401);
+  // All four live views side by side for a presenter (lib/all-roles.mjs); the researcher stays apart, as everywhere.
+  if(u.pathname==="/razem"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(ALL_ROLES_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
   if(u.pathname==="/"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
@@ -711,10 +718,14 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .chat-compose{display:flex;gap:8px;align-items:flex-end}.chat-compose textarea{flex:1;min-height:48px;max-height:140px;padding:10px;border-radius:12px;border:1px solid var(--edge);background:#0b0a18;color:var(--text);font:inherit;resize:vertical}
 .chat-mod{display:flex;gap:6px;margin-top:6px}.chat-mod button{min-height:40px;padding:6px 12px}
 .chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
+/* All roles on one screen (/razem): the link shows on wide screens only; a page inside it (?osadzony=1) drops the chrome the column heading already gives. */
+.allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}
+html[data-embedded] :is(header,.intro,.tabs,.allroles,#calcCard,#evCard,#installCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
+<p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>

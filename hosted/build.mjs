@@ -44,6 +44,10 @@ if (/<\/script|<!--/i.test(glue)) throw new Error("hosted/build.mjs: inline glue
 for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
 html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
   'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
+// The presenter page /razem frames the served page four times; the artifact host has no second address, so no link.
+const allRoles = html.match(/\n<p class="allroles" id="allRolesNote">.*?<\/p>/);
+if (!allRoles) throw new Error("hosted/build.mjs: the link to /razem is missing from the page");
+html = swap(html, allRoles[0], "");
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
 html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n<script>\nconst el=");

@@ -84,6 +84,26 @@ const SCENARIOS={
     await patient.waitForFunction(()=>document.getElementById('owner').dataset.state==='closed',null,{timeout:10000});
     assert.match(await text(patient,'#owner'),/kontakt potwierdzony przez opiekuna A/);
   },
+  // The presenter page: four frames of the same app on one screen. The alert started in the patient column reaches A's
+  // column, A takes it there, and every other column shows the same owner; framed pages have no header or tabs.
+  async 'wszystkie role na jednym ekranie: alert z kolumny pacjenta do A'({open}){
+    const p=await open();
+    assert.equal(await p.isVisible('#allRoles'),false,'no link on a phone');
+    await p.setViewportSize({width:1440,height:900});
+    assert.equal(await p.isVisible('#allRoles'),true,'the link shows on a wide screen');
+    await p.click('#allRoles');await p.waitForURL(/\/razem$/);
+    await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
+    const col=i=>p.frames().find(f=>f.url().includes(['widok=pacjent','widok=opiekun','widok=rezerwowy','widok=dyzur'][i]));
+    for(let i=0;i<4;i++)await col(i).waitForSelector('#statusCard');
+    for(let i=0;i<4;i++){assert.equal(await col(i).isVisible('.tabs'),false);assert.equal(await col(i).isVisible('#calcCard'),false);}
+    const boxes=await Promise.all([0,1,2,3].map(i=>p.locator('iframe').nth(i).boundingBox()));
+    assert.equal(new Set(boxes.map(b=>Math.round(b.y))).size,1,'four columns side by side: '+JSON.stringify(boxes));
+    const patient=col(0),carer=col(1);
+    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
+    await carer.click('#primary');
+    for(const i of [0,2,3])await col(i).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
+  },
   async 'kalkulatory: HbA1c, BMI dziecka, błąd walidacji'({open}){
     const p=await open();
     await p.waitForSelector('#calc-a1c');
