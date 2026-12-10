@@ -1108,3 +1108,38 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  Date.now=original;assert.match(page.payload,/niczego nie wysyła do ZRM i nie używa GPS/);
 }
 console.log('PASS: ZRM simulation API and card: fictional places, desk-only steps after no contact, guards, conditional write, window, run-bound, client states');
+{// All roles on one screen (/razem): the four live views in frames of the ordinary page, the researcher left out, no
+ // script of its own, framing only this origin; a framed page drops header, tabs and the cards outside the alert flow.
+ const all=await call('/razem');
+ assert.equal(all.status,200);
+ const frames=[...all.payload.matchAll(/<iframe src="([^"]+)" title="([^"]+)"><\/iframe>/g)].map(m=>[m[1],m[2]]);
+ assert.deepEqual(frames,[['/?widok=pacjent&amp;osadzony=1','Widok: Pacjent'],['/?widok=opiekun&amp;osadzony=1','Widok: Opiekun A'],
+  ['/?widok=rezerwowy&amp;osadzony=1','Widok: Opiekun B'],['/?widok=dyzur&amp;osadzony=1','Widok: Dyżur demo']]);
+ assert.doesNotMatch(all.payload,/badacz|<script/);
+ assert.match(all.payload,/fikcyjnych danych/);
+ const res=await worker.fetch(new Request('https://demo.invalid/razem',{headers:{'oai-authenticated-user-id':'test'}}),env);
+ assert.equal(res.headers.get('content-security-policy'),"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'");
+ assert.equal(res.headers.get('cache-control'),'no-store');
+ assert.equal((await call('/razem',{who:null})).status,401);
+ assert.equal((await call('/razem',{method:'POST',body:{}})).status,405);
+ const html=(await call('/')).payload;
+ assert.match(html,/<p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="\/razem">Wszystkie role na jednym ekranie<\/a>/);
+ const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
+ assert.ok(rule,'framed pages hide their chrome');
+ assert.deepEqual(rule[1].split(','),['header','.intro','.tabs','.allroles','#calcCard','#evCard','#installCard','footer']);
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const run=async href=>{
+  const root={dataset:{}};const urls=[];
+  const g=()=>({dataset:{},attributes:{},style:{},setAttribute(){},replaceChildren(){},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},append(){},addEventListener(){}});
+  const c=vm.createContext({document:{hidden:false,documentElement:root,getElementById:g,createElementNS(){return {setAttribute(){}};},createElement(){return {dataset:{},setAttribute(){},append(){}};},addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,location:{href},
+   fetch:async(u,o={})=>{urls.push([u,o.headers?.["X-GlukoCare-View"]]);return Response.json({phase:"idle",samples:[],now:1});}});
+  vm.runInContext(script,c);for(let i=0;i<4;i++)await new Promise(setImmediate);
+  return {root,urls};
+ };
+ const framed=await run('https://demo.invalid/?widok=dyzur&osadzony=1');
+ assert.equal(framed.root.dataset.embedded,'true');assert.deepEqual(framed.urls[0],['/api/state','D'],'a framed view is the same view');
+ assert.equal((await run('https://demo.invalid/?widok=dyzur')).root.dataset.embedded,undefined);
+ assert.equal((await run('https://demo.invalid/?widok=opiekun&osadzony=0')).root.dataset.embedded,undefined);
+}
+console.log('PASS: all roles on one screen: four live views framed from this origin, researcher left out, framed pages without chrome');

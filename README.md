@@ -10,6 +10,7 @@ Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
 - **Tryb pokazu** (widok pacjenta): gotowe scenariusze odtwarzane jednym kliknięciem, w tym „Eskalacja do dyżuru” — A i B nie nawiązują kontaktu, dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt (co nie jest potwierdzeniem udzielenia pomocy) — oraz „Dyżur bez kontaktu”, po którym sprawa zostaje otwarta i dyżur może przygotować symulowane zgłoszenie do ZRM.
 - **Tryb ręczny**: „Uruchom symulację” i reagowanie z widoków A, B oraz dyżuru demo.
 - **Utrata sensora w trybie ręcznym**: w widoku pacjenta, przed alertem, przycisk „Symuluj utratę sensora”. Trend się zatrzymuje, po 2 s bez próbek odczyt jest oznaczany jako nieaktualny i nie powstaje z niego alert.
+- **Wszystkie role na jednym ekranie** (`/razem`, link pod zakładkami na ekranie od 1024 px): pacjent, opiekun A, opiekun B i dyżur demo obok siebie, na tej samej symulacji. Każda kolumna to zwykła strona widoku w ramce (`?osadzony=1`, bez nagłówka, zakładek, kalkulatorów i rejestru źródeł), więc pokazuje dokładnie to, co dana osoba widzi na telefonie. Scenariusz uruchamia się w kolumnie „Pacjent”. Od 1280 px są cztery kolumny, węższy ekran ma dwie. Widoku badacza tu nie ma, bo nie widzi on odczytów. Strona nie ma własnego skryptu, a ramki mogą pochodzić tylko z tego samego adresu (`frame-src 'self'`).
 - **Wynik dyżuru po terminie**: po zapisanej próbie kontaktu dyżur może podać wynik także po upływie czasu; taki wynik jest zawsze oznaczony „po terminie”, a w historii zostaje wiersz o braku wyniku w terminie.
 
 Czasy w demo (np. 10 s na reakcję A, 20 s na krok dyżuru) są wyłącznie parametrami pokazu, nie zasadami klinicznymi.
@@ -36,6 +37,7 @@ Strona serwowana przez worker albo `local.mjs` może być zainstalowana na telef
 `node hosted/build.mjs` buduje do `hosted/dist/` wersję demo, którą można opublikować jako artefakt Claude (`index.html` i `worker.js`). To ten sam `worker/index.js`, uruchomiony w przeglądarce:
 - zapytania SQL obsługuje `hosted/minisql.js`, mały silnik z dokładnie tym podzbiorem SQL, którego używa worker; nieobsługiwane zapytanie kończy się błędem;
 - w Claude stan demo jest zapisywany prywatnie dla zalogowanej osoby (`data/users/<id>/glukocare` w bazie artefaktu), więc widoki na jej innych urządzeniach widzą tę samą symulację; bez bazy Claude (np. na GitHub Pages) stan jest w pamięci przeglądarki, więc widzą go karty tej samej przeglądarki, ale nie inne urządzenia; strona zawsze mówi, który tryb działa;
+- nie ma strony `/razem` (wszystkie role naraz), bo artefakt ma tylko jeden adres; link do niej jest usuwany przy budowaniu;
 - widoki przełącza się przez `#pacjent`, `#opiekun`, `#rezerwowy`, `#dyzur`, `#badacz`; pseudonim i dziennik eksportów są zapisywane razem ze stanem demo; podgląd FHIR otwiera się w okienku.
 
 Ta sama strona może być opublikowana na GitHub Pages przez `.github/workflows/pages.yml`, ale tylko ręcznie (Actions → GitHub Pages → Run workflow) i dopiero gdy przejdą testy. Scalenie do `main` niczego nie publikuje: publikacja jest osobną decyzją właściciela. Pages jest publiczne: każdy z adresem widzi demo (wyłącznie fikcyjne dane).
@@ -174,7 +176,7 @@ BROWSERS=chromium,webkit node tests/browsers.mjs
 - `client/app.js`: skrypt strony; `client/build.mjs` kopiuje go do `lib/client-script.mjs`.
 - `drizzle/`: migracje; zachowaj kolejność istniejących. Nową migrację dopisz też do listy w `tests/smoke.mjs` i do `drizzle/meta/_journal.json`.
 - `tests/smoke.mjs`: testy API i logiki widoków.
-- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) symulacja ZRM z fikcyjną mapą (`zrm.mjs`), rejestr źródeł (`evidence.mjs`), ikony aplikacji (`pwa-icons.mjs`) i wygenerowany service worker (`sw-source.mjs`, nie edytuj ręcznie).
+- `lib/`: czyste moduły: metryki CGM, zestaw syntetyczny, kalkulatory (`diabetes-calc.mjs`), tabele WHO (`who-bmi.mjs`), wiadomości (`chat.mjs`) symulacja ZRM z fikcyjną mapą (`zrm.mjs`), rejestr źródeł (`evidence.mjs`), strona wszystkich ról naraz (`all-roles.mjs`), ikony aplikacji (`pwa-icons.mjs`) i wygenerowany service worker (`sw-source.mjs`, nie edytuj ręcznie).
 - `pwa/`: źródło service workera (`sw.js`) i jego budowanie (`build.mjs`).
 - `local.mjs`: osobny lokalny adapter HTTP i SQLite.
 - `hosted/`: wersja do opublikowania jako artefakt Claude (silnik SQL, warstwa strony, budowanie).
