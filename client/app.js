@@ -243,6 +243,8 @@ function render(v){
    }));
  }
  readingLabels(v);
+ el("caseCard").hidden=role==="R"||!v.run;
+ if(caseRun!==null&&v.run!==caseRun){caseRun=null;el("caseOut").hidden=true;el("casePrint").hidden=true;el("caseShow").textContent="Pokaż przebieg sprawy";}
  for(const id of /** @type {const} */ (["sensorLost","received","backupAt","accepted","contacted","firstAccepted","failedA","failedB","timedA","timedB","deskStart","deskTaken","deskAttempt","deskMissed","deskEnded"])){
    const value=v[id];
    el(id).textContent=value?tz.format(value)+(id==="accepted"||id==="contacted"?" · "+dur.format((value-/** @type {number} */ (v.received))/1000)+" s":""):"—";
@@ -472,6 +474,25 @@ function loadCohort(){
  }).catch(()=>{}).finally(()=>fetch("/api/research",{headers:viewHeader}).then(r=>r.ok?r.json():null).then(d=>d&&showResearch(d)).catch(()=>{}));
 }
 el("serverLoss").onclick=toggleServerLoss;
+// Case history (GET /api/demo/report): read on request, not polled; a new run hides the old one.
+let caseRun=/** @type {string|null} */ (null);
+async function showCase(){
+ const msg=el("caseMsg");msg.hidden=true;
+ try{
+  const r=await liveFetch("/api/demo/report",{cache:"no-store",headers:viewHeader});
+  const d=/** @type {CaseReportAnswer} */ (await r.json());
+  if(!r.ok)throw Error(/** @type {{error?: string}} */ (/** @type {unknown} */ (d)).error||"Nie udało się.");
+  caseRun=d.run;
+  const st=el("caseStatus");st.textContent=d.status;st.dataset.state=d.state==="closed"?"closed":"open";
+  el("caseMeta").textContent=(d.scenario?(labels[d.scenario]||(d.scenario==="manual"?"Tryb ręczny":d.scenario))+" · ":"")+"stan na "+auditTime.format(d.generatedAt);
+  el("caseRows").replaceChildren(...d.rows.map(row=>{const li=document.createElement("li"),t=document.createElement("time"),span=document.createElement("span"),who=document.createElement("strong");
+   t.textContent=tz.format(row.at);t.setAttribute("datetime",new Date(row.at).toISOString());who.textContent=row.actor+": ";span.append(who,row.text);li.append(t,span);return li;}));
+  el("caseNotes").replaceChildren(...d.notes.map(n=>{const li=document.createElement("li");li.textContent=n;return li;}));
+  el("caseOut").hidden=false;el("casePrint").hidden=false;el("caseShow").textContent="Odśwież przebieg sprawy";
+ }catch(e){msg.hidden=false;msg.textContent=e instanceof TypeError?"Brak połączenia z serwerem. Przebieg sprawy nie został odczytany.":/** @type {Error} */ (e).message;}
+}
+el("caseShow").onclick=showCase;
+el("casePrint").onclick=()=>globalThis.print?.();
 el("failedContact").onclick=()=>sync(role==="D"?"desk-fail":"failed-contact");
 for(const [id,[mode]] of Object.entries(presets))el(id).onclick=()=>sync("start",mode);
 addEventListener("focus",()=>sync());document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync();});

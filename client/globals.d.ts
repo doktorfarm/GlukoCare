@@ -16,6 +16,9 @@ type ChatMessageView = ChatChannel["messages"][number];
 type PlacesAnswer = ReturnType<ZrmLib["nearest"]> & { positions: import("../lib/zrm.mjs").Position[] };
 type ZrmAnswer = { run: string | null } & ReturnType<ZrmLib["zrmView"]>;
 
+/** /api/demo/report: the case history of the current run (lib/case-report.mjs). */
+type CaseReportAnswer = ReturnType<typeof import("../lib/case-report.mjs").caseReport>;
+
 /** /api/research: the pseudonym and the newest entries of the access log, newest first. */
 type AuditEntry = {
   at: number; role: string; action: "pseudonym" | "read" | "export";
