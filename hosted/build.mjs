@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import worker from "../worker/index.js";
 import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
+import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -52,13 +53,19 @@ html = swap(html, 'id="allRoles" href="/razem"', 'id="allRoles" href="razem.html
 let razem = ALL_ROLES_PAGE;
 for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem, `src="/?widok=${v}&amp;osadzony=1"`, `src="./?osadzony=1#${v}"`);
 razem = swap(razem, '<a href="/">', '<a href="./">');
+// The two-systems page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue as index.html, so its
+// two columns talk to the same in-browser server and share its state with the other pages of this browser.
+html = swap(html, 'id="twoSystems" href="/przychodnia-sor"', 'id="twoSystems" href="przychodnia-sor.html"');
+let twoSystems = swap(TWO_SYSTEMS_PAGE, '<a href="/" id="back">', '<a href="./" id="back">');
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
 html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n<script>\nconst el=");
+twoSystems = swap(twoSystems, LOOP_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + LOOP_SCRIPT_MARK);
 html = swap(html, "</style>", ".fhir-dialog{width:min(560px,92vw);max-height:80vh;border:0;border-radius:18px;padding:16px;box-shadow:0 20px 60px #1a2a4a40}.fhir-dialog pre{margin:12px 0 0;max-height:60vh;overflow:auto;font-size:.8125rem;background:#f4f6fb;border-radius:12px;padding:12px}.fhir-actions{display:flex;gap:8px}.fhir-actions button{flex:1}#hostedNote{margin:0 0 10px}</style>");
 
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL("index.html", out), html);
 writeFileSync(new URL("worker.js", out), source);
 writeFileSync(new URL("razem.html", out), razem);
+writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
 console.log("hosted/dist: index.html " + html.length + " B, worker.js " + source.length + " B");
