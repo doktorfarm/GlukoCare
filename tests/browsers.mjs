@@ -226,7 +226,10 @@ const SCENARIOS={
     await K.click('#link');await E.waitForFunction(()=>document.getElementById('link').textContent==='Symuluj awarię łącza');
     await E.waitForSelector('#actsE button[data-step="resend"]:not([disabled])');await E.click('#actsE button[data-step="resend"]');
     await E.waitForFunction(()=>/Karta przekazania z przychodni/.test(document.getElementById('bodyE').textContent),null,{timeout:10000});
-    for(const st of ['triage','assess','discharge']){await E.waitForSelector('#actsE button[data-step="'+st+'"]:not([disabled])',{timeout:10000});await E.click('#actsE button[data-step="'+st+'"]');}
+    for(const st of ['triage','assess','discharge']){await E.waitForSelector('#actsE button[data-step="'+st+'"]:not([disabled])',{timeout:10000});
+     // A value typed by the SOR survives the polls (the panel is not rebuilt while nothing changed) and is what gets assessed.
+     if(st==='assess'){await E.fill('#labs input[data-k="glucoseMgdl"]','450');await E.locator('#labs input[data-k="glucoseMgdl"]').blur();await E.waitForTimeout(2500);assert.equal(await E.inputValue('#labs input[data-k="glucoseMgdl"]'),'450','typed lab value kept across polls');}
+     await E.click('#actsE button[data-step="'+st+'"]');}
     await E.waitForFunction(()=>/DKA: postać umiarkowana/.test(document.getElementById('bodyE').textContent));
     await K.waitForSelector('#actsK button[data-step="read"]:not([disabled])',{timeout:10000});
     assert.equal(await K.textContent('#who b'),'SOR','delivered is not taken over');
