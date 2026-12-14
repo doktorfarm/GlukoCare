@@ -128,6 +128,15 @@ const SCENARIOS={
     assert.equal(await carer.getAttribute('#readingCard','data-server'),'ok');
     await carer.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna B',null,{timeout:10000});
   },
+  // The room card: local.mjs has one account, so this checks the card and the host side (code, close); joining with
+  // a second account is covered in tests/smoke.mjs.
+  async 'pokój pokazu: kod i zamknięcie'({open}){
+    const p=await open('opiekun');await p.waitForSelector('#roomCard:not([hidden])');
+    await p.click('#roomCreate');await p.waitForSelector('#roomCodeShow:not([hidden])');
+    assert.match(await text(p,'#roomCodeShow'),/^Twój pokój: [A-Z2-9]{4}-[A-Z2-9]{4} · jeszcze 120 min \(demo\)$/);
+    await p.click('#roomLeave');await p.waitForSelector('#roomCodeShow',{state:'hidden'});
+    assert.match(await text(p,'#roomNote'),/Pokój zamknięty/);
+  },
   async 'kalkulatory: HbA1c, BMI dziecka, błąd walidacji'({open}){
     const p=await open();
     await p.waitForSelector('#calc-a1c');
