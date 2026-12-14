@@ -473,7 +473,7 @@ function loopView(k,now,who){
     log:["K","E"].includes(who)?k.log:k.log.filter(e=>e.net)};
   const tasks=currentTasks(k);
   /** @param {import("../lib/care-loop.mjs").Task} t @param {boolean} withText */
-  const taskOut=(t,withText)=>{const st=taskStatus(t,c);return {id:t.id,kind:t.kind,title:TASK_TITLES[t.kind],role:t.role,to:t.to,toName:t.toName,sent:t.sent,attempt:t.attempt,linkDown:t.linkDown,
+  const taskOut=(t,withText)=>{const st=taskStatus(t,c);return {id:t.id,kind:t.kind,title:TASK_TITLES[t.kind],role:t.role,to:t.to,toName:t.toName,sent:t.sent,attempt:t.attempt,linkDown:t.linkDown,taken:t.taken,done:t.done,declined:t.declined,withdrawn:t.withdrawn,
     status:st,statusText:TASK_STATUS_TEXT[st],text:withText?(t.kind==="training"?TASK_TEXT.training[k.scenario]:TASK_TEXT[t.kind]):null};};
   // Everyone in the case sees where each task stands (to draw the network); the text of a task only its addressee,
   // the clinic and the supervisor. The SOR, Q, Z, W never see the clinic plan; W never anything clinical.

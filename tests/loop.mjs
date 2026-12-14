@@ -106,6 +106,7 @@ assert.throws(()=>nstep('N','escalate',T+12000+D,{task:'t1'}),/nie wymaga/,'noth
 assert.deepEqual(nextSteps(k,nclk(T+12000+D+W7),'N'),['escalate:t1','escalate:t2','escalate:t3']);
 const old=k.version;
 nstep('N','escalate',T+12000+D+W7,{task:'t1'});
+const kNet=structuredClone(k);
 assert.equal(k.net.tasks[0].withdrawn,T+12000+D+W7);assert.deepEqual([k.net.tasks[3].to,k.net.tasks[3].attempt],['poz-brzozowa',2],'next open point, the closed one skipped');
 assert.throws(()=>nstep('Q','take',T+12000+D+W7+1,{task:'t1'}),/przekazał już/,'a late answer from the withdrawn point cannot take the task back');
 assert.throws(()=>act(k,nclk(T+12000+D+W7+1),{who:'Q',step:'take',version:old,task:'t4',points:POINTS},assess),e=>e.status===409,'nor can a request on the older version');
@@ -258,4 +259,22 @@ fail=true;g('newHypo').onclick();await settleAll();
 for(const sys of ['K','E']){assert.equal(g('off'+sys).hidden,false);assert.match(g('off'+sys).textContent,/Brak połączenia z serwerem demo.*brak łączności, nie utrata danych pacjenta/);}
 assert.ok(g('actsE').kids.every(b=>b.disabled),'no step offered while the server is unreachable');
 assert.equal(g('packets').kids[0].attributes['data-s'],'failed','the last known state stays on screen');
+// The network map: rings around the clinic, one history chip per network event plus "Teraz"; a chip replays the map
+// at that moment from the recorded times (the escalated point is back to "sent"), the filter dims idle participants.
+fail=false;kNet.owner='p2';sqlite.prepare('UPDATE loop SET state=? WHERE owner=?').run(JSON.stringify(kNet),'loop');
+views.K=await snap('K');views.N=await snap('N');views.E=await snap('E');
+assert.equal(views.E.case.net.all[0].withdrawn,kNet.net.tasks[0].withdrawn,'task times reach the page');
+els.clear();vm.runInContext(script,vm.createContext(ctx));await settleAll();
+const nodeOf=id=>{const x=g('nodes').kids.find(n=>n.kids[0].textContent.startsWith(id));assert.ok(x,id);return x;};
+const evs=views.K.case.log.filter(e=>e.net);assert.ok(evs.length>=2);
+assert.equal(g('rings').kids.filter(n=>n.tag==='circle').length,2,'two rings');
+assert.equal(g('hist').kids.length,evs.length+1,'a chip per network event and one for now');assert.equal(g('hist').kids.at(-1).attributes['aria-pressed'],'true');
+assert.equal(nodeOf('POZ Klonowa').attributes['data-s'],'withdrawn');assert.equal(g('replay').hidden,true);
+g('hist').kids[0].onclick();await settleAll();
+assert.equal(nodeOf('POZ Klonowa').attributes['data-s'],'pending','replayed at dispatch: the first point had just been sent the visit');
+assert.equal(nodeOf('POZ Brzozowa').attributes['data-s'],undefined,'the escalation had not happened yet');
+assert.equal(g('replay').hidden,false);assert.match(g('replay').textContent,/Podgląd mapy z/);
+g('hist').kids.at(-1).onclick();await settleAll();assert.equal(nodeOf('POZ Klonowa').attributes['data-s'],'withdrawn');assert.equal(g('replay').hidden,true);
+g('fActive').checked=true;g('fActive').onchange.call(g('fActive'));
+assert.equal(nodeOf('Nocna opieka').attributes['data-dim'],'1','an idle participant is dimmed');assert.equal(nodeOf('POZ Brzozowa').attributes['data-dim'],undefined);
 console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, page script');
