@@ -36,6 +36,8 @@ interface DemoRow {
 interface ResearchRow { owner: string; pseudonym: string; created: number; audit: string }
 /** One row of `chat` or `zrm` (drizzle/0007, 0008): the whole state as JSON. */
 interface StateRow { owner: string; state: string }
+interface RoomRow { host: string; code: string; created: number; expires: number }
+interface RoomMemberRow { account: string; code: string | null; joined: number }
 
 type Phase = "idle" | "monitoring" | "alert" | "backup" | "accepted" | "contacted" | "no_contact" | "unclaimed" | "sensor_stale";
 type DeskPhase = "waiting" | "unattended" | "owned" | "attempted" | "confirmed" | "unresolved" | "no_result";

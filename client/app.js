@@ -492,6 +492,34 @@ async function showCase(){
  }catch(e){msg.hidden=false;msg.textContent=e instanceof TypeError?"Brak połączenia z serwerem. Przebieg sprawy nie został odczytany.":/** @type {Error} */ (e).message;}
 }
 el("caseShow").onclick=showCase;
+// Shared demo room (/api/room): accounts that join with the host's code see the host's simulation. Joining or leaving
+// changes whose simulation this page shows, so the page then loads again from scratch.
+let roomRole=/** @type {string|null} */ (null);
+/** @param {RoomAnswer} d */
+function showRoom(d){
+ const changed=roomRole!==null&&(roomRole==="member")!==(d.role==="member");
+ roomRole=d.role;
+ el("roomNote").textContent=d.note;
+ const code=el("roomCodeShow");code.hidden=!d.code;
+ if(d.code)code.textContent=(d.role==="host"?"Twój pokój: ":"Pokój: ")+d.code+" · jeszcze "+d.minutesLeft+" min (demo)";
+ el("roomJoinBox").hidden=d.role!=="none";el("roomCreate").hidden=d.role==="member";
+ el("roomCreate").textContent=d.role==="host"?"Nowy kod":"Utwórz pokój";
+ el("roomLeave").hidden=d.role==="none";el("roomLeave").textContent=d.role==="host"?"Zamknij pokój":"Opuść pokój";
+ if(changed)location.reload();
+}
+/** @param {string} [action] @param {Record<string, unknown>} [body] */
+async function roomCall(action,body){
+ const msg=el("roomMsg");msg.hidden=true;
+ try{
+  const r=await liveFetch("/api/room"+(action?"/"+action:""),action?{method:"POST",cache:"no-store",headers:{...viewHeader,"Content-Type":"application/json"},body:JSON.stringify(body||{})}:{cache:"no-store",headers:viewHeader});
+  const d=await r.json();
+  if(!r.ok)throw Error(d?.error||"Nie udało się.");
+  showRoom(/** @type {RoomAnswer} */ (d));
+ }catch(e){if(action||!(e instanceof TypeError)){msg.hidden=false;msg.textContent=e instanceof TypeError?"Brak połączenia z serwerem.":/** @type {Error} */ (e).message;}}
+}
+el("roomCreate").onclick=()=>roomCall("create");
+el("roomJoin").onclick=()=>roomCall("join",{code:el("roomCodeInput").value});
+el("roomLeave").onclick=()=>roomCall("leave");
 el("casePrint").onclick=()=>globalThis.print?.();
 el("failedContact").onclick=()=>sync(role==="D"?"desk-fail":"failed-contact");
 for(const [id,[mode]] of Object.entries(presets))el(id).onclick=()=>sync("start",mode);
@@ -724,3 +752,5 @@ async function zrmAct(path,run){
 }
 if(role==="R")el("zrmCard").hidden=true;else{loadPlaces();loadZrm();setInterval(()=>{if(!document.hidden&&!zrmBusy)loadZrm();},1000);}
 if(role==="R")el("chatCard").hidden=true;else{loadChat();setInterval(()=>{if(!document.hidden&&!chatBusy)loadChat();},3000);}
+// The room card last, so the live state is the first thing the page asks for.
+if(role!=="R"){el("roomCard").hidden=false;roomCall();}

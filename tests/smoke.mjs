@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -1126,7 +1126,7 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.match(html,/<p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="\/razem">Wszystkie role na jednym ekranie<\/a>/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');
- assert.deepEqual(rule[1].split(','),['header','.intro','.tabs','.allroles','#calcCard','#evCard','#installCard','#caseCard','footer']);
+ assert.deepEqual(rule[1].split(','),['header','.intro','.tabs','.allroles','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer']);
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const run=async href=>{
   const root={dataset:{}};const urls=[];
@@ -1273,3 +1273,81 @@ console.log('PASS: server loss demo: one device only, last reading kept and mark
  Date.now=realNow;
 }
 console.log('PASS: case history: separate steps, open without confirmed contact, contact is not help, late result marked, researcher kept out, card on request');
+{// Shared demo room: the host's code lets another account see and drive the host's simulation, messages and ZRM;
+ // research data stays per account; a new code, closing, leaving or expiry sends members back to their own demo;
+ // an action for the host's run from an account that left is refused. Fictional data only.
+ let now=Date.now();const realNow=Date.now;Date.now=()=>now;
+ const tag=Math.random().toString(36).slice(2,8),h='host-'+tag,m='member-'+tag,x='other-'+tag;
+ const room=(who,action,body,extra={})=>call('/api/room'+(action?'/'+action:''),{who,...(action?{method:'POST',body:body??{}}:{}),view:'P',...extra});
+ assert.deepEqual((await room(m)).payload,{role:'none',code:null,minutesLeft:null,note:'Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.'});
+ assert.equal((await room(m,null,null,{view:'R'})).status,403);assert.equal((await room(m,null,null,{view:null})).status,400);
+ assert.equal((await call('/api/room',{who:null})).status,401);
+ assert.equal((await room(h,'create',{},{origin:'https://other.invalid'})).status,403);
+ let r=(await room(h,'create')).payload;
+ assert.equal(r.role,'host');assert.match(r.code,/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);assert.equal(r.minutesLeft,120);
+ assert.match(r.note,/mogą nią sterować\. Dane badawcze zostają przy każdym koncie\./);
+ const code=r.code;
+ assert.equal((await room(m,'join',{code:'ABC'})).status,400);assert.equal((await room(m,'join',{code:42})).status,400);
+ assert.equal((await room(m,'join',{code:'2222-2222'})).status,404);
+ assert.equal((await room(h,'join',{code})).status,409,'the host has an open room');
+ r=(await room(m,'join',{code:code.toLowerCase().replace('-',' ')})).payload;
+ assert.equal(r.role,'member');assert.equal(r.code,code);assert.equal((await room(m,'create')).status,409,'a member cannot open a room');
+ // One simulation for both accounts: the host starts, the member takes the alert as A, the host sees A as owner.
+ const run=(await call('/api/start',{who:h,method:'POST',body:{}})).payload.run;
+ assert.equal((await call('/api/state',{who:m})).payload.run,run);
+ assert.equal((await call('/api/state',{who:x})).payload.phase,'idle','other accounts keep their own demo');
+ for(let i=0;i<60&&(await call('/api/state',{who:m})).payload.phase!=='alert';i++)now+=400;
+ assert.equal((await call('/api/accept',{who:m,method:'POST',body:{run,role:'A'}})).status,200);
+ assert.equal((await call('/api/state',{who:h})).payload.acceptedBy,'A');
+ assert.equal((await call('/api/chat/rodzina/send',{who:m,method:'POST',body:{role:'A',text:'Wiadomość z pokoju.'}})).status,200);
+ assert.ok(JSON.stringify((await call('/api/chat/rodzina',{who:h})).payload).includes('Wiadomość z pokoju.'));
+ // Research stays with each account.
+ const ph=(await call('/api/research/export',{who:h,method:'POST',body:{role:'R',format:'csv'}})).payload.pseudonym;
+ const pm=(await call('/api/research/export',{who:m,method:'POST',body:{role:'R',format:'csv',dataset:'synthetic-14d'}})).payload.pseudonym;
+ assert.ok(ph&&pm&&ph!==pm,'one pseudonym per account');
+ assert.equal((await call('/api/research/export',{who:m,method:'POST',body:{role:'R',format:'csv'}})).status,409,'a member exports from its own demo, not the host one');
+ assert.equal((await call('/api/research',{who:h})).payload.audit.filter(a=>a.action==='export').length,1);
+ // A new code ends the old one: the member sees its own demo, and a late action for the host's run is refused.
+ const fresh=(await room(h,'create')).payload.code;assert.notEqual(fresh,code);
+ r=(await room(m)).payload;assert.equal(r.role,'none');assert.equal(r.note,'Pokój '+code+' jest zamknięty albo wygasł. Widzisz znowu własną symulację.');
+ assert.notEqual((await call('/api/state',{who:m})).payload.run,run);
+ assert.notEqual((await call('/api/contact',{who:m,method:'POST',body:{run,role:'A'}})).status,200,'no action on the host run after leaving');
+ assert.equal((await call('/api/state',{who:h})).payload.contacted??null,null);
+ assert.equal((await room(m,'join',{code})).status,404);
+ // Leave, expiry and closing.
+ assert.equal((await room(m,'join',{code:fresh})).payload.role,'member');
+ r=(await room(m,'leave')).payload;assert.equal(r.role,'none');assert.equal(r.note,'Opuszczono pokój. Widzisz znowu własną symulację.');
+ assert.equal((await room(m,'join',{code:fresh})).payload.role,'member');
+ now+=2*60*60*1000;assert.equal((await room(m)).payload.role,'none','the room expires');assert.equal((await room(h)).payload.role,'none');
+ const third=(await room(h,'create')).payload.code;assert.equal((await room(m,'join',{code:third})).payload.role,'member');
+ r=(await room(h,'leave')).payload;assert.equal(r.note,'Pokój zamknięty. Osoby z kodem widzą znowu własne symulacje.');
+ assert.equal((await room(m)).payload.role,'none');assert.equal((await room(x,'join',{code:third})).status,404);
+ assert.equal((await call('/api/room/nothing',{who:h,method:'POST',body:{}})).status,404);assert.equal((await call('/api/room',{who:h,method:'POST',body:{}})).status,405);
+ // Client: the card for every live view, nothing for the researcher; joining reloads the page to show the host's demo.
+ const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const ui=async(href,who)=>{
+  const els=new Map();const asked=[];let reloads=0;
+  const make=()=>({dataset:{},attributes:{},style:{},textContent:'',value:'',children:[],setAttribute(k,v){this.attributes[k]=v;},replaceChildren(...n){this.children=n;},append(){},
+   querySelectorAll(){return [];},getBoundingClientRect(){},classList:{add(){},remove(){},toggle(){}},addEventListener(){}});
+  const g=id=>{if(!els.has(id))els.set(id,make());return els.get(id);};
+  const c=vm.createContext({document:{hidden:false,getElementById:g,createElementNS:make,createElement:make,addEventListener(){}},
+   addEventListener(){},setInterval(){},matchMedia:()=>({matches:true,addEventListener(){}}),performance:{now:()=>0},requestAnimationFrame(){},cancelAnimationFrame(){},Blob,AbortSignal,URL,Intl,Date,
+   location:{href,reload(){reloads++;}},fetch:async(u,o={})=>{if(!/^\/api\/(state|room)/.test(u))return Response.json({},{status:404});asked.push(u);
+    const body=o.body?JSON.parse(o.body):undefined;const res=await call(u,{who,method:o.method,body,view:o.headers['X-GlukoCare-View']});return Response.json(res.payload,{status:res.status});}});
+  vm.runInContext(script,c);const settle=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};await settle();
+  return {g,asked,settle,reloads:()=>reloads};
+ };
+ const code4=(await room(h,'create')).payload.code;
+ const a=await ui('https://demo.invalid/?widok=opiekun',m);
+ assert.equal(a.g('roomCard').hidden,false);assert.equal(a.asked[0],'/api/state');assert.ok(a.asked.includes('/api/room'));
+ assert.equal(a.g('roomJoinBox').hidden,false);assert.equal(a.g('roomLeave').hidden,true);
+ a.g('roomCodeInput').value='zzzz-zzzz';await a.g('roomJoin').onclick();await a.settle();
+ assert.equal(a.g('roomMsg').hidden,false);assert.equal(a.g('roomMsg').textContent,'Nie ma otwartego pokoju z tym kodem.');assert.equal(a.reloads(),0);
+ a.g('roomCodeInput').value=code4;await a.g('roomJoin').onclick();await a.settle();
+ assert.equal(a.reloads(),1,'joining shows the host demo from scratch');assert.match(a.g('roomCodeShow').textContent,/^Pokój: [A-Z2-9]{4}-[A-Z2-9]{4} · jeszcze 120 min \(demo\)$/);
+ assert.equal(a.g('roomLeave').textContent,'Opuść pokój');assert.equal(a.g('roomJoinBox').hidden,true);
+ const host=await ui('https://demo.invalid/',h);assert.equal(host.g('roomLeave').textContent,'Zamknij pokój');assert.equal(host.g('roomCreate').textContent,'Nowy kod');
+ const rr=await ui('https://demo.invalid/?widok=badacz',m);assert.notEqual(rr.g('roomCard').hidden,false);assert.ok(!rr.asked.includes('/api/room'));
+ Date.now=realNow;
+}
+console.log('PASS: shared demo room: one simulation for host and members, research per account, new code/close/leave/expiry return members, late action refused, client card');

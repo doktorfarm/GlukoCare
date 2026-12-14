@@ -28,6 +28,9 @@ const FAMILY_CONTACT_WINDOW=12000;
 const DESK_WINDOW=20000;
 const STALE_AFTER=2000;
 const ZRM_WINDOW=15000;
+// How long a shared demo room stays open (demo parameter, not a clinical time).
+const ROOM_TTL=2*60*60*1000;
+const ROOM_ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const values=[109,108,106,103,100,98,95,92,89,85,82,78,74,70,66,62,59,57,56,55,55,56,57];
 const interval=400;
 // A scenario step: [ms after start, actor, label, changes]. A change set to true means "at this step's time".
@@ -376,6 +379,88 @@ const warsawParts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Warsaw",week
 const WEEKDAYS={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7};
 /** @param {number} t */
 function warsawClock(t){const p=Object.fromEntries(warsawParts.formatToParts(t).map(x=>[x.type,x.value]));return {weekday:WEEKDAYS[p.weekday],minute:Number(p.hour)*60+Number(p.minute)};}
+// Shared demo room. Behind Cloudflare Access every signed-in account has its own simulation; a room lets the accounts of
+// a demo (e.g. the patient's phone and A's phone, signed in as different people) share one. The host opens a room and
+// gets a code; an account that joins with it reads and drives the host's demo, messages and ZRM case. Research data
+// stays with each account. Codes are 8 characters from a 32-letter alphabet (40 bits); a room ends after ROOM_TTL.
+/** @returns {string} */
+function newRoomCode(){
+  const bytes=crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes,b=>ROOM_ALPHABET[b%32]).join("");
+}
+/** "abcd-2345" or "ABCD 2345" → "ABCD2345", or null when it cannot be a code. @param {unknown} raw */
+function roomCode(raw){
+  if(typeof raw!=="string"||raw.length>20)return null;
+  const code=raw.toUpperCase().replace(/[\s-]/g,"");
+  return code.length===8&&[...code].every(c=>ROOM_ALPHABET.includes(c))?code:null;
+}
+/** @param {string} code */
+const showCode=code=>code.slice(0,4)+"-"+code.slice(4);
+/**
+ * Whose simulation this account sees: the host's while it is in an open room, otherwise its own.
+ * @param {D1Database} db @param {string} account @param {number} now
+ * @returns {Promise<{owner: string, room: RoomRow|null, role: "host"|"member"|"none", left: RoomRow|null}>}
+ */
+async function roomOf(db,account,now){
+  const hosted=/** @type {RoomRow|null} */ (await db.prepare("SELECT * FROM room WHERE host=?").bind(account).first());
+  if(hosted&&hosted.expires>now)return {owner:account,room:hosted,role:"host",left:null};
+  const member=/** @type {RoomMemberRow|null} */ (await db.prepare("SELECT * FROM room_member WHERE account=?").bind(account).first());
+  if(!member?.code)return {owner:account,room:null,role:"none",left:null};
+  const room=/** @type {RoomRow|null} */ (await db.prepare("SELECT * FROM room WHERE code=?").bind(member.code).first());
+  if(!room||room.expires<=now)return {owner:account,room:null,role:"none",left:room??{host:"",code:member.code,created:0,expires:0}};
+  return {owner:room.host,room,role:"member",left:null};
+}
+/** @param {Awaited<ReturnType<typeof roomOf>>} r @param {number} now */
+function roomView(r,now){
+  if(r.room)return {role:r.role,code:showCode(r.room.code),minutesLeft:Math.max(0,Math.ceil((r.room.expires-now)/60000)),
+    note:r.role==="host"?"Osoby z tym kodem widzą Twoją symulację i mogą nią sterować. Dane badawcze zostają przy każdym koncie.":
+      "Widzisz symulację gospodarza pokoju i możesz nią sterować. Twoje dane badawcze zostają na Twoim koncie."};
+  return {role:"none",code:null,minutesLeft:null,note:r.left?"Pokój "+showCode(r.left.code)+" jest zamknięty albo wygasł. Widzisz znowu własną symulację.":
+    "Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną."};
+}
+/** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} account @param {number} now */
+async function room(request,u,view,db,account,now){
+  const no=denied(view,"live");if(no)return no;
+  const current=await roomOf(db,account,now);
+  if(u.pathname==="/api/room"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return json(roomView(current,now));
+  }
+  if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+    return error("Nieprawidłowe żądanie.",403);
+  const raw=await request.text();
+  if(raw.length>200)return error("Nieprawidłowe żądanie.",400);
+  /** @type {Record<string, unknown>} */
+  let args;
+  try{const parsed=raw?JSON.parse(raw):{};if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw 0;args=parsed;}catch{return error("Nieprawidłowe żądanie.",400);}
+  const action=u.pathname.slice("/api/room/".length);
+  if(action==="create"){
+    if(current.role==="member")return error("Najpierw opuść pokój, do którego należysz.",409);
+    // A new code each time: an old code stops working at once.
+    await db.prepare("INSERT INTO room(host,code,created,expires) VALUES(?,?,?,?) ON CONFLICT(host) DO UPDATE SET code=excluded.code,created=excluded.created,expires=excluded.expires")
+      .bind(account,newRoomCode(),now,now+ROOM_TTL).run();
+    return json(roomView(await roomOf(db,account,now),now));
+  }
+  if(action==="join"){
+    const code=roomCode(args.code);
+    if(!code)return error("Kod pokoju ma 8 znaków, np. ABCD-2345.",400);
+    if(current.role==="host")return error("Masz otwarty własny pokój. Zamknij go, zanim dołączysz do innego.",409);
+    const target=/** @type {RoomRow|null} */ (await db.prepare("SELECT * FROM room WHERE code=?").bind(code).first());
+    if(!target||target.expires<=now)return error("Nie ma otwartego pokoju z tym kodem.",404);
+    if(target.host===account)return error("To Twój pokój.",409);
+    await db.prepare("INSERT INTO room_member(account,code,joined) VALUES(?,?,?) ON CONFLICT(account) DO UPDATE SET code=excluded.code,joined=excluded.joined")
+      .bind(account,code,now).run();
+    return json(roomView(await roomOf(db,account,now),now));
+  }
+  if(action==="leave"){
+    if(current.role==="host")await db.prepare("UPDATE room SET expires=? WHERE host=?").bind(now,account).run();
+    else await db.prepare("UPDATE room_member SET code=NULL WHERE account=?").bind(account).run();
+    const after=await roomOf(db,account,now);
+    return json({...roomView(after,now),note:current.role==="host"?"Pokój zamknięty. Osoby z kodem widzą znowu własne symulacje.":"Opuszczono pokój. Widzisz znowu własną symulację."});
+  }
+  return error("Brak takiego adresu.",404);
+}
 /** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now @param {LiveState} state */
 async function zrm(request,u,view,db,owner,now,state){
   const no=denied(view,"zrm");if(no)return no;
@@ -469,6 +554,10 @@ async function handle(request,env){
   if(!env.DB) return error("Baza demo niedostępna.",503);
   const now=Date.now();
   const db=env.DB.withSession?env.DB.withSession("first-primary"):env.DB;
+  // The signed-in account; owner below is whose simulation it sees (the host's while in a shared room).
+  const account=owner;
+  if(u.pathname==="/api/room"||u.pathname.startsWith("/api/room/"))return room(request,u,view,db,account,now);
+  if(!u.pathname.startsWith("/api/research"))owner=(await roomOf(db,account,now)).owner;
   const get=async()=>/** @type {DemoRow|null} */ (await db.prepare("SELECT * FROM demo WHERE owner = ?").bind(owner).first());
   async function advanced(){
     let row=await get();
@@ -736,15 +825,19 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
 .case-rows{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:.875rem}.case-rows li{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:9px;border-bottom:1px solid var(--line);padding:5px 0}.case-rows time{font-variant-numeric:tabular-nums;color:var(--muted)}.case-notes{margin:10px 0 0;padding-left:18px;font-size:.8125rem;color:var(--muted);line-height:1.45}
 @media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}
+.room-join{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.room-join label{font-size:.875rem;font-weight:700;color:var(--muted)}.room-join input{flex:1;min-width:8rem;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:8px 12px;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase;background:transparent;color:inherit}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
 /* All roles on one screen (/razem): the link shows on wide screens only; a page inside it (?osadzony=1) drops the chrome the column heading already gives. */
 .allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}
-html[data-embedded] :is(header,.intro,.tabs,.allroles,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
+html[data-embedded] :is(header,.intro,.tabs,.allroles,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
+<section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
+<div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
+<div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>

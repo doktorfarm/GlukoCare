@@ -53,8 +53,10 @@ for(const [from,to] of swaps){
  const host=readFileSync(new URL('../hosted/host.js',import.meta.url),'utf8');
  const tables=readdirSync(new URL('../drizzle/',import.meta.url)).filter(f=>f.endsWith('.sql'))
   .flatMap(f=>[...readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8').matchAll(/CREATE TABLE (\w+)/g)].map(m=>m[1]));
- assert.deepEqual(tables,['demo','research','chat','zrm']);
- for(const t of tables){
+ assert.deepEqual(tables,['demo','research','chat','zrm','room','room_member']);
+ // Rooms join different accounts of one server; the hosted page has one viewer, so it neither keeps them nor shows them.
+ assert.ok(!/Row\("room/.test(host),'host.js keeps no room tables');assert.ok(host.includes('getElementById("roomCard")?.remove()'),'host.js hides the room card');
+ for(const t of tables.slice(0,4)){
   assert.ok(host.includes('store.getRow("'+t+'", owner)'),'host.js saves '+t);
   assert.ok(host.includes('store.putRow("'+t+'", body.'),'host.js restores '+t);
  }
