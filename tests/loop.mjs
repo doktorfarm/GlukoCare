@@ -9,7 +9,7 @@ import vm from 'node:vm';
 import worker from '../worker/index.js';
 import {EVIDENCE} from '../lib/evidence.mjs';
 import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations} from '../lib/ebm.mjs';
-import {LoopError,newCase,act,settle,msgStatus,progress,nextSteps,PATIENTS,DEMO_LABS} from '../lib/care-loop.mjs';
+import {LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS} from '../lib/care-loop.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
@@ -81,15 +81,49 @@ step('K','accept',T+9000);assert.equal(k.owner,'K','only the explicit acceptance
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'resend',version:beforeAccept},assess),e=>e.status===409);
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'arrive',version:beforeAccept},assess),e=>e.status===409);
 assert.equal(k.owner,'K');
-assert.throws(()=>step('K','schedule',T+9600),/po potwierdzonym kontakcie/);
 step('K','contact',T+10000,{result:'none'});
 let pr=progress(k,clk(T+10000));assert.equal(pr.open,true);assert.equal(pr.noContact,true,'no contact leaves the case open');
-assert.throws(()=>step('K','close',T+10100),/kontakcie/);assert.deepEqual(nextSteps(k,clk(T+10100),'K'),['contact']);
+assert.throws(()=>step('K','close',T+10100),/kontakcie/);assert.deepEqual(nextSteps(k,clk(T+10100),'K'),['dispatch','contact']);
 assert.match(k.log.at(-1).what,/otwarta/);
 step('K','contact',T+11000,{result:'ok'});assert.match(k.log.at(-1).what,/nie jest dowód/,'contact is not proof of help');
 assert.equal(progress(k,clk(T+11000)).milestones.find(x=>x.id==='closed').done,false,'contact alone does not close the loop');
-step('K','schedule',T+12000);step('K','close',T+13000);
-pr=progress(k,clk(T+13000));assert.equal(pr.open,false);assert.ok(pr.milestones.every(x=>x.done));
+assert.throws(()=>step('K','close',T+11100),/nadzoru/,'no closing before the network is confirmed');
+// 3b. The care network: tasks after the hand-back, kept apart like messages; overdue goes to the supervisor, who moves
+// it on; a late answer from the withdrawn participant is refused; the volunteer gets nothing clinical.
+const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7});
+const POINTS=[{id:'poz-klonowa',name:'Przychodnia Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'Przychodnia Brzozowa',openNow:true}];
+const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess);return k;};
+assert.throws(()=>nstep('E','dispatch',T+12000),e=>e.status===403);
+nstep('K','dispatch',T+12000);
+assert.deepEqual(k.net.tasks.map(t=>[t.id,t.kind,t.role,t.to]),[['t1','visit','Q','poz-klonowa'],['t2','training','Z','zespol-szkola'],['t3','support','W','wolontariusz-ania']]);
+assert.throws(()=>nstep('K','dispatch',T+12001),/raz/);
+assert.equal(taskStatus(k.net.tasks[0],nclk(T+12000+D-1)),'pending');assert.equal(taskStatus(k.net.tasks[0],nclk(T+12000+D)),'delivered');
+assert.equal(taskStatus(k.net.tasks[0],nclk(T+12000+D+W7)),'overdue','not taken within the window: overdue, not reassigned by itself');
+assert.throws(()=>nstep('Q','take',T+12000+D-1,{task:'t1'}),/nie dotarło/,'not delivered, not takeable');
+assert.throws(()=>nstep('Z','take',T+12000+D,{task:'t1'}),e=>e.status===403,'a task is taken by its addressee role');
+assert.throws(()=>nstep('Q','done',T+12000+D,{task:'t1'}),/ten, kto przyjął/,'delivered is not done');
+assert.throws(()=>nstep('N','escalate',T+12000+D,{task:'t1'}),/nie wymaga/,'nothing to escalate while it still waits in time');
+assert.deepEqual(nextSteps(k,nclk(T+12000+D+W7),'N'),['escalate:t1','escalate:t2','escalate:t3']);
+const old=k.version;
+nstep('N','escalate',T+12000+D+W7,{task:'t1'});
+assert.equal(k.net.tasks[0].withdrawn,T+12000+D+W7);assert.deepEqual([k.net.tasks[3].to,k.net.tasks[3].attempt],['poz-brzozowa',2],'next open point, the closed one skipped');
+assert.throws(()=>nstep('Q','take',T+12000+D+W7+1,{task:'t1'}),/przekazał już/,'a late answer from the withdrawn point cannot take the task back');
+assert.throws(()=>act(k,nclk(T+12000+D+W7+1),{who:'Q',step:'take',version:old,task:'t4',points:POINTS},assess),e=>e.status===409,'nor can a request on the older version');
+nstep('Z','take',T+20000,{task:'t2'});nstep('Z','decline',T+20100,{task:'t2'});assert.equal(taskStatus(k.net.tasks[1],nclk(T+20100)),'declined');
+nstep('N','escalate',T+20200,{task:'t2'});assert.equal(k.net.tasks.at(-1).to,'zespol-dom');
+assert.throws(()=>nstep('N','confirm',T+20300),/wszystkie zadania/);
+for(const [who,id] of [['Q','t4'],['Z','t5'],['W','t3']]){nstep(who,'take',T+30000,{task:id});nstep(who,'done',T+30001,{task:id});}
+assert.ok(currentTasks(k).every(t=>t.done),'every current task done');
+nstep('N','confirm',T+30100);assert.equal(progress(k,nclk(T+30100)).milestones.find(x=>x.id==='network').done,true);
+assert.ok(k.log.filter(e=>e.net).length>=10,'network steps are marked for the network log');
+// Escalation runs out of people: the case stays open with a clear message.
+{let kx=JSON.parse(JSON.stringify(k));kx.poz.closed=null;kx.net.confirmed=null;
+ kx.net.tasks=kx.net.tasks.map(t=>t.kind==='support'?{...t,done:null,taken:null,declined:T}:t);
+ kx=act(kx,nclk(T+31000),{who:'N',step:'escalate',version:kx.version,task:'t3',points:POINTS},assess);assert.equal(kx.net.tasks.at(-1).to,'wolontariusz-marek');
+ kx.net.tasks[kx.net.tasks.length-1].declined=T;
+ assert.throws(()=>act(kx,nclk(T+31000),{who:'N',step:'escalate',version:kx.version,task:kx.net.tasks.at(-1).id,points:POINTS},assess),/Nie ma kolejnego wykonawcy.*otwarta/);}
+nstep('K','close',T+31000);
+pr=progress(k,nclk(T+31000));assert.equal(pr.open,false);assert.ok(pr.milestones.every(x=>x.done));
 assert.throws(()=>step('E','resend',T+14000),/zamknięta/);assert.deepEqual(nextSteps(k,clk(T+14000),'E'),[]);
 
 // 4. A broken link: the message fails at the timeout (not pending forever), restoring the link does not deliver it, a
@@ -174,6 +208,21 @@ assert.equal(r.j.case.owner,'K');assert.equal(r.j.case.clinic.plan.version,2);
 assert.equal(r.j.case.clinic.plan.recs[0].id,'ep-dka');assert.equal(r.j.case.clinic.plan.recs[0].isNew,true);
 assert.doesNotMatch(JSON.stringify(r.j.case.clinic),DOSE,'the clinic view holds no dosing');
 r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs.at(-1).status,'accepted');assert.equal(r.j.case.progress.ownerText,'Przychodnia');
+// The care network through the API: the clinic dispatches to the nearest open point of the fictional town (lib/zrm.mjs);
+// each participant sees its own task; the volunteer sees nothing clinical; the SOR sees only where tasks stand.
+r=await call('/api/loop',{view:'K'});ver=r.j.case.version;assert.ok(r.j.case.next.includes('dispatch'));
+assert.deepEqual(r.j.network.points.map(p=>p.id).sort(),['nocna','poz-brzozowa','poz-klonowa'],'points from the fictional town, not the lead clinic');
+r=await call('/api/loop/step',{view:'K',body:{step:'dispatch',version:ver,role:'K'}});assert.equal(r.status,200);ver=r.j.case.version;
+const pts=r.j.network.points,first=pts.find(p=>p.openNow)??pts[0];
+assert.equal(r.j.case.net.mine[0].to,first.id);assert.equal(r.j.case.net.mine.length,3);
+assert.match(r.j.case.net.mine.find(t=>t.kind==='training').text,/dni choroby/,'the DKA episode asks for sick-day training');
+for(const v of ['Q','Z','W','N']){const x=await call('/api/loop',{view:v});assert.equal(x.status,200,v);
+ assert.equal(x.j.case.clinic,undefined);assert.equal(x.j.case.sor,undefined);assert.deepEqual(x.j.case.msgs,[]);assert.ok(x.j.case.log.every(e=>e.net),v+' sees only the network log');
+ assert.doesNotMatch(JSON.stringify(x.j.case.log),/SOR przyjął|kryteri/);}
+r=await call('/api/loop',{view:'W'});assert.deepEqual(r.j.case.patient,{name:PATIENTS.dka.name});assert.equal(r.j.case.net.mine.length,1);
+assert.doesNotMatch(JSON.stringify(r.j.case),/dka|kwasic|glikem|keton|SYN-0|percent|SOR/i,'the volunteer view holds nothing clinical, not even the hospital stay');
+r=await call('/api/loop',{view:'E'});assert.deepEqual(r.j.case.net.mine,[]);assert.equal(r.j.case.net.all.length,3);assert.equal(r.j.case.net.all[0].text,null);
+r=await call('/api/loop/step',{view:'W',body:{step:'take',version:ver,role:'W',task:'t1'}});assert.equal(r.status,403,'a volunteer cannot take the clinic visit');
 r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null,'every account has its own case');
 Date.now=real;
 
@@ -204,6 +253,7 @@ assert.match(g('msgs').kids[0].kids.at(-1),/nie dostarczono/);
 assert.deepEqual(g('actsE').kids.map(b=>b.attributes['data-step']),['triage','resend']);
 assert.equal(g('who').kids[1].textContent,'SOR');assert.equal(g('sysE').dataset.lead,'1');
 assert.equal(g('link').textContent,'Przywróć łącze');
+assert.equal(g('nodes').kids.length,9,'network drawn: 3 POZ points, 2 teams, 2 volunteers, supervisor, the clinic hub');
 fail=true;g('newHypo').onclick();await settleAll();
 for(const sys of ['K','E']){assert.equal(g('off'+sys).hidden,false);assert.match(g('off'+sys).textContent,/Brak połączenia z serwerem demo.*brak łączności, nie utrata danych pacjenta/);}
 assert.ok(g('actsE').kids.every(b=>b.disabled),'no step offered while the server is unreachable');

@@ -232,6 +232,14 @@ const SCENARIOS={
     await K.waitForSelector('#actsK button[data-step="contact-none"]:not([disabled])');await K.click('#actsK button[data-step="contact-none"]');
     await K.waitForFunction(()=>/Sprawa otwarta/.test(document.getElementById('bodyK').textContent));
     assert.equal(await K.locator('#actsK button[data-step="close"]').count(),0,'no closing after no contact');
+    // The care network on a third device: the volunteer gets a non-clinical task and nothing about the hospital stay.
+    await K.click('#actsK button[data-step="dispatch"]');
+    const W=watch(await ctx.newPage(),'wolontariusz');await W.goto(base+'/przychodnia-sor?system=wolontariusz');
+    await W.waitForSelector('#actsW button[data-step^="take:"]:not([disabled])',{timeout:10000});
+    assert.equal(await W.isVisible('#sysK'),false);assert.equal(await W.isVisible('#roleQ'),false);
+    assert.doesNotMatch(await W.innerText('body'),/DKA|kwasic|keton|Karta informacyjna|Przyjęty/,'nothing clinical on the volunteer device');
+    await W.click('#actsW button[data-step^="take:"]');
+    await K.waitForFunction(()=>/Wolontariuszka Ania \(fikcyjna\) przyjmuje zadanie/.test(document.getElementById('log').textContent),null,{timeout:10000});
   },
   // The hosted copy: the autopilot drives both systems through the whole loop in the page's own server.
   async 'wersja hostowana (Pages): przychodnia ⇄ SOR, cały przebieg'({ctx,watch}){
@@ -240,7 +248,8 @@ const SCENARIOS={
     const p=watch(await desk.newPage(),'przychodnia-sor');await p.goto(base+'/');
     await p.click('#twoSystems');await p.waitForURL(/przychodnia-sor\.html$/);
     await p.click('#auto');
-    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:60000});
+    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
+    assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),6);
     await desk.close();
   },

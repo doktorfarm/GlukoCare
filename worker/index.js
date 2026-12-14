@@ -10,7 +10,7 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,newCase,settle,act,progress,nextSteps,msgStatus} from "../lib/care-loop.mjs";
+import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,msgStatus,taskStatus,currentTasks} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
@@ -36,6 +36,8 @@ const ZRM_WINDOW=15000;
 // as failed. Demo parameters only.
 const LOOP_DELIVERY=1800;
 const LOOP_TIMEOUT=5000;
+// A care-network task nobody takes within this time is overdue and waits for the supervisor. Demo parameter only.
+const LOOP_TASK_WINDOW=7000;
 const values=[109,108,106,103,100,98,95,92,89,85,82,78,74,70,66,62,59,57,56,55,55,56,57];
 const interval=400;
 // A scenario step: [ms after start, actor, label, changes]. A change set to true means "at this step's time".
@@ -272,9 +274,9 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 /** @type {Record<string, View>} */
-const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E"};
+const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E",punkt:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
 /** @type {Record<"live"|"zrm"|"research"|"calc"|"chat"|"loop", View[]>} */
-const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E"]};
+const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E","Q","Z","W","N"]};
 /** @param {Request} request @param {URL} u @returns {View|null} */
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
@@ -288,8 +290,8 @@ function denied(view,area){
   if(area==="calc")return error("Kalkulatory są w widokach pacjenta, opiekunów i dyżuru.",403);
   if(area==="zrm")return error("Symulacja ZRM i mapa placówek są w widokach pacjenta, opiekunów i dyżuru.",403);
   if(area==="chat")return error("Wiadomości są w widokach pacjenta, opiekunów i zespołu.",403);
-  if(area==="loop")return error("Sprawa przychodnia–SOR jest w widokach przychodni i SOR.",403);
-  if(view==="K"||view==="E")return error("Widoki przychodni i SOR widzą tylko wspólną sprawę, nie odczyty alertu ani dane badawcze.",403);
+  if(area==="loop")return error("Sprawa przychodnia–SOR jest w widokach przychodni, SOR i sieci opieki.",403);
+  if(view&&ACCESS.loop.includes(view))return error("Widoki przychodni, SOR i sieci opieki widzą tylko wspólną sprawę, nie odczyty alertu ani dane badawcze.",403);
   return error(area==="research"?"Dane badawcze są dostępne tylko w widoku badacza.":
     "Widok badacza nie ma dostępu do odczytów ani historii zdarzeń, tylko do eksportu metryk pod pseudonimem.",403);
 }
@@ -436,6 +438,8 @@ function loopMetrics(id){
   }
   return loopMetricsCache.get(id);
 }
+/** Primary-care points of the fictional town (lib/zrm.mjs), nearest to the patient's home first, with opening hours now. @param {number} now */
+const loopPoints=now=>nearest(positionOf("dom"),warsawClock(now)).clinics.filter(p=>p.kind==="poz"||p.kind==="night").map(p=>({id:p.id,name:p.name,openNow:p.openNow}));
 /** @param {Record<string, unknown>} labs @param {"hypo"|"dka"} scenario */
 const assessLabs=(labs,scenario)=>scenario==="dka"?classifyDka(labs):classifyHypo(labs);
 const LAB_LABELS={glucoseMgdl:"Glukoza (mg/dl)",ph:"pH żylne",bicarbonate:"HCO₃⁻ (mmol/l)",ketonesMmol:"β-hydroksymaślan (mmol/l)",neededAssistance:"Wymagał pomocy innej osoby"};
@@ -447,8 +451,9 @@ const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmi
  * @param {LoopCase|null} k @param {number} now @param {System} who
  */
 function loopView(k,now,who){
-  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT};
-  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT},
+  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW};
+  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW},
+    network:{points:loopPoints(now),teams:TEAMS,volunteers:VOLUNTEERS,supervisor:SUPERVISOR},
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
   if(!k)return {...base,case:null,evidence:{}};
   const patient=PATIENTS[k.scenario], metrics=loopMetrics(patient.profile);
@@ -464,7 +469,24 @@ function loopView(k,now,who){
   const out={id:k.id,version:k.version,scenario:k.scenario,owner:k.owner,linkDown:k.linkDown,progress:progress(k,c),next:nextSteps(k,c,who),
     patient:{name:patient.name,age:patient.age,story:patient.story,profile:patient.profile},
     msgs:k.msgs.map(m=>{const st=msgStatus(m,c);return {id:m.id,kind:m.kind,title:MSG_TITLES[m.kind],from:m.from,to:m.to,sent:m.sent,linkDown:m.linkDown,attempt:m.attempt,status:st,statusText:m.kind==="request"&&st==="accepted"?"obsłużona: system przychodni odesłał kartę":m.kind==="summary"&&st==="accepted"?"włączona przez SOR do triażu":STATUS_TEXT[st]};}),
-    log:k.log};
+    // Network participants see the network part of the log only: what happened at the SOR is not theirs to know.
+    log:["K","E"].includes(who)?k.log:k.log.filter(e=>e.net)};
+  const tasks=currentTasks(k);
+  /** @param {import("../lib/care-loop.mjs").Task} t @param {boolean} withText */
+  const taskOut=(t,withText)=>{const st=taskStatus(t,c);return {id:t.id,kind:t.kind,title:TASK_TITLES[t.kind],role:t.role,to:t.to,toName:t.toName,sent:t.sent,attempt:t.attempt,linkDown:t.linkDown,
+    status:st,statusText:TASK_STATUS_TEXT[st],text:withText?(t.kind==="training"?TASK_TEXT.training[k.scenario]:TASK_TEXT[t.kind]):null};};
+  // Everyone in the case sees where each task stands (to draw the network); the text of a task only its addressee,
+  // the clinic and the supervisor. The SOR, Q, Z, W never see the clinic plan; W never anything clinical.
+  out.net={dispatched:k.net.dispatched,confirmed:k.net.confirmed,all:k.net.tasks.map(t=>taskOut(t,false)),
+    mine:["Q","Z","W"].includes(who)?tasks.filter(t=>t.role===who).map(t=>taskOut(t,true)):["K","N"].includes(who)?tasks.map(t=>taskOut(t,true)):[]};
+  if(!["K","E"].includes(who)){
+    out.patient=who==="W"?{name:patient.name}:{name:patient.name,age:patient.age};
+    delete out.scenario;
+    // The volunteer is not told about the hospital stay: only the network's own milestones.
+    if(who==="W"){const pr=/** @type {ReturnType<typeof progress>} */ (out.progress);out.progress={...pr,milestones:pr.milestones.filter(m=>m.id==="network"||m.id==="closed")};}
+    out.msgs=[];
+    return {...base,case:out,demoLabs:null,labLabels:null,evidence:{}};
+  }
   if(who==="K"){
     const recs=[...episode.map(r=>({...r,isNew:true})),...baseRecs.map(r=>({...r,isNew:false}))];
     recs.forEach(r=>ids.push(...r.evidence));
@@ -490,7 +512,7 @@ function loopView(k,now,who){
 async function careLoop(request,u,view,db,owner,now){
   const no=denied(view,"loop");if(no)return no;
   const who=/** @type {System} */ (view);
-  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT};
+  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW};
   const read=async()=>{const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM loop WHERE owner=?").bind(owner).first());
     return {raw:row?row.state:"null",kase:/** @type {LoopCase|null} */ (row?JSON.parse(row.state):null)};};
   if(u.pathname==="/api/loop"){
@@ -514,7 +536,7 @@ async function careLoop(request,u,view,db,owner,now){
   if(args.role!==who)return error("Rola w żądaniu nie zgadza się z widokiem.",403);
   const {raw,kase}=await read();
   const next=step==="start"?newCase(crypto.randomUUID(),args.scenario,now):
-    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down},assessLabs);
+    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down,task:args.task,points:loopPoints(now)},assessLabs);
   if(next===kase)return json(loopView(kase,now,who));
   await db.prepare("INSERT INTO loop(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,"null").run();
   const done=await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(next),owner,raw).run();
