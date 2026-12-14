@@ -87,6 +87,14 @@ Widoki w demo nie są logowaniem: każdy na tym samym koncie może przełączyć
 
 `tests/process.mjs` pilnuje, żeby diagramy zgadzały się z kodem: fazy, stany dyżuru, adresy akcji, czasy i uprawnienia.
 
+## Pokój pokazu (kilka kont, jedna symulacja)
+Za Cloudflare Access każde zalogowane konto ma własną symulację, więc telefony zalogowane jako różne osoby nic o sobie nie wiedzą. Karta „Pokój pokazu” (widoki pacjenta, opiekunów i dyżuru; `/api/room`, migracja `0009_room.sql`) to rozwiązuje:
+- gospodarz klika „Utwórz pokój” i dostaje kod `XXXX-XXXX` (8 znaków, 40 bitów losowości), ważny 2 godziny (parametr demo);
+- inne konto wpisuje kod i „Dołącz”: od tej chwili widzi i steruje symulacją gospodarza, jego wiadomościami i zgłoszeniem ZRM; strona przeładowuje się, żeby nie mieszać stanów;
+- dane badawcze (pseudonim, dziennik, eksport) zostają przy każdym koncie;
+- „Nowy kod” unieważnia stary od razu, „Zamknij pokój” i „Opuść pokój” przywracają własne symulacje; po wygaśnięciu też. Akcja wysłana później do symulacji gospodarza z konta, które już nie jest w pokoju, nie przechodzi.
+Każdy, kto ma kod i dostęp przez Access, może sterować symulacją gospodarza; to demo na fikcyjnych danych, nie kontrola dostępu. Lokalnie (`local.mjs`) jest jedno konto, a w wersji statycznej (Pages, artefakt) serwer działa w przeglądarce dla jednej osoby, więc tam karty nie ma albo nie ma do kogo dołączyć.
+
 ## Role i dostęp
 Każdy endpoint pyta jedną tabelę uprawnień (`ACCESS` w `worker/index.js`). Widok jest wysyłany w nagłówku `X-GlukoCare-View`: `P`, `A`, `B`, `D` lub `R`. Link do podglądu FHIR przekazuje widok parametrem `?widok=`.
 

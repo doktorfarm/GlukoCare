@@ -16,6 +16,9 @@ type ChatMessageView = ChatChannel["messages"][number];
 type PlacesAnswer = ReturnType<ZrmLib["nearest"]> & { positions: import("../lib/zrm.mjs").Position[] };
 type ZrmAnswer = { run: string | null } & ReturnType<ZrmLib["zrmView"]>;
 
+/** /api/room: the shared demo room as this account sees it (worker/index.js roomView). */
+type RoomAnswer = { role: "host" | "member" | "none"; code: string | null; minutesLeft: number | null; note: string };
+
 /** /api/demo/report: the case history of the current run (lib/case-report.mjs). */
 type CaseReportAnswer = ReturnType<typeof import("../lib/case-report.mjs").caseReport>;
 

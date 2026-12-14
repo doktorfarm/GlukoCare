@@ -50,7 +50,7 @@ W zakładce *Actions → Cloudflare (wdrożenie) → Run workflow* workflow wyko
 1. testy (`smoke`, `edges`, `access`, `requests`);
 2. sprawdzenie, czy ustawienia z punktu 6 są kompletne i mają właściwy format;
 3. zbudowanie Workera bez wdrażania (błąd budowania zatrzymuje wszystko, zanim cokolwiek się zmieni);
-4. nowe migracje z `drizzle/` w D1;
+4. nowe migracje z `drizzle/` w D1; (od pokoju pokazu jest ich 10, ostatnia `0009_room.sql`);
 5. wdrożenie Workera z nazwą zespołu i tagiem AUD.
 
 Narzędzie Cloudflare `wrangler` jest pobierane w przypiętej wersji tylko w tym workflow. Nie jest zależnością projektu.
