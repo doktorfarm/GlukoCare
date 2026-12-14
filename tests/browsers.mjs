@@ -48,7 +48,7 @@ async function scenario(engine,base,title,run,child){
   const started=Date.now();
   // stop(): the server goes away for real (connection refused), as when the phone loses the network or the server is down.
   const stop=()=>new Promise(resolve=>{child.once('exit',resolve);child.kill();});
-  try{await run({open,ctx,stop,watch});}
+  try{await run({open,ctx,stop,watch,base});}
   catch(e){throw new Error('['+engine+'] '+title+': '+e.message);}
   finally{await browser.close();}
   if(errors.length)throw new Error('['+engine+'] '+title+': script errors: '+errors.join(' | '));
@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -204,6 +204,46 @@ const SCENARIOS={
     const carer=watch(await ctx.newPage(),'opiekun');await carer.goto(base+'/#opiekun');
     assert.equal(await carer.locator('#calcTabs button').count(),6);
   },
+  // Two systems on two devices: the clinic and the SOR each on their own page. The SOR admits, a broken link makes the
+  // request fail visibly, a resend recovers, the clinic only takes the lead back with its own explicit step.
+  async 'przychodnia ⇄ SOR: dwa urządzenia, awaria łącza i przejęcie'({ctx,watch,base}){
+    const K=watch(await ctx.newPage(),'przychodnia'),E=watch(await ctx.newPage(),'sor');
+    await K.goto(base+'/przychodnia-sor?system=przychodnia');await E.goto(base+'/przychodnia-sor?system=sor');
+    assert.equal(await K.isVisible('#sysE'),false,'the clinic device shows only the clinic');
+    await K.click('#newDka');
+    await E.waitForSelector('#actsE button[data-step="arrive"]',{timeout:10000});
+    await K.click('#link');await K.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
+    // The SOR's step waits until its own view has the new version; a click on the older one would be refused (409).
+    await E.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
+    await E.waitForSelector('#actsE button[data-step="arrive"]:not([disabled])');await E.click('#actsE button[data-step="arrive"]');
+    await E.waitForFunction(()=>/nie dostarczono/.test(document.getElementById('msgs').textContent),null,{timeout:10000});
+    await E.waitForSelector('.pk[data-s="failed"]');
+    assert.equal(await K.textContent('#who b'),'SOR','the lead is the SOR\'s after admission, on the other device too');
+    await K.click('#link');await E.waitForFunction(()=>document.getElementById('link').textContent==='Symuluj awarię łącza');
+    await E.waitForSelector('#actsE button[data-step="resend"]:not([disabled])');await E.click('#actsE button[data-step="resend"]');
+    await E.waitForFunction(()=>/Karta przekazania z przychodni/.test(document.getElementById('bodyE').textContent),null,{timeout:10000});
+    for(const st of ['triage','assess','discharge']){await E.waitForSelector('#actsE button[data-step="'+st+'"]:not([disabled])',{timeout:10000});await E.click('#actsE button[data-step="'+st+'"]');}
+    await E.waitForFunction(()=>/DKA: postać umiarkowana/.test(document.getElementById('bodyE').textContent));
+    await K.waitForSelector('#actsK button[data-step="read"]:not([disabled])',{timeout:10000});
+    assert.equal(await K.textContent('#who b'),'SOR','delivered is not taken over');
+    await K.click('#actsK button[data-step="read"]');await K.waitForSelector('#actsK button[data-step="accept"]:not([disabled])');await K.click('#actsK button[data-step="accept"]');
+    await E.waitForFunction(()=>document.querySelector('#who b')?.textContent==='Przychodnia',null,{timeout:10000});
+    await K.waitForFunction(()=>/NOWE po epizodzie/.test(document.getElementById('bodyK').textContent));
+    await K.waitForSelector('#actsK button[data-step="contact-none"]:not([disabled])');await K.click('#actsK button[data-step="contact-none"]');
+    await K.waitForFunction(()=>/Sprawa otwarta/.test(document.getElementById('bodyK').textContent));
+    assert.equal(await K.locator('#actsK button[data-step="close"]').count(),0,'no closing after no contact');
+  },
+  // The hosted copy: the autopilot drives both systems through the whole loop in the page's own server.
+  async 'wersja hostowana (Pages): przychodnia ⇄ SOR, cały przebieg'({ctx,watch}){
+    const base=hosted();
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'przychodnia-sor');await p.goto(base+'/');
+    await p.click('#twoSystems');await p.waitForURL(/przychodnia-sor\.html$/);
+    await p.click('#auto');
+    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:60000});
+    assert.equal(await p.locator('.ms li[data-done="1"]').count(),6);
+    await desk.close();
+  },
   // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never
   // answered from a cache. The server is stopped for real, the same way in every engine.
   async 'bez serwera: strona z pamięci, kalkulator na urządzeniu'({open,stop}){
@@ -229,7 +269,7 @@ for(const engine of wanted){
     // A fresh server per scenario: the demo state is one account, so scenarios must not inherit each other's state.
     const child=await server(port++);ran++;
     try{await scenario(engine,'http://127.0.0.1:'+(port-1),title,run,child);}
-    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,4).join(' / '));}
+    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,4).join(' / ')+(process.env.DEBUG?e.stack:''));}
     finally{if(child.exitCode===null&&child.signalCode===null)child.kill();}
   }
 }

@@ -30,8 +30,8 @@
   let owner = "local-viewer", docRef = null, synced = "null", saving = Promise.resolve();
   let mode = "loading";
 
-  // The saved document holds this viewer's demo row, research row (pseudonym + audit list) and messages row and simulated ZRM case.
-  const snapshot = () => ({ row: store.getRow("demo", owner), research: store.getRow("research", owner), chat: store.getRow("chat", owner), zrm: store.getRow("zrm", owner) });
+  // The saved document holds this viewer's demo row, research row (pseudonym + audit list), messages row, simulated ZRM case and clinic–SOR case.
+  const snapshot = () => ({ row: store.getRow("demo", owner), research: store.getRow("research", owner), chat: store.getRow("chat", owner), zrm: store.getRow("zrm", owner), loop: store.getRow("loop", owner) });
   const own = r => r && typeof r === "object" && r.owner === owner;
   function apply(body) {
     if (!body) return;
@@ -39,13 +39,14 @@
     if (own(body.research)) store.putRow("research", body.research);
     if (own(body.chat)) store.putRow("chat", body.chat);
     if (own(body.zrm)) store.putRow("zrm", body.zrm);
+    if (own(body.loop)) store.putRow("loop", body.loop);
     synced = canon(snapshot());
   }
   function persist() {
     if (!docRef) return;
     const snap = snapshot();
     const now = canon(snap);
-    if ((!snap.row && !snap.research && !snap.chat && !snap.zrm) || now === synced) return;
+    if ((!snap.row && !snap.research && !snap.chat && !snap.zrm && !snap.loop) || now === synced) return;
     synced = now;
     saving = saving.then(() => docRef.set({ ...snap, savedAt: Date.now() })).catch(() => note("save"));
   }
@@ -63,7 +64,7 @@
         let stored = null;
         try { stored = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { stored = null; }
         const merged = { ...body };
-        if (stored && typeof stored === "object") for (const k of ["row", "research", "chat", "zrm"]) if (merged[k] == null && stored[k] != null) merged[k] = stored[k];
+        if (stored && typeof stored === "object") for (const k of ["row", "research", "chat", "zrm", "loop"]) if (merged[k] == null && stored[k] != null) merged[k] = stored[k];
         localStorage.setItem(KEY, JSON.stringify(merged));
       },
       onSnapshot(next) { addEventListener("storage", e => { if (e.key === KEY && e.newValue != null) next(snap(e.newValue)); }); },
@@ -81,11 +82,11 @@
       ref.onSnapshot(s => {
         if (s.metadata.hasPendingWrites || !s.exists) return;
         const body = s.data();
-        if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null }) !== synced) apply(body);
+        if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null, loop: body.loop ?? null }) !== synced) apply(body);
       }, () => note("sync"));
       // A write by another page between the first read and the listener would otherwise be missed until the next one.
       const again = await ref.get();
-      if (again.exists) { const body = again.data(); if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null }) !== synced) apply(body); }
+      if (again.exists) { const body = again.data(); if (body && canon({ row: body.row ?? null, research: body.research ?? null, chat: body.chat ?? null, zrm: body.zrm ?? null, loop: body.loop ?? null }) !== synced) apply(body); }
       finish(m);
     }
     const fallback = () => { const ref = browserDoc(); return ref ? attach(ref, "local-viewer", "browser").catch(() => finish("local")) : finish("local"); };
@@ -137,7 +138,7 @@
   }
 
   // razem.html (all roles at once) exists on GitHub Pages, not in the Claude artifact, which serves one page.
-  if (window.claude) addEventListener("DOMContentLoaded", () => document.getElementById("allRolesNote")?.remove());
+  if (window.claude) addEventListener("DOMContentLoaded", () => { document.getElementById("allRolesNote")?.remove(); document.getElementById("twoSystemsNote")?.remove(); });
 
   // FHIR preview: no new address can be opened here, so show the bundle in a dialog.
   addEventListener("DOMContentLoaded", () => {

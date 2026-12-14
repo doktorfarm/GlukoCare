@@ -1,0 +1,211 @@
+// Two systems, one goal (lib/care-loop.mjs, lib/ebm.mjs, worker /api/loop, page /przychodnia-sor): guideline criteria at
+// their boundaries, decision support without doses and with known sources, message states kept apart, the lead moved
+// only by an explicit step, late requests refused, no contact leaves the case open, a broken link fails visibly and a
+// resend recovers, each system sees only its own data, and the page script runs and draws real messages.
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readdirSync,readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import worker from '../worker/index.js';
+import {EVIDENCE} from '../lib/evidence.mjs';
+import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations} from '../lib/ebm.mjs';
+import {LoopError,newCase,act,settle,msgStatus,progress,nextSteps,PATIENTS,DEMO_LABS} from '../lib/care-loop.mjs';
+import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
+
+const known=new Set(EVIDENCE.map(e=>e.id));
+const DOSE=/dawk|jednost(ek|ki) insuliny|\bj\.\s?m\.|bolus|ml\/kg|\bmg\/kg|przelicznik|podaj \d/i;
+
+// 1. DKA by ISPAD 2022: all three criteria; boundaries are strict (>200, <7.3, <18, ≥3); severity by the worse of pH and HCO3.
+const dka=o=>classifyDka({glucoseMgdl:420,ph:7.25,bicarbonate:15,ketonesMmol:4,...o});
+assert.equal(dka({}).severity,'łagodna');
+assert.equal(dka({glucoseMgdl:200}).dka,false,'200 mg/dl is not >200');assert.equal(dka({glucoseMgdl:201}).dka,true);
+assert.equal(dka({ph:7.3,bicarbonate:18}).dka,false,'pH 7.3 and HCO3 18 are not acidosis');assert.equal(dka({ph:7.3,bicarbonate:17.9}).dka,true);
+assert.equal(dka({ketonesMmol:2.9}).dka,false);assert.equal(dka({ketonesMmol:3}).dka,true);
+assert.equal(dka({ph:7.19}).severity,'umiarkowana');assert.equal(dka({ph:7.2}).severity,'łagodna');assert.equal(dka({bicarbonate:9.9}).severity,'umiarkowana');
+assert.equal(dka({ph:7.09}).severity,'ciężka');assert.equal(dka({ph:7.25,bicarbonate:4.9}).severity,'ciężka','bicarbonate alone can make it severe');
+assert.equal(dka({ph:7.4,bicarbonate:20}).severity,null);assert.match(dka({ph:7.4,bicarbonate:20}).summary,/kwasica/);
+assert.deepEqual([DKA.glucoseMgdl,DKA.ph,DKA.bicarbonate,DKA.ketonesMmol,DKA.moderate.ph,DKA.moderate.bicarbonate,DKA.severe.ph,DKA.severe.bicarbonate],[200,7.3,18,3,7.2,10,7.1,5]);
+for(const bad of [{ph:'7.1'},{ph:8},{glucoseMgdl:NaN},{bicarbonate:-1},{ketonesMmol:null}])assert.throws(()=>dka(bad),EbmError);
+// Hypoglycaemia: levels 1 and 2 by glucose, level 3 by the event whatever the number.
+assert.deepEqual([70,69,54,53].map(g=>classifyHypo({glucoseMgdl:g,neededAssistance:false}).level),[0,1,1,2]);
+assert.equal(classifyHypo({glucoseMgdl:80,neededAssistance:true}).level,3,'level 3 has no threshold');
+assert.throws(()=>classifyHypo({glucoseMgdl:40}),/pomocy/);
+
+// 2. Recommendations: targets of ISPAD 2022, known sources only, no doses anywhere, nothing for a non-event.
+const m=(p,o={})=>({sufficient:true,percent:{inRange:80,below:2,veryLow:0.5,above:18,veryHigh:2,...p},cvPercent:30,gmiPercent:7,...o});
+assert.deepEqual(cgmRecommendations(m({})).map(r=>r.id),['cgm-on-target']);
+assert.deepEqual(cgmRecommendations(m({below:4})).map(r=>r.id),['cgm-on-target'],'exactly at the target is on target');
+assert.deepEqual(cgmRecommendations(m({below:4.1})).map(r=>r.id),['cgm-below']);
+assert.deepEqual(cgmRecommendations(m({veryLow:1.1})).map(r=>r.id),['cgm-below']);
+assert.deepEqual(cgmRecommendations(m({inRange:69.9,above:26},{cvPercent:36.1})).map(r=>r.id),['cgm-tir','cgm-above','cgm-cv']);
+assert.deepEqual(cgmRecommendations(m({},{sufficient:false})).map(r=>r.id),['cgm-insufficient'],'no targets judged on too little data');
+assert.deepEqual(triageSignals(m({veryLow:3.6})).map(x=>x.id),['tri-lows']);assert.deepEqual(triageSignals(m({},{sufficient:false})).map(x=>x.id),['tri-nodata']);
+assert.deepEqual(episodeRecommendations(classifyHypo({glucoseMgdl:38,neededAssistance:true})).map(r=>r.id),['ep-hypo3']);
+assert.deepEqual(episodeRecommendations(classifyHypo({glucoseMgdl:60,neededAssistance:false})),[]);
+assert.deepEqual(episodeRecommendations(dka({})).map(r=>r.id),['ep-dka']);assert.deepEqual(episodeRecommendations(dka({ketonesMmol:1})),[]);
+const all=[...cgmRecommendations(m({below:9,veryLow:4,inRange:40,above:50,veryHigh:20},{cvPercent:50})),...cgmRecommendations(m({},{sufficient:false})),
+ ...episodeRecommendations(dka({})),...episodeRecommendations(classifyHypo({glucoseMgdl:30,neededAssistance:true})),...triageSignals(m({veryLow:5,above:60}))];
+for(const r of all){for(const id of r.evidence)assert.ok(known.has(id),r.id+': '+id+' in the register');assert.doesNotMatch(JSON.stringify(r),DOSE,r.id+' has no dosing');}
+for(const c of [dka({}),classifyHypo({glucoseMgdl:30,neededAssistance:true})]){for(const id of c.evidence)assert.ok(known.has(id));assert.match(c.note,/nie podaje dawek/);}
+assert.equal(CGM_TARGETS.belowMax,4);
+
+// 3. The case: states apart, lead moved only by a step, late requests refused, no contact keeps it open.
+const T=1797000000000,D=1800,TO=5000;
+const clk=t=>({now:t,delivery:D,timeout:TO});
+const assess=(labs,s)=>s==='dka'?classifyDka(labs):classifyHypo(labs);
+let k=newCase('c1','hypo',T);assert.equal(k.owner,'K');assert.throws(()=>newCase('c','grypa',T),LoopError);
+const step=(who,stepName,t,extra={})=>{k=act(k,clk(t),{who,step:stepName,version:k.version,...extra},assess);return k;};
+assert.throws(()=>act(k,clk(T),{who:'K',step:'arrive',version:1},assess),e=>e.status===403,'only the SOR admits');
+step('E','arrive',T+100);assert.equal(k.owner,'E','admission moves the lead to the SOR');
+const req=k.msgs[0];
+assert.equal(msgStatus(req,clk(T+100+D-1)),'pending');assert.equal(msgStatus(req,clk(T+100+D)),'delivered','delivered only after the delivery time');
+assert.equal(settle(k,clk(T+100+D-1)),k,'nothing to settle before delivery');
+const s1=settle(k,clk(T+100+D));assert.deepEqual(s1.msgs.map(x=>x.kind),['request','summary']);assert.equal(s1.msgs[1].sent,T+100+D,'the answer is dated when the request arrived');
+assert.equal(msgStatus(s1.msgs[0],clk(T+100+D)),'accepted','the clinic system handled the request');assert.equal(s1.version,k.version,'settling is not a decision');
+assert.equal(settle(s1,clk(T+99999)),s1,'answered once');
+// Triage before the package arrives: recorded as without clinic data. With it: package read and taken over.
+const early=act(k,clk(T+200),{who:'E',step:'triage',version:k.version},assess);assert.equal(early.sor.triageWithClinicData,false);
+step('E','triage',T+100+2*D);assert.equal(k.sor.triageWithClinicData,true);assert.equal(msgStatus(k.msgs[1],clk(T+100+2*D)),'accepted');
+assert.throws(()=>step('E','discharge',T+5000),/po ocenie/);
+assert.throws(()=>step('E','assess',T+5000,{labs:{glucoseMgdl:'x',neededAssistance:true}}),EbmError,'bad labs are refused');
+step('E','assess',T+6000,{labs:{...DEMO_LABS.hypo,extra:'dropped'}});assert.deepEqual(k.sor.labs,{glucoseMgdl:38,neededAssistance:true},'only the known fields are kept');
+step('E','discharge',T+7000);
+const dis=k.msgs.at(-1);assert.equal(dis.kind,'discharge');assert.equal(k.owner,'E','sending the discharge does not hand over the lead');
+assert.throws(()=>step('K','read',T+7000+D-1),/jeszcze nie dotarła/,'not delivered, not readable');
+assert.equal(progress(k,clk(T+7000+D)).milestones.find(x=>x.id==='handback').done,false,'delivered is not taken over');
+assert.throws(()=>step('K','accept',T+7000+D),/Najpierw odczytaj/,'delivered is not read');
+step('K','read',T+7000+D);assert.equal(k.owner,'E','read is not taken over');
+const beforeAccept=k.version;
+step('K','accept',T+9000);assert.equal(k.owner,'K','only the explicit acceptance moves the lead back');
+// A late request made on the version before the acceptance cannot move the lead or change anything.
+assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'resend',version:beforeAccept},assess),e=>e.status===409);
+assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'arrive',version:beforeAccept},assess),e=>e.status===409);
+assert.equal(k.owner,'K');
+assert.throws(()=>step('K','schedule',T+9600),/po potwierdzonym kontakcie/);
+step('K','contact',T+10000,{result:'none'});
+let pr=progress(k,clk(T+10000));assert.equal(pr.open,true);assert.equal(pr.noContact,true,'no contact leaves the case open');
+assert.throws(()=>step('K','close',T+10100),/kontakcie/);assert.deepEqual(nextSteps(k,clk(T+10100),'K'),['contact']);
+assert.match(k.log.at(-1).what,/otwarta/);
+step('K','contact',T+11000,{result:'ok'});assert.match(k.log.at(-1).what,/nie jest dowód/,'contact is not proof of help');
+assert.equal(progress(k,clk(T+11000)).milestones.find(x=>x.id==='closed').done,false,'contact alone does not close the loop');
+step('K','schedule',T+12000);step('K','close',T+13000);
+pr=progress(k,clk(T+13000));assert.equal(pr.open,false);assert.ok(pr.milestones.every(x=>x.done));
+assert.throws(()=>step('E','resend',T+14000),/zamknięta/);assert.deepEqual(nextSteps(k,clk(T+14000),'E'),[]);
+
+// 4. A broken link: the message fails at the timeout (not pending forever), restoring the link does not deliver it, a
+// resend does; a lost package is asked for again; an older answer keeps the link state it was sent with.
+k=newCase('c2','dka',T);step('K','link',T,{down:true});assert.equal(k.linkDown,true);
+assert.equal(act(k,clk(T),{who:'E',step:'link',version:k.version,down:true},assess),k,'no change, no new version');
+step('E','arrive',T+10);
+assert.equal(msgStatus(k.msgs[0],clk(T+10+D)),'pending','not delivered over a broken link');
+assert.equal(msgStatus(k.msgs[0],clk(T+10+TO)),'failed');assert.equal(progress(k,clk(T+10+TO)).failed,1);
+assert.deepEqual(nextSteps(k,clk(T+10+TO),'E'),['triage','resend']);
+assert.throws(()=>step('E','resend',T+20),/Nie ma niedostarczonej/,'a pending message is not duplicated');
+step('K','link',T+TO+20,{down:false});
+assert.equal(msgStatus(k.msgs[0],clk(T+TO+5000)),'failed','restoring the link does not deliver a failed message');
+step('E','resend',T+TO+30);const again=k.msgs.at(-1);assert.equal(again.attempt,2);assert.equal(again.linkDown,false);
+k=settle(k,clk(T+TO+30+D));assert.equal(k.msgs.at(-1).kind,'summary');assert.equal(k.msgs.at(-1).attempt,2);
+assert.equal(progress(k,clk(T+TO+30+D)).failed,0,'the replaced message no longer counts as failed');
+// The package itself lost: the SOR asks again.
+k=newCase('c3','hypo',T);step('E','arrive',T);k=settle(k,clk(T+D));
+const sent=k.msgs.at(-1);assert.equal(sent.kind,'summary');
+k={...k,msgs:k.msgs.map(x=>x===sent?{...x,linkDown:true}:x)};
+assert.equal(msgStatus(k.msgs.at(-1),clk(T+D+TO)),'failed');assert.ok(nextSteps(k,clk(T+D+TO),'E').includes('resend'));
+step('E','resend',T+D+TO);assert.equal(k.msgs.at(-1).kind,'request');assert.equal(k.msgs.at(-1).attempt,2);
+
+// 5. API: own table, own views, guards, conditional writes; each system sees only its part.
+const dir=new URL('../drizzle/',import.meta.url);
+const sqlite=new DatabaseSync(':memory:');
+for(const f of readdirSync(dir).filter(f=>f.endsWith('.sql')).sort())sqlite.exec(readFileSync(new URL(f,dir),'utf8'));
+const hooks={run:null};
+const env={DB:{prepare(q){const s=sqlite.prepare(q);return {bind(...a){return {first:async()=>s.get(...a)??null,run:async()=>hooks.run?.(q,a)??{meta:s.run(...a)}};}};}}};
+const real=Date.now;let now=T;Date.now=()=>now;
+const O='https://demo.invalid';
+const call=async(path,{view='K',body,who='loop',headers={}}={})=>{
+ const r=await worker.fetch(new Request(O+path,{method:body?'POST':'GET',body:body&&JSON.stringify(body),
+  headers:{'oai-authenticated-user-id':who,'X-GlukoCare-View':view,...(body?{Origin:O,'Content-Type':'application/json'}:{}),...headers}}),env);
+ return {status:r.status,j:r.headers.get('content-type')?.includes('json')?await r.json():await r.text()};
+};
+let r=await call('/api/loop');assert.equal(r.status,200);assert.equal(r.j.case,null);assert.match(r.j.goal,/Wspólny cel/);
+for(const v of ['P','A','B','D','R']){assert.equal((await call('/api/loop',{view:v})).status,403,v+' has no clinic–SOR case');}
+for(const [p,v] of [['/api/state','K'],['/api/state','E'],['/api/chat','E'],['/api/zrm','K'],['/api/research','E'],['/api/demo/fhir','K']])
+ {r=await call(p,{view:v});assert.equal(r.status,403,p+' for '+v);}
+assert.equal((await call('/api/loop/start',{body:{scenario:'hypo',role:'E'},view:'K'})).status,403,'role must match the view');
+assert.equal((await worker.fetch(new Request(O+'/api/loop/start',{method:'POST',body:'{"scenario":"hypo","role":"K"}',headers:{'oai-authenticated-user-id':'loop','X-GlukoCare-View':'K','Origin':'https://evil.invalid','Content-Type':'application/json'}}),env)).status,403);
+assert.equal((await call('/api/loop/start',{body:{scenario:'x'.repeat(700),role:'K'}})).status,400);
+assert.equal((await call('/api/loop/nic',{body:{role:'K'}})).status,404);assert.equal((await call('/api/loop/start')).status,405);
+assert.equal((await call('/api/loop/step',{body:{step:'arrive',version:1,role:'E'},view:'E'})).status,409,'no case yet');
+r=await call('/api/loop/start',{body:{scenario:'dka',role:'K'}});assert.equal(r.status,200);
+let ver=r.j.case.version;assert.equal(r.j.case.patient.name,PATIENTS.dka.name);assert.equal(r.j.case.clinic.plan.version,1);
+assert.ok(r.j.case.clinic.plan.recs.some(x=>x.id==='cgm-tir'),'the DKA patient (SYN-03) misses the TIR target');
+for(const x of r.j.case.clinic.plan.recs)for(const id of x.evidence)assert.ok(r.j.evidence[id]?.citation,id+' cited');
+assert.equal(r.j.case.sor,undefined,'the clinic view has no SOR part');
+r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.clinic,undefined,'the SOR does not see the clinic plan');assert.equal(r.j.case.sor.package,null);
+assert.deepEqual(r.j.case.next,['arrive']);assert.deepEqual(r.j.demoLabs,DEMO_LABS.dka);
+r=await call('/api/loop/step',{view:'E',body:{step:'arrive',version:ver,role:'E'}});assert.equal(r.status,200);ver=r.j.case.version;assert.equal(r.j.case.owner,'E');
+assert.equal(r.j.case.sor.package,null,'package not there before delivery');assert.match(r.j.case.sor.packageStatus,/zapytanie w drodze/);
+now+=D;r=await call('/api/loop',{view:'E'});
+assert.equal(r.j.case.msgs.length,2);assert.equal(r.j.case.msgs[1].status,'pending');assert.equal(r.j.case.version,ver,'the automatic answer is no new version');
+assert.match(r.j.case.msgs[0].statusText,/obsłużona/);
+// The answer was written at its moment: a later link failure does not turn it into a failed message.
+r=await call('/api/loop/step',{view:'K',body:{step:'link',version:ver,role:'K',down:true}});ver=r.j.case.version;
+now+=D;r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs[1].status,'delivered','sent before the failure, delivered');
+assert.ok(r.j.case.sor.package.signals.some(x=>x.id==='tri-highs'));assert.equal(r.j.case.sor.package.planVersion,1);
+for(const x of r.j.case.sor.package.signals)for(const id of x.evidence)assert.ok(r.j.evidence[id]);
+r=await call('/api/loop/step',{view:'K',body:{step:'link',version:ver,role:'K',down:false}});ver=r.j.case.version;
+// A step on an older version is refused and changes nothing.
+r=await call('/api/loop/step',{view:'E',body:{step:'triage',version:ver-1,role:'E'}});assert.equal(r.status,409);
+r=await call('/api/loop/step',{view:'E',body:{step:'triage',version:ver,role:'E'}});assert.equal(r.status,200);ver=r.j.case.version;assert.equal(r.j.case.sor.triageWithClinicData,true);
+r=await call('/api/loop/step',{view:'E',body:{step:'assess',version:ver,role:'E',labs:{glucoseMgdl:420,ph:'zły',bicarbonate:9,ketonesMmol:4.8}}});assert.equal(r.status,400);assert.match(r.j.error,/pH/);
+r=await call('/api/loop/step',{view:'E',body:{step:'assess',version:ver,role:'E',labs:DEMO_LABS.dka}});ver=r.j.case.version;
+assert.equal(r.j.case.sor.classification.severity,'umiarkowana');assert.equal(r.j.evidence['ispad-2022-dka'].grade,'C');assert.equal(r.j.evidence['ispad-2022-dka'].certainty,'PT');
+// A write that loses its race answers 409 and is not applied.
+hooks.run=(q)=>q.startsWith('UPDATE loop')?{meta:{changes:0}}:null;
+r=await call('/api/loop/step',{view:'E',body:{step:'discharge',version:ver,role:'E'}});assert.equal(r.status,409);hooks.run=null;
+r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.sor.discharged,null);
+r=await call('/api/loop/step',{view:'E',body:{step:'discharge',version:ver,role:'E'}});ver=r.j.case.version;
+r=await call('/api/loop',{view:'K'});assert.equal(r.j.case.clinic.discharge,null,'not readable before delivery');assert.match(r.j.case.clinic.dischargeStatus,/oczekuje/);
+assert.equal((await call('/api/loop/step',{view:'E',body:{step:'read',version:ver,role:'E'}})).status,403,'the SOR cannot read for the clinic');
+now+=D;r=await call('/api/loop',{view:'K'});assert.deepEqual(r.j.case.next,['read']);assert.equal(r.j.case.clinic.discharge,null,'delivered, not yet opened');
+r=await call('/api/loop/step',{view:'K',body:{step:'read',version:ver,role:'K'}});ver=r.j.case.version;
+assert.equal(r.j.case.clinic.discharge.classification.severity,'umiarkowana');assert.equal(r.j.case.owner,'E');assert.equal(r.j.case.clinic.plan.version,1);
+r=await call('/api/loop/step',{view:'K',body:{step:'accept',version:ver,role:'K'}});ver=r.j.case.version;
+assert.equal(r.j.case.owner,'K');assert.equal(r.j.case.clinic.plan.version,2);
+assert.equal(r.j.case.clinic.plan.recs[0].id,'ep-dka');assert.equal(r.j.case.clinic.plan.recs[0].isNew,true);
+assert.doesNotMatch(JSON.stringify(r.j.case.clinic),DOSE,'the clinic view holds no dosing');
+r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs.at(-1).status,'accepted');assert.equal(r.j.case.progress.ownerText,'Przychodnia');
+r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null,'every account has its own case');
+Date.now=real;
+
+// 6. The page: served with a strict CSP, linked from the main page; its script runs, draws the real messages, and
+// a failed request shows a lost connection, not lost data.
+const page=await worker.fetch(new Request(O+'/przychodnia-sor',{headers:{'oai-authenticated-user-id':'loop'}}),env);
+assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'.*connect-src 'self'/);
+const html=await page.text();assert.equal(html,TWO_SYSTEMS_PAGE);assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
+const main=await (await worker.fetch(new Request(O+'/',{headers:{'oai-authenticated-user-id':'loop'}}),env)).text();
+assert.match(main,/<a class="lablink" id="twoSystems" href="\/przychodnia-sor">/);
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const els=new Map();
+const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:'',classList:{add(){}},append(...n){this.kids.push(...n);},replaceChildren(...n){this.kids=n;},
+ setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k];}});
+const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
+const views={K:null,E:null};let fail=false;
+const ctx=vm.createContext({document:{hidden:false,getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],body:{dataset:{}}},
+ location:{href:O+'/przychodnia-sor'},URL,Intl,Promise,setTimeout,setInterval(){},requestAnimationFrame(){},matchMedia:()=>({matches:false}),
+ fetch:async(u,o)=>{if(fail)throw new TypeError('offline');const v=o.headers['X-GlukoCare-View'];return new Response(JSON.stringify(views[v]),{status:200});}});
+now=Date.now();const snap=async v=>{const x=await call('/api/loop',{view:v});return x.j;};
+// Freeze a moment with one message in flight and one failed.
+let kk=newCase('p1','hypo',now-10000);kk=act(kk,clk(now-10000),{who:'K',step:'link',version:1,down:true},assess);kk=act(kk,clk(now-9000),{who:'E',step:'arrive',version:2},assess);
+sqlite.prepare('INSERT INTO loop(owner,state) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET state=excluded.state').run('loop',JSON.stringify(kk));
+views.K=await snap('K');views.E=await snap('E');
+vm.runInContext(script,ctx);const settleAll=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};await settleAll();
+assert.equal(g('packets').kids.length,1);assert.equal(g('packets').kids[0].attributes['data-s'],'failed');
+assert.match(g('msgs').kids[0].kids.at(-1),/nie dostarczono/);
+assert.deepEqual(g('actsE').kids.map(b=>b.attributes['data-step']),['triage','resend']);
+assert.equal(g('who').kids[1].textContent,'SOR');assert.equal(g('sysE').dataset.lead,'1');
+assert.equal(g('link').textContent,'Przywróć łącze');
+fail=true;g('newHypo').onclick();await settleAll();
+for(const sys of ['K','E']){assert.equal(g('off'+sys).hidden,false);assert.match(g('off'+sys).textContent,/Brak połączenia z serwerem demo.*brak łączności, nie utrata danych pacjenta/);}
+assert.ok(g('actsE').kids.every(b=>b.disabled),'no step offered while the server is unreachable');
+assert.equal(g('packets').kids[0].attributes['data-s'],'failed','the last known state stays on screen');
+console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, page script');

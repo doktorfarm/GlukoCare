@@ -2,7 +2,7 @@ import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
 import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
-import {evidenceFor,evidenceList} from "../lib/evidence.mjs";
+import {evidenceFor,evidenceList,evidenceBrief} from "../lib/evidence.mjs";
 import {ZrmError,POSITIONS,positionOf,nearest,zrmView,zrmPrepare,zrmHandOver,zrmAccept} from "../lib/zrm.mjs";
 import {SW_SOURCE} from "../lib/sw-source.mjs";
 import {CLIENT_SCRIPT} from "../lib/client-script.mjs";
@@ -10,12 +10,17 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
+import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,newCase,settle,act,progress,nextSteps,msgStatus} from "../lib/care-loop.mjs";
+import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
+import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
 /** @typedef {import("../lib/chat.mjs").Person} Person */
 /** @typedef {import("../lib/chat.mjs").ChatState} ChatState */
 /** @typedef {import("../lib/chat.mjs").Message} Message */
+/** @typedef {import("../lib/care-loop.mjs").LoopCase} LoopCase */
+/** @typedef {import("../lib/care-loop.mjs").System} System */
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 /** @param {unknown} body @param {number} [status] */
 const json = (body,status=200)=>Response.json(body,{status,headers});
@@ -27,6 +32,10 @@ const FAMILY_CONTACT_WINDOW=12000;
 const DESK_WINDOW=20000;
 const STALE_AFTER=2000;
 const ZRM_WINDOW=15000;
+// Two-systems page: how long a message between the clinic and the SOR takes, and when one sent over a broken link counts
+// as failed. Demo parameters only.
+const LOOP_DELIVERY=1800;
+const LOOP_TIMEOUT=5000;
 const values=[109,108,106,103,100,98,95,92,89,85,82,78,74,70,66,62,59,57,56,55,55,56,57];
 const interval=400;
 // A scenario step: [ms after start, actor, label, changes]. A change set to true means "at this step's time".
@@ -263,9 +272,9 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 /** @type {Record<string, View>} */
-const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R"};
-/** @type {Record<"live"|"zrm"|"research"|"calc"|"chat", View[]>} */
-const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"]};
+const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E"};
+/** @type {Record<"live"|"zrm"|"research"|"calc"|"chat"|"loop", View[]>} */
+const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E"]};
 /** @param {Request} request @param {URL} u @returns {View|null} */
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
@@ -279,6 +288,8 @@ function denied(view,area){
   if(area==="calc")return error("Kalkulatory są w widokach pacjenta, opiekunów i dyżuru.",403);
   if(area==="zrm")return error("Symulacja ZRM i mapa placówek są w widokach pacjenta, opiekunów i dyżuru.",403);
   if(area==="chat")return error("Wiadomości są w widokach pacjenta, opiekunów i zespołu.",403);
+  if(area==="loop")return error("Sprawa przychodnia–SOR jest w widokach przychodni i SOR.",403);
+  if(view==="K"||view==="E")return error("Widoki przychodni i SOR widzą tylko wspólną sprawę, nie odczyty alertu ani dane badawcze.",403);
   return error(area==="research"?"Dane badawcze są dostępne tylko w widoku badacza.":
     "Widok badacza nie ma dostępu do odczytów ani historii zdarzeń, tylko do eksportu metryk pod pseudonimem.",403);
 }
@@ -411,6 +422,105 @@ async function zrm(request,u,view,db,owner,now,state){
   if(!done.meta.changes)return error("Ktoś właśnie zmienił zgłoszenie. Odśwież widok.",409);
   return json({run:ctx.run,...zrmView(next,ctx,view)});
 }
+// Two systems, one goal (lib/care-loop.mjs, lib/ebm.mjs, page lib/two-systems.mjs). One case per account; each system
+// reads it through its own view, which shows only what that system may see. Every step is a conditional UPDATE on the
+// row as read, and the case's version must match, so a late request never moves the lead back.
+/** @type {Map<string, any>} */
+const loopMetricsCache=new Map();
+/** @param {string} id */
+function loopMetrics(id){
+  if(!loopMetricsCache.has(id)){
+    const p=/** @type {typeof SYNTHETIC_PROFILES[number]} */ (SYNTHETIC_PROFILES.find(x=>x.id===id));
+    const m=cgmMetrics(syntheticReadings(p),{start:SYNTHETIC_START,end:SYNTHETIC_START+SYNTHETIC_DAYS*86400000});
+    loopMetricsCache.set(id,m);
+  }
+  return loopMetricsCache.get(id);
+}
+/** @param {Record<string, unknown>} labs @param {"hypo"|"dka"} scenario */
+const assessLabs=(labs,scenario)=>scenario==="dka"?classifyDka(labs):classifyHypo(labs);
+const LAB_LABELS={glucoseMgdl:"Glukoza (mg/dl)",ph:"pH żylne",bicarbonate:"HCO₃⁻ (mmol/l)",ketonesMmol:"β-hydroksymaślan (mmol/l)",neededAssistance:"Wymagał pomocy innej osoby"};
+/** @param {any} m */
+const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmiPercent??0)*10)/10,cv:Math.round((m.cvPercent??0)*10)/10});
+/**
+ * What one system sees of the case. The envelope of every message and the shared log are common; contents are not:
+ * the SOR sees the clinic's package only once it arrived, the clinic sees the discharge only once it opened it.
+ * @param {LoopCase|null} k @param {number} now @param {System} who
+ */
+function loopView(k,now,who){
+  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT};
+  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT},
+    note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
+  if(!k)return {...base,case:null,evidence:{}};
+  const patient=PATIENTS[k.scenario], metrics=loopMetrics(patient.profile);
+  const last=(/** @type {string} */ kind)=>k.msgs.filter(m=>m.kind===kind).at(-1)??null;
+  const classification=k.sor.labs?assessLabs(k.sor.labs,k.scenario):null;
+  const d=last("discharge"), ds=d?msgStatus(d,c):null, s=last("summary"), ss=s?msgStatus(s,c):null;
+  const handedBack=!!d&&d.accepted!=null;
+  const baseRecs=cgmRecommendations(metrics);
+  const episode=handedBack&&classification?episodeRecommendations(classification):[];
+  /** @type {string[]} */
+  const ids=[];
+  /** @type {Record<string, unknown>} */
+  const out={id:k.id,version:k.version,scenario:k.scenario,owner:k.owner,linkDown:k.linkDown,progress:progress(k,c),next:nextSteps(k,c,who),
+    patient:{name:patient.name,age:patient.age,story:patient.story,profile:patient.profile},
+    msgs:k.msgs.map(m=>{const st=msgStatus(m,c);return {id:m.id,kind:m.kind,title:MSG_TITLES[m.kind],from:m.from,to:m.to,sent:m.sent,linkDown:m.linkDown,attempt:m.attempt,status:st,statusText:m.kind==="request"&&st==="accepted"?"obsłużona: system przychodni odesłał kartę":m.kind==="summary"&&st==="accepted"?"włączona przez SOR do triażu":STATUS_TEXT[st]};}),
+    log:k.log};
+  if(who==="K"){
+    const recs=[...episode.map(r=>({...r,isNew:true})),...baseRecs.map(r=>({...r,isNew:false}))];
+    recs.forEach(r=>ids.push(...r.evidence));
+    const opened=ds==="read"||ds==="accepted";
+    if(opened&&classification)ids.push(...classification.evidence);
+    out.clinic={metrics:brief(metrics),
+      plan:{version:handedBack?2:1,recs,basis:handedBack?"Przeliczony po przejęciu karty z SOR: raport CGM i epizod.":"Na podstawie raportu CGM z 14 dni."},
+      dischargeStatus:ds?STATUS_TEXT[ds]:null,
+      discharge:opened&&classification?{story:patient.story,discharged:k.sor.discharged,classification}:null,
+      contact:k.poz.contact};
+  }else{
+    const arrived=ss==="delivered"||ss==="read"||ss==="accepted";
+    const signals=arrived?triageSignals(metrics):[];
+    signals.forEach(x=>ids.push(...x.evidence));
+    if(classification)ids.push(...classification.evidence);
+    out.sor={arrived:k.sor.arrived,triaged:k.sor.triaged,triageWithClinicData:k.sor.triageWithClinicData,discharged:k.sor.discharged,
+      packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,
+      package:arrived?{metrics:brief(metrics),signals,planVersion:1}:null,classification};
+  }
+  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,evidence:evidenceBrief([...new Set(ids)])};
+}
+/** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now */
+async function careLoop(request,u,view,db,owner,now){
+  const no=denied(view,"loop");if(no)return no;
+  const who=/** @type {System} */ (view);
+  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT};
+  const read=async()=>{const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM loop WHERE owner=?").bind(owner).first());
+    return {raw:row?row.state:"null",kase:/** @type {LoopCase|null} */ (row?JSON.parse(row.state):null)};};
+  if(u.pathname==="/api/loop"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    let {raw,kase}=await read();
+    // The clinic system's automatic answer is written once, at the moment it happened, so a later change of the link
+    // cannot rewrite it. A lost race only means another reader wrote the same thing.
+    if(kase){const settled=settle(kase,c);if(settled!==kase){await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(settled),owner,raw).run();({kase}=await read());}}
+    return json(loopView(kase,now,who));
+  }
+  const step=u.pathname==="/api/loop/start"?"start":u.pathname==="/api/loop/step"?"step":null;
+  if(!step)return error("Brak takiego adresu.",404);
+  if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+    return error("Niedozwolone źródło żądania.",403);
+  const body=await request.text();
+  if(body.length>600)return error("Nieprawidłowe żądanie.",400);
+  /** @type {Record<string, unknown>|null} */
+  let args; try { args=JSON.parse(body); } catch { return error("Nieprawidłowe żądanie.",400); }
+  if(!args||typeof args!=="object"||Array.isArray(args))return error("Nieprawidłowe żądanie.",400);
+  if(args.role!==who)return error("Rola w żądaniu nie zgadza się z widokiem.",403);
+  const {raw,kase}=await read();
+  const next=step==="start"?newCase(crypto.randomUUID(),args.scenario,now):
+    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down},assessLabs);
+  if(next===kase)return json(loopView(kase,now,who));
+  await db.prepare("INSERT INTO loop(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,"null").run();
+  const done=await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(next),owner,raw).run();
+  if(!done.meta.changes)return error("Sprawa zmieniła się w drugim systemie. Widok pokazuje teraz aktualny stan.",409);
+  return json(loopView(next,now,who));
+}
 // Installable app (PWA). These files hold no account data, so they are served before the login check: the browser
 // fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
 const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name:"GlukoCare",lang:"pl",dir:"ltr",
@@ -452,6 +562,11 @@ async function handle(request,env){
     return new Response(ALL_ROLES_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
+  if(u.pathname==="/przychodnia-sor"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(TWO_SYSTEMS_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
   if(u.pathname==="/"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
@@ -485,6 +600,10 @@ async function handle(request,env){
   if(u.pathname==="/api/places"||u.pathname==="/api/zrm"||u.pathname.startsWith("/api/zrm/")){
     try { return await zrm(request,u,view,db,owner,now,response(await advanced(),now)); }
     catch(e){ if(e instanceof ZrmError)return error(e.message,e.status); throw e; }
+  }
+  if(u.pathname==="/api/loop"||u.pathname.startsWith("/api/loop/")){
+    try { return await careLoop(request,u,view,db,owner,now); }
+    catch(e){ if(e instanceof LoopError||e instanceof EbmError)return error(e.message,e.status); throw e; }
   }
   if(u.pathname==="/api/chat"||u.pathname.startsWith("/api/chat/")){
     try { return await chat(request,u,view,db,owner,now); }
@@ -730,13 +849,14 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
 /* All roles on one screen (/razem): the link shows on wide screens only; a page inside it (?osadzony=1) drops the chrome the column heading already gives. */
-.allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}
+.allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}.twosys{display:block}
 html[data-embedded] :is(header,.intro,.tabs,.allroles,#calcCard,#evCard,#installCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
 </style></head>
 <body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
+<p class="allroles twosys" id="twoSystemsNote"><a class="lablink" id="twoSystems" href="/przychodnia-sor">Przychodnia ⇄ SOR: dwa systemy, jeden cel</a> · sprawa fikcyjnego pacjenta przechodzi między poradnią a SOR, z rekomendacjami opartymi na wytycznych.</p>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
