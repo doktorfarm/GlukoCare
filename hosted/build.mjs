@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import worker from "../worker/index.js";
 import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
+import { STORY_PAGE } from "../lib/story.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -55,8 +56,13 @@ for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem
 razem = swap(razem, '<a href="/">', '<a href="./">');
 // The two-systems page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue as index.html, so its
 // two columns talk to the same in-browser server and share its state with the other pages of this browser.
-html = swap(html, 'id="twoSystems" href="/przychodnia-sor"', 'id="twoSystems" href="przychodnia-sor.html"');
+// The story /jak-to-dziala becomes jak-to-dziala.html: a static page, no worker, links to the files beside it.
+html = swap(html, 'id="twoSystems" href="/jak-to-dziala"', 'id="twoSystems" href="jak-to-dziala.html"');
+html = swap(html, 'id="twoSystemsDirect" href="/przychodnia-sor"', 'id="twoSystemsDirect" href="przychodnia-sor.html"');
+let story = swap(STORY_PAGE, 'href="/przychodnia-sor', 'href="przychodnia-sor.html', 4);
+story = swap(story, '<a href="/" id="back">', '<a href="./" id="back">');
 let twoSystems = swap(TWO_SYSTEMS_PAGE, '<a href="/" id="back">', '<a href="./" id="back">');
+twoSystems = swap(twoSystems, 'href="/jak-to-dziala" id="story"', 'href="jak-to-dziala.html" id="story"');
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
 html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n<script>\nconst el=");
@@ -68,4 +74,5 @@ writeFileSync(new URL("index.html", out), html);
 writeFileSync(new URL("worker.js", out), source);
 writeFileSync(new URL("razem.html", out), razem);
 writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
+writeFileSync(new URL("jak-to-dziala.html", out), story);
 console.log("hosted/dist: index.html " + html.length + " B, worker.js " + source.length + " B");

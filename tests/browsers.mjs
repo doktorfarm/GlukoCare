@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -285,12 +285,35 @@ const SCENARIOS={
     await p.click('#nNext');await p.waitForFunction(()=>document.getElementById('nStep').textContent==='Krok 3 z 9',null,{timeout:10000});
     await p.click('#mLive');await p.click('#auto');assert.match(await p.textContent('#nLat'),/serwer odpowiada w \d+ ms/);
   },
+  // The story before the system: one screen at a time (buttons, keys, swipe, #ekran-N), the system one tap away, and
+  // the last screen starts the autopilot in the working system (?start=1).
+  async 'jak to działa: ekrany po kolei, potem działający system'({ctx,watch,base}){
+    const p=watch(await ctx.newPage(),'opowieść');await p.goto(base+'/jak-to-dziala');
+    const on=()=>p.evaluate(()=>[...document.querySelectorAll('.slide')].filter(s=>s.dataset.on==='1').map(s=>s.getAttribute('aria-label')));
+    assert.deepEqual(await on(),['Jak działa GlukoCare']);assert.equal(await p.textContent('#count'),'1 / 11');assert.equal(await p.isDisabled('#prev'),true);
+    assert.equal(await p.locator('.slide[data-on="1"] h2').isVisible(),true);assert.equal(await p.locator('.slide[data-on="0"] h2').first().isVisible(),false,'one screen at a time');
+    await p.click('#next');assert.deepEqual(await on(),['Czujnik na ramieniu']);
+    await p.waitForFunction(()=>/hipoglikemia/.test(document.getElementById('s1t').textContent),null,{timeout:20000});
+    await p.keyboard.press('ArrowRight');assert.deepEqual(await on(),['Telefon przekazuje odczyt']);await p.keyboard.press('ArrowLeft');assert.equal(await p.textContent('#count'),'2 / 11');
+    // A swipe to the left: the next screen.
+    const box=await p.locator('#deck').boundingBox();const y=box.y+box.height/2;
+    await p.mouse.move(box.x+box.width*0.8,y);await p.mouse.down();await p.mouse.move(box.x+box.width*0.2,y,{steps:5});await p.mouse.up();
+    assert.equal(await p.textContent('#count'),'3 / 11');assert.match(p.url(),/#ekran-3$/);
+    await p.goto(base+'/jak-to-dziala#ekran-5');assert.deepEqual(await on(),['Rozpoznanie: hipo czy hiper']);
+    await p.waitForFunction(()=>/48 mg\/dl · hipoglikemia 2/.test(document.getElementById('gText').textContent),null,{timeout:20000});
+    await p.locator('#dots button').last().click();assert.equal(await p.textContent('#next'),'Otwórz system ▶');
+    await p.click('#goLive');await p.waitForURL(/przychodnia-sor\?start=1$/);
+    await p.waitForFunction(()=>/Zatrzymaj odtwarzanie/.test(document.getElementById('auto').textContent),null,{timeout:20000});
+    await p.waitForFunction(()=>/Rozpoznanie systemu/.test(document.getElementById('sDet').textContent),null,{timeout:30000});
+    await p.click('#auto');await p.click('#story');await p.waitForURL(/jak-to-dziala$/);assert.equal(await p.textContent('#count'),'1 / 11');
+  },
   // The hosted copy: the autopilot drives both systems through the whole loop in the page's own server.
   async 'wersja hostowana (Pages): przychodnia ⇄ SOR, cały przebieg'({ctx,watch}){
     const base=hosted();
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'przychodnia-sor');await p.goto(base+'/');
-    await p.click('#twoSystems');await p.waitForURL(/przychodnia-sor\.html$/);
+    await p.click('#twoSystems');await p.waitForURL(/jak-to-dziala\.html$/);
+    await p.click('#skip');await p.waitForURL(/przychodnia-sor\.html$/);
     await p.click('#auto');
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');

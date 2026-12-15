@@ -13,6 +13,7 @@ import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
 import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
+import {STORY_PAGE} from "../lib/story.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
@@ -712,6 +713,12 @@ async function handle(request,env){
     return new Response(ALL_ROLES_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
+  // The story before the two-systems page (lib/story.mjs): single screens, drawings only, no calls to the server.
+  if(u.pathname==="/jak-to-dziala"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(STORY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
   if(u.pathname==="/przychodnia-sor"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(TWO_SYSTEMS_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
@@ -1020,7 +1027,7 @@ html[data-embedded] :is(header,.intro,.tabs,.allroles,#roomCard,#calcCard,#evCar
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
-<p class="allroles twosys" id="twoSystemsNote"><a class="lablink" id="twoSystems" href="/przychodnia-sor">Przychodnia ⇄ SOR: dwa systemy, jeden cel</a> · sprawa fikcyjnego pacjenta przechodzi między poradnią a SOR, z rekomendacjami opartymi na wytycznych.</p>
+<p class="allroles twosys" id="twoSystemsNote"><a class="lablink" id="twoSystems" href="/jak-to-dziala">Przychodnia ⇄ SOR: jak to działa, ekran po ekranie</a> · najpierw krótka opowieść obrazkami, potem <a id="twoSystemsDirect" href="/przychodnia-sor">działający system</a>: sprawa fikcyjnego pacjenta przechodzi między poradnią a SOR, z rekomendacjami opartymi na wytycznych.</p>
 <section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
 <div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
 <div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
