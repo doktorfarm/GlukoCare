@@ -230,6 +230,7 @@ const SCENARIOS={
     assert.equal(await K.locator('#mPlaces > g').count(),13);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
     await K.click('#sensorBtn');await K.waitForFunction(()=>/Odczyt nieaktualny.*nie awaria serwera/.test(document.getElementById('sDet').textContent),null,{timeout:10000});
     assert.equal(await K.isVisible('#offK'),false,'a lost sensor is not shown as a lost server');
+    assert.equal(await K.getAttribute('#hl-sensor-phone','data-warn'),'1','the illustration shows the broken sensor link');
     await K.click('#sensorBtn');await K.waitForFunction(()=>document.getElementById('sensorBtn').textContent==='Symuluj utratę sygnału czujnika');
     await E.waitForSelector('#actsE button[data-step="arrive"]',{timeout:10000});
     await K.click('#link');await K.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
@@ -274,6 +275,7 @@ const SCENARIOS={
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');assert.equal(await p.locator('#mPlaces > g').count(),13);
+    assert.equal(await p.getAttribute('#hero [data-n="home"]','data-on'),'1','the illustration ends at home');assert.match(await p.textContent('#hpVal'),/^\d+$/);
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
     await desk.close();
   },
