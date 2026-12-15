@@ -232,6 +232,12 @@ const SCENARIOS={
     assert.equal(await K.isVisible('#offK'),false,'a lost sensor is not shown as a lost server');
     assert.equal(await K.getAttribute('#hl-sensor-phone','data-warn'),'1','the illustration shows the broken sensor link');
     await K.click('#sensorBtn');await K.waitForFunction(()=>document.getElementById('sensorBtn').textContent==='Symuluj utratę sygnału czujnika');
+    // Manual entries on the clinic device: an old glucometer reading is marked old, a meal is described in exchanges.
+    await K.fill('#fGlu input[name="mgdl"]','65');await K.fill('#fGlu input[name="minutesAgo"]','40');await K.click('#fGlu button:not([type=button])');
+    await K.waitForFunction(()=>/Glukometr: 65 mg\/dl.*Hipoglikemia poziomu 1.*Stary odczyt/.test(document.getElementById('elist').textContent),null,{timeout:10000});
+    await K.click('#presets button:has-text("Pizza")');await K.click('#fMeal button:not([type=button])');
+    await K.waitForFunction(()=>/6,6 WW · 2,9 WBT/.test(document.getElementById('elist').textContent),null,{timeout:10000});
+    assert.match(await K.textContent('#elist'),/nie przelicza wymienników na insulinę/);assert.equal(await E.isVisible('#entries'),false,'entries stay on the clinic device');
     await E.waitForSelector('#actsE button[data-step="arrive"]',{timeout:10000});
     await K.click('#link');await K.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
     // The SOR's step waits until its own view has the new version; a click on the older one would be refused (409).
@@ -265,6 +271,20 @@ const SCENARIOS={
     await W.click('#actsW button[data-step^="take:"]');
     await K.waitForFunction(()=>/Wolontariuszka Ania \(fikcyjna\) przyjmuje zadanie/.test(document.getElementById('log').textContent),null,{timeout:10000});
   },
+  // Step by step: the autopilot says what comes next, marks it, and waits for “Dalej”; nothing is sent before the click.
+  async 'przychodnia ⇄ SOR: krok po kroku z objaśnieniem'({ctx,watch,base}){
+    const p=watch(await ctx.newPage(),'krok');await p.goto(base+'/przychodnia-sor?tempo=krok');
+    assert.equal(await p.getAttribute('#mStep','aria-pressed'),'true');
+    await p.click('#newHypo');await p.click('#auto');
+    await p.waitForSelector('#nNext:not([hidden])',{timeout:20000});
+    assert.match(await p.textContent('#nNextText'),/Następny krok: Przychodnia: wpis pomiaru z glukometru/);assert.equal(await p.getAttribute('#fGlu','data-next'),'1');
+    assert.equal(await p.textContent('#nStep'),'Krok 2 z 9');await p.waitForTimeout(1500);assert.match(await p.textContent('#elist'),/Brak wpisów/,'nothing sent while waiting');
+    await p.click('#nNext');await p.waitForFunction(()=>/Glukometr: 48/.test(document.getElementById('elist').textContent),null,{timeout:10000});
+    await p.waitForFunction(()=>/SOR: przyjmuje pacjenta/.test(document.getElementById('nNextText').textContent),null,{timeout:20000});
+    assert.equal(await p.locator('#actsE button.next[data-step="arrive"]').count(),1,'the button the show will press is marked');
+    await p.click('#nNext');await p.waitForFunction(()=>document.getElementById('nStep').textContent==='Krok 3 z 9',null,{timeout:10000});
+    await p.click('#mLive');await p.click('#auto');assert.match(await p.textContent('#nLat'),/serwer odpowiada w \d+ ms/);
+  },
   // The hosted copy: the autopilot drives both systems through the whole loop in the page's own server.
   async 'wersja hostowana (Pages): przychodnia ⇄ SOR, cały przebieg'({ctx,watch}){
     const base=hosted();
@@ -277,6 +297,8 @@ const SCENARIOS={
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');assert.equal(await p.locator('#mPlaces > g').count(),13);
     assert.equal(await p.getAttribute('#hero [data-n="home"]','data-on'),'1','the illustration ends at home');assert.match(await p.textContent('#hpVal'),/^\d+$/);
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
+    assert.match(await p.textContent('#elist'),/Glukometr: 48 mg\/dl.*Pomiar bieżący/s,'the autopilot confirms the alarm with a glucometer');assert.match(await p.textContent('#elist'),/5,4 WW · 2,4 WBT/);
+    assert.equal(await p.textContent('#nStep'),'Krok 9 z 9');assert.match(await p.textContent('#nClock'),/od początku sprawy/);
     await desk.close();
   },
   // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never

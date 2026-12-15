@@ -256,6 +256,36 @@ assert.doesNotMatch(JSON.stringify(r.j.case),/dka|kwasic|glikem|keton|SYN-0|perc
 r=await call('/api/loop',{view:'E'});assert.deepEqual(r.j.case.net.mine,[]);assert.equal(r.j.case.sensor,undefined,'the SOR does not get the raw sensor stream');assert.equal(r.j.case.net.all.length,3);assert.equal(r.j.case.net.all[0].text,null);
 r=await call('/api/loop/step',{view:'W',body:{step:'take',version:ver,role:'W',task:'t1'}});assert.equal(r.status,403,'a volunteer cannot take the clinic visit');
 r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null,'every account has its own case');
+// 5a. Manual entries in the clinic system: a glucometer value rated by the consensus thresholds (fresh and old apart),
+// a diagnosis checked against the guideline criteria, a meal in exchanges. Only the clinic records and sees them; the
+// shared log says that an entry was made, never its values; no entry carries a dose.
+{
+  const who='wpisy';const E=(entry,view='K',v)=>call('/api/loop/step',{view,who,body:{step:'entry',version:v??ev,role:view,entry}});
+  let r=await call('/api/loop/start',{who,body:{scenario:'hypo',role:'K'}});let ev=r.j.case.version;assert.deepEqual(r.j.case.entries,[]);
+  assert.equal((await E({type:'glucose',mgdl:48},'E')).status,403,'only the clinic system records entries');
+  assert.equal((await E({type:'glucose',mgdl:48},'K',ev-1)).status,409,'an entry on an older version is refused');
+  assert.equal((await E({type:'dawka',units:4})).status,400,'unknown entry type');assert.equal((await E('x')).status,400);
+  for(const bad of [{mgdl:10},{mgdl:48.5},{mgdl:'48'},{mgdl:700},{mgdl:48,minutesAgo:-1},{mgdl:48,minutesAgo:800}])assert.equal((await E({type:'glucose',...bad})).status,400,JSON.stringify(bad));
+  const kinds=[[53,'hypo2'],[54,'hypo1'],[69,'hypo1'],[70,'range'],[180,'range'],[181,'hyper1'],[250,'hyper1'],[251,'hyper2']];
+  for(const [mgdl,kind] of kinds){r=await E({type:'glucose',mgdl,minutesAgo:0});assert.equal(r.status,200);ev=r.j.case.version;assert.equal(r.j.case.entries[0].result.kind,kind,mgdl+' mg/dl');}
+  r=await E({type:'glucose',mgdl:48,minutesAgo:15});ev=r.j.case.version;assert.equal(r.j.case.entries[0].result.fresh,true,'15 minutes is still the current reading (demo parameter)');
+  r=await E({type:'glucose',mgdl:48,minutesAgo:40,extra:'x'});ev=r.j.case.version;let e=r.j.case.entries[0];
+  assert.equal(e.result.fresh,false);assert.equal(e.result.measured,e.at-40*60000);assert.match(e.result.note,/stary odczyt/);assert.deepEqual(Object.keys(e.input),['mgdl','minutesAgo'],'unknown fields dropped');
+  assert.deepEqual(e.result.evidence,['attd-2019-ranges']);assert.ok(r.j.evidence['attd-2019-ranges'].citation);
+  r=await E({type:'diagnosis',kind:'hypo',glucoseMgdl:62,neededAssistance:true});ev=r.j.case.version;e=r.j.case.entries[0].result;
+  assert.equal(e.level,3,'level 3 is the event, whatever the number');assert.ok(e.evidence.includes('isped-2024-hypo'));
+  r=await E({type:'diagnosis',kind:'dka',glucoseMgdl:420,ph:7.05,bicarbonate:12,ketonesMmol:4});ev=r.j.case.version;e=r.j.case.entries[0].result;
+  assert.equal(e.dka,true);assert.equal(e.severity,'ciężka','severity by the worse of pH and HCO3 (ISPAD 2022)');
+  assert.equal((await E({type:'diagnosis',kind:'dka',glucoseMgdl:420})).status,400,'missing labs');assert.equal((await E({type:'diagnosis',kind:'x',glucoseMgdl:420})).status,400);
+  r=await E({type:'meal',name:'Obiad',carbsG:60,fiberG:6,proteinG:25,fatG:15});ev=r.j.case.version;e=r.j.case.entries[0];
+  assert.equal(e.result.ww.value,5.4);assert.equal(e.result.wbt.value,2.4);assert.deepEqual(e.result.evidence,['ww-wbt']);assert.match(e.result.note,/nie przelicza wymienników na insulinę/);
+  assert.equal((await E({type:'meal',carbsG:5,fiberG:6})).status,400,'fibre above carbohydrates');assert.equal((await E({type:'meal',name:'x'.repeat(41),carbsG:5})).status,400);
+  assert.doesNotMatch(JSON.stringify(r.j.case.entries),/dawk|jednost|\bj\.\s|units|bolus/i,'no entry carries a dose');
+  assert.equal(r.j.case.entries.length,kinds.length+5);assert.equal(r.j.case.entries.at(-1).id,'e1','newest first');
+  for(const v of ['E','Q','Z','W','N']){const x=await call('/api/loop',{view:v,who});assert.equal(x.j.case.entries,undefined,v+' does not see the entries');}
+  const log=(await call('/api/loop',{view:'E',who})).j.case.log.filter(l=>/wpis ręczny/.test(l.what));
+  assert.equal(log.length,kinds.length+5);assert.ok(log.every(l=>!/\d/.test(l.what)),'the shared log names the entry, not its values');
+}
 Date.now=real;
 
 // 6. The page: served with a strict CSP, linked from the main page; its script runs, draws the real messages, and
@@ -268,11 +298,12 @@ assert.match(main,/<a class="lablink" id="twoSystems" href="\/przychodnia-sor">/
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els=new Map();
 const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:'',classList:{add(){}},append(...n){this.kids.push(...n);},replaceChildren(...n){this.kids=n;},
- setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k];}});
+ setAttribute(k,v){this.attributes[k]=v;},getAttribute(k){return this.attributes[k];},
+ querySelectorAll(){return [];},querySelector(){return null;},elements:{namedItem:n=>g('field:'+n)}});
 const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
 const views={K:null,E:null};let fail=false;
-const ctx=vm.createContext({document:{hidden:false,getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],body:{dataset:{}}},
- location:{href:O+'/przychodnia-sor'},URL,Intl,Promise,setTimeout,setInterval(){},requestAnimationFrame(){},matchMedia:()=>({matches:false}),
+const ctx=vm.createContext({document:{hidden:false,getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],querySelector:()=>null,body:{dataset:{}}},
+ location:{href:O+'/przychodnia-sor'},URL,Intl,Promise,performance,setTimeout,setInterval(){},requestAnimationFrame(){},matchMedia:()=>({matches:false}),
  fetch:async(u,o)=>{if(fail)throw new TypeError('offline');const v=o.headers['X-GlukoCare-View'];return new Response(JSON.stringify(views[v]),{status:200});}});
 now=Date.now();const snap=async v=>{const x=await call('/api/loop',{view:v});return x.j;};
 // Freeze a moment with one message in flight and one failed.
@@ -285,6 +316,8 @@ assert.match(g('msgs').kids[0].kids.at(-1),/nie dostarczono/);
 assert.deepEqual(g('actsE').kids.map(b=>b.attributes['data-step']),['triage','resend']);
 assert.equal(g('who').kids[1].textContent,'SOR');assert.equal(g('sysE').dataset.lead,'1');
 assert.equal(g('link').textContent,'Przywróć łącze');
+assert.equal(g('nStep').textContent,'Krok 3 z 9');assert.match(g('nTitle').textContent,/SOR przyjął pacjenta/);assert.equal(g('nWarn').hidden,false);assert.match(g('nWarn').textContent,/Awaria łącza/);
+assert.match(g('nLat').textContent,/serwer odpowiada w \d+ ms.*1,8 s \(parametr pokazu/,'real time: measured round trip, the delivery time named as a demo parameter');assert.equal(g('nNext').hidden,true);
 assert.equal(g('nodes').kids.length,9,'network drawn: 3 POZ points, 2 teams, 2 volunteers, supervisor, the clinic hub');
 fail=true;g('newHypo').onclick();await settleAll();
 for(const sys of ['K','E']){assert.equal(g('off'+sys).hidden,false);assert.match(g('off'+sys).textContent,/Brak połączenia z serwerem demo.*brak łączności, nie utrata danych pacjenta/);}
@@ -313,4 +346,13 @@ assert.equal(g('mPlaces').kids.length,13,'every place of the district drawn');as
 assert.equal(g('mMove').kids.at(-1).attributes.transform,'translate(820.0 180.0)','the admitted patient is at the SOR');
 g('fActive').checked=true;g('fActive').onchange.call(g('fActive'));
 assert.equal(nodeOf('Nocna opieka').attributes['data-dim'],'1','an idle participant is dimmed');assert.equal(nodeOf('POZ Brzozowa').attributes['data-dim'],undefined);
-console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, page script');
+// Manual entries on the page: newest first, the result and its source; the narrator follows the case.
+views.K=(await call('/api/loop',{view:'K',who:'wpisy'})).j;views.E=(await call('/api/loop',{view:'E',who:'wpisy'})).j;
+els.clear();vm.runInContext(script,vm.createContext(ctx));await settleAll();
+assert.equal(g('elist').kids.length,views.K.case.entries.length);
+assert.match(g('elist').kids[0].kids[0].textContent,/Posiłek: Obiad/);assert.equal(g('elist').kids[0].kids[2].textContent,'5,4 WW · 2,4 WBT · 463 kcal');
+const oldLi=g('elist').kids.find(li=>/Stary odczyt/.test(li.kids[2]?.textContent||''));assert.ok(oldLi,'an old glucometer reading is marked as old');
+assert.equal(g('nStep').textContent,'Krok 2 z 9');assert.match(g('nTitle').textContent,/System rozpoznał: hipoglikemia poziomu 2/);assert.match(g('nText').textContent,/poniżej 54 mg\/dl/);
+{let k30=newCase('p30','hypo',T);k30={...k30,entries:Array.from({length:30},(_,i)=>({id:'e'+(i+1),at:T,type:'glucose',input:{mgdl:100}}))};
+ assert.throws(()=>act(k30,clk(T),{who:'K',step:'entry',version:1,entry:{type:'glucose',mgdl:100}},assess,()=>{}),e=>e.status===409,'entry limit');}
+console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, manual entries (glucometer fresh/old, criteria, exchanges, no dose), narrator, page script');
