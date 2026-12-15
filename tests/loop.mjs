@@ -14,6 +14,7 @@ import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
+import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
 const DOSE=/dawk|jednost(ek|ki) insuliny|\bj\.\s?m\.|bolus|ml\/kg|\bmg\/kg|przelicznik|podaj \d/i;
@@ -284,11 +285,24 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   assert.doesNotMatch(JSON.stringify(r.j.case.entries),/dawk|jednost|\bj\.\s|units|bolus/i,'no entry carries a dose');
   assert.equal(r.j.case.entries.length,kinds.length+5);assert.equal(r.j.case.entries.at(-1).id,'e1','newest first');
   for(const v of ['E','Q','Z','W','N']){const x=await call('/api/loop',{view:v,who});assert.equal(x.j.case.entries,undefined,v+' does not see the entries');}
+  // Rescue supplies: the clinic sees where glucagon and spare insulin are and whether each is in date; nobody else.
+  const rk=(await call('/api/loop',{view:'K',who})).j;const rs=rk.case.rescue;
+  assert.equal(rs.items.length,SUPPLIES.length);assert.deepEqual(rs.evidence,['isped-2024-hypo']);assert.ok(rk.evidence['isped-2024-hypo'],'its source travels with it');
+  assert.equal(rs.items.find(i=>i.id==='szkola-glukagon').status,'expired');assert.notEqual(rs.nearest.status,'expired','an expired kit is never the nearest');
+  assert.match(JSON.stringify(rs.alerts),/przeterminowany, do wymiany/);assert.doesNotMatch(JSON.stringify(rs),/dawk[ai] (?!insuliny\. Kto)|\d+\s?(mg|j\.|jednost|units)\b/i,'no dose in the rescue data');
+  for(const v of ['E','Q','Z','W','N']){const x=await call('/api/loop',{view:v,who});assert.equal(x.j.case.rescue,undefined,v+' does not see the stock');}
   const log=(await call('/api/loop',{view:'E',who})).j.case.log.filter(l=>/wpis ręczny/.test(l.what));
   assert.equal(log.length,kinds.length+5);assert.ok(log.every(l=>!/\d/.test(l.what)),'the shared log names the entry, not its values');
 }
 Date.now=real;
 
+// 5b. Expiry arithmetic: in date on the expiry day itself, out of date the day after; the warning window is a demo parameter.
+assert.deepEqual(supplyStatus('2026-12-15','2026-12-15'),{status:'soon',daysLeft:0});assert.deepEqual(supplyStatus('2026-12-14','2026-12-15'),{status:'expired',daysLeft:-1});
+assert.equal(supplyStatus('2027-01-14','2026-12-15').status,'soon');assert.equal(supplyStatus('2027-01-15','2026-12-15').status,'ok');assert.equal(SUPPLY_WARN_DAYS,30);
+assert.throws(()=>supplyStatus('x','2026-12-15'),RangeError);
+{const places=[{id:'a',name:'A',x:0,y:0},{id:'b',name:'B',x:10,y:0},{id:'c',name:'C',x:50,y:0}];
+ const v=rescueView(Date.parse('2026-12-15T12:00:00Z'),'a',[...places,...SUPPLIES.map(x=>({id:x.place,name:x.place,x:999,y:999}))].filter((p,i,arr)=>arr.findIndex(q=>q.id===p.id)===i));
+ assert.equal(v.asOf,'2026-12-15');assert.ok(v.items.every(i=>i.distance>0));assert.throws(()=>rescueView(0,'nowhere',places),RangeError);}
 // 6. The page: served with a strict CSP, linked from the main page; its script runs, draws the real messages, and
 // a failed request shows a lost connection, not lost data.
 const page=await worker.fetch(new Request(O+'/przychodnia-sor',{headers:{'oai-authenticated-user-id':'loop'}}),env);
@@ -302,7 +316,7 @@ assert.equal(story.status,200);const storyCsp=story.headers.get('content-securit
 const storyHtml=await story.text();assert.equal(storyHtml,STORY_PAGE);assert.ok(storyHtml.includes(STORY_SCRIPT_MARK));
 assert.doesNotMatch(storyHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(storyHtml,/fetch\(|XMLHttpRequest|localStorage|sendBeacon/,'the story sends and stores nothing');
 assert.deepEqual([...storyHtml.matchAll(/<section class="slide"[^>]*aria-label="([^"]+)"/g)].map(m=>m[1]),[...STORY_SCREENS],'one screen per title, in order');
-assert.equal(STORY_SCREENS.length,11);assert.match(storyHtml,/href="\/przychodnia-sor" id="skip"/,'the system one tap away');
+assert.equal(STORY_SCREENS.length,12);assert.match(storyHtml,/Wejdź do systemu i zobacz, co się dzieje pod spodem/);assert.match(storyHtml,/przeterminowany nie jest podpowiadany/);assert.match(storyHtml,/href="\/przychodnia-sor" id="skip"/,'the system one tap away');
 assert.match(storyHtml,/id="goLive" href="\/przychodnia-sor\?start=1"/);assert.doesNotMatch(storyHtml,/\d+\s?(j\.|jednost|units)/i,'no dose figure anywhere');
 assert.match(storyHtml,/bez dawek insuliny/);assert.match(storyHtml,/Kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(storyHtml,/Serwer chwilowo nie odpowiada ≠ czujnik zgubił sygnał/);
 assert.match(storyHtml,/spóźniona odpowiedź A nie zabiera sprawy B/);assert.match(html,/href="\/jak-to-dziala" id="story"/,'and back from the system to the story');

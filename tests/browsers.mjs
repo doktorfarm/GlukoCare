@@ -290,34 +290,36 @@ const SCENARIOS={
   async 'jak to działa: ekrany po kolei, potem działający system'({ctx,watch,base}){
     const p=watch(await ctx.newPage(),'opowieść');await p.goto(base+'/jak-to-dziala');
     const on=()=>p.evaluate(()=>[...document.querySelectorAll('.slide')].filter(s=>s.dataset.on==='1').map(s=>s.getAttribute('aria-label')));
-    assert.deepEqual(await on(),['Jak działa GlukoCare']);assert.equal(await p.textContent('#count'),'1 / 11');assert.equal(await p.isDisabled('#prev'),true);
+    assert.deepEqual(await on(),['Jak działa GlukoCare']);assert.equal(await p.textContent('#count'),'1 / 12');assert.equal(await p.isDisabled('#prev'),true);
     assert.equal(await p.locator('.slide[data-on="1"] h2').isVisible(),true);assert.equal(await p.locator('.slide[data-on="0"] h2').first().isVisible(),false,'one screen at a time');
     await p.click('#next');assert.deepEqual(await on(),['Czujnik na ramieniu']);
     await p.waitForFunction(()=>/hipoglikemia/.test(document.getElementById('s1t').textContent),null,{timeout:20000});
-    await p.keyboard.press('ArrowRight');assert.deepEqual(await on(),['Telefon przekazuje odczyt']);await p.keyboard.press('ArrowLeft');assert.equal(await p.textContent('#count'),'2 / 11');
+    await p.keyboard.press('ArrowRight');assert.deepEqual(await on(),['Telefon przekazuje odczyt']);await p.keyboard.press('ArrowLeft');assert.equal(await p.textContent('#count'),'2 / 12');
     // A swipe to the left: the next screen.
     const box=await p.locator('#deck').boundingBox();const y=box.y+box.height/2;
     await p.mouse.move(box.x+box.width*0.8,y);await p.mouse.down();await p.mouse.move(box.x+box.width*0.2,y,{steps:5});await p.mouse.up();
-    assert.equal(await p.textContent('#count'),'3 / 11');assert.match(p.url(),/#ekran-3$/);
+    assert.equal(await p.textContent('#count'),'3 / 12');assert.match(p.url(),/#ekran-3$/);
     await p.goto(base+'/jak-to-dziala#ekran-5');assert.deepEqual(await on(),['Rozpoznanie: hipo czy hiper']);
     await p.waitForFunction(()=>/48 mg\/dl · hipoglikemia 2/.test(document.getElementById('gText').textContent),null,{timeout:20000});
     await p.locator('#dots button').last().click();assert.equal(await p.textContent('#next'),'Otwórz system ▶');
     await p.click('#goLive');await p.waitForURL(/przychodnia-sor\?start=1$/);
     await p.waitForFunction(()=>/Zatrzymaj odtwarzanie/.test(document.getElementById('auto').textContent),null,{timeout:20000});
     await p.waitForFunction(()=>/Rozpoznanie systemu/.test(document.getElementById('sDet').textContent),null,{timeout:30000});
-    await p.click('#auto');await p.click('#story');await p.waitForURL(/jak-to-dziala$/);assert.equal(await p.textContent('#count'),'1 / 11');
+    await p.click('#auto');await p.click('#story');await p.waitForURL(/jak-to-dziala$/);assert.equal(await p.textContent('#count'),'1 / 12');
   },
   // The hosted copy: the autopilot drives both systems through the whole loop in the page's own server.
   async 'wersja hostowana (Pages): przychodnia ⇄ SOR, cały przebieg'({ctx,watch}){
     const base=hosted();
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
-    const p=watch(await desk.newPage(),'przychodnia-sor');await p.goto(base+'/');
+    const p=watch(await desk.newPage(),'przychodnia-sor');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
     await p.click('#twoSystems');await p.waitForURL(/jak-to-dziala\.html$/);
     await p.click('#skip');await p.waitForURL(/przychodnia-sor\.html$/);
     await p.click('#auto');
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
-    assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');assert.equal(await p.locator('#mPlaces > g').count(),13);
+    assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');
+    assert.match(await p.textContent('#rNear'),/Glukagon na miejscu \(Szkoła\) jest przeterminowany\. Najbliższy ważny glukagon: glukagon w torbie zespołu/,'the expired school kit is never offered');
+    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),13);
     assert.equal(await p.getAttribute('#hero [data-n="home"]','data-on'),'1','the illustration ends at home');assert.match(await p.textContent('#hpVal'),/^\d+$/);
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
     assert.match(await p.textContent('#elist'),/Glukometr: 48 mg\/dl.*Pomiar bieżący/s,'the autopilot confirms the alarm with a glucometer');assert.match(await p.textContent('#elist'),/5,4 WW · 2,4 WBT/);
