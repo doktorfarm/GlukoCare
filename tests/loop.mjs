@@ -344,7 +344,8 @@ const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticat
 assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
 const deskHtml=await desk.text();assert.equal(deskHtml,DESK_PAGE);assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
 assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
-for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent','Szkoła, Wrzeszcz'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+assert.match(deskHtml,/<canvas id="chaos"/);assert.match(deskHtml,/id="xPipe"/);assert.match(deskHtml,/szkola:"X"/,'?rola=szkola opens the school example');assert.match(deskHtml,/system nie podaje dawek/);
 assert.match(deskHtml,/READ=\["K","E","M","C"\]/,'each dashboard asks with its own view');
 assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start",\{scenario:sc,role:"K"\}|api\(pick\[0\],"\/api\/loop\/step"/g,''),/\/api\/loop\/(step|start)/,'only the three known writers');
 assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
