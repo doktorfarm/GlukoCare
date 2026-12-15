@@ -10,7 +10,7 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks} from "../lib/care-loop.mjs";
+import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {DISTRICT} from "../lib/district.mjs";
@@ -537,6 +537,31 @@ function loopMetrics(id){
 const loopPoints=now=>nearest(positionOf("dom"),warsawClock(now)).clinics.filter(p=>p.kind==="poz"||p.kind==="night").map(p=>({id:p.id,name:p.name,openNow:p.openNow}));
 /** @param {Record<string, unknown>} labs @param {"hypo"|"dka"} scenario */
 const assessLabs=(labs,scenario)=>scenario==="dka"?classifyDka(labs):classifyHypo(labs);
+// A glucometer entry measured more than this many minutes before it was entered is shown as an old reading, not the
+// current one. Demo parameter, not a clinical rule.
+const ENTRY_FRESH_MIN=15;
+/**
+ * The result of a manual entry, computed from its stored input (throws on bad input): a glucometer value by the
+ * consensus thresholds, a diagnosis by the guideline criteria of lib/ebm.mjs, a meal in exchanges. Never a dose.
+ * @param {import("../lib/care-loop.mjs").EntryType} type @param {Record<string, unknown>} input @param {number} at
+ */
+function entryResult(type,input,at){
+  if(type==="glucose"){
+    const v=input.mgdl,m=input.minutesAgo??0;
+    if(typeof v!=="number"||!Number.isInteger(v)||v<20||v>600)throw new LoopError("Glikemia: podaj liczbę całkowitą 20–600 mg/dl (zakres typowego glukometru).");
+    if(typeof m!=="number"||!Number.isInteger(m)||m<0||m>720)throw new LoopError("Czas pomiaru: podaj, ile minut temu (0–720).");
+    const kind=glucoseKind(v,/** @type {NonNullable<ReturnType<typeof loopClock>["glucose"]>} */ (loopClock(at).glucose));
+    return {mgdl:v,minutesAgo:m,measured:at-m*60000,fresh:m<=ENTRY_FRESH_MIN,kind,kindText:SENSOR_KIND_TEXT[kind],evidence:["attd-2019-ranges"],
+      note:m<=ENTRY_FRESH_MIN?"Pomiar bieżący.":"Pomiar sprzed "+m+" min: to stary odczyt, nie stan obecny."};
+  }
+  if(type==="diagnosis"){
+    if(input.kind==="dka")return classifyDka(input);
+    if(input.kind==="hypo")return classifyHypo(input);
+    throw new LoopError("Wybierz rozpoznanie do sprawdzenia: hipoglikemia albo kwasica ketonowa.");
+  }
+  if(input.name!==undefined&&(typeof input.name!=="string"||input.name.length>40))throw new LoopError("Nazwa posiłku: do 40 znaków.");
+  return {...CALCULATORS.meal(input),evidence:["ww-wbt"]};
+}
 const LAB_LABELS={glucoseMgdl:"Glukoza (mg/dl)",ph:"pH żylne",bicarbonate:"HCO₃⁻ (mmol/l)",ketonesMmol:"β-hydroksymaślan (mmol/l)",neededAssistance:"Wymagał pomocy innej osoby"};
 /** @param {any} m */
 const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmiPercent??0)*10)/10,cv:Math.round((m.cvPercent??0)*10)/10});
@@ -596,6 +621,9 @@ function loopView(k,now,who){
     const st=sensorState(k,c),sev=k.scenario==="dka"?["attd-2019-ranges","ispad-2022-dka"]:["attd-2019-ranges"];ids.push(...sev);
     out.sensor={...st,total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
       lostSince:st.lost&&k.sensor?k.sensor.gaps.at(-1)?.from??null:null};
+    out.entries=(k.entries??[]).map(e=>{const r=/** @type {{evidence:string[]}} */ (entryResult(e.type,e.input,e.at));ids.push(...r.evidence);
+      return {id:e.id,at:e.at,type:e.type,title:ENTRY_TITLES[e.type],input:e.input,result:r};}).reverse();
+    out.entryFresh=ENTRY_FRESH_MIN;
     out.scene={at:DISTRICT.trips[k.scenario].at,by:DISTRICT.trips[k.scenario].by,detected:st.detected?st.detected.at:null,arrived:k.sor.arrived};
   }else{
     const arrived=ss==="delivered"||ss==="read"||ss==="accepted";
@@ -636,7 +664,7 @@ async function careLoop(request,u,view,db,owner,now){
   if(args.role!==who)return error("Rola w żądaniu nie zgadza się z widokiem.",403);
   const {raw,kase}=await read();
   const next=step==="start"?newCase(crypto.randomUUID(),args.scenario,now):
-    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down,task:args.task,points:loopPoints(now)},assessLabs);
+    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down,task:args.task,entry:args.entry,points:loopPoints(now)},assessLabs,entryResult);
   if(next===kase)return json(loopView(kase,now,who));
   await db.prepare("INSERT INTO loop(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,"null").run();
   const done=await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(next),owner,raw).run();
@@ -729,7 +757,8 @@ async function handle(request,env){
   }
   if(u.pathname==="/api/loop"||u.pathname.startsWith("/api/loop/")){
     try { return await careLoop(request,u,view,db,owner,now); }
-    catch(e){ if(e instanceof LoopError||e instanceof EbmError)return error(e.message,e.status); throw e; }
+    catch(e){ if(e instanceof LoopError||e instanceof EbmError)return error(e.message,e.status);
+      if(e instanceof CalcError)return error(e.message,400); throw e; }
   }
   if(u.pathname==="/api/chat"||u.pathname.startsWith("/api/chat/")){
     try { return await chat(request,u,view,db,owner,now); }
