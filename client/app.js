@@ -731,7 +731,11 @@ function renderZrm(z){
   items.push(r.note);
  }else items.push(z.disclaimer);
  el("zrmReport").replaceChildren(...items.map(t=>{const e=document.createElement("li");e.textContent=t;return e;}));
- el("zrmActions").replaceChildren(...z.actions.map(a=>{const [path,label]=ZRM_ACTIONS[a];const b=document.createElement("button");b.className=a==="dispatcher-accept"?"secondary":"primary";b.id="zrm-"+a;b.textContent=label;
+ // The buttons are rebuilt only when the offered steps change: the poll runs every second, and a button replaced under
+ // a tap loses the tap (seen in WebKit).
+ const acts=el("zrmActions"),key=(z.run??"")+"|"+z.actions.join(",");
+ if(acts.dataset.key===key)return;acts.dataset.key=key;
+ acts.replaceChildren(...z.actions.map(a=>{const [path,label]=ZRM_ACTIONS[a];const b=document.createElement("button");b.className=a==="dispatcher-accept"?"secondary":"primary";b.id="zrm-"+a;b.textContent=label;
   b.onclick=()=>zrmAct(path,z.run);return b;}));
 }
 function loadZrm(){
