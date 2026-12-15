@@ -14,6 +14,7 @@ import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
+import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
 import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
@@ -293,6 +294,19 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   for(const v of ['E','Q','Z','W','N']){const x=await call('/api/loop',{view:v,who});assert.equal(x.j.case.rescue,undefined,v+' does not see the stock');}
   const log=(await call('/api/loop',{view:'E',who})).j.case.log.filter(l=>/wpis ręczny/.test(l.what));
   assert.equal(log.length,kinds.length+5);assert.ok(log.every(l=>!/\d/.test(l.what)),'the shared log names the entry, not its values');
+  // The ambulance crew (M) and the child (C) only read, each the little that is theirs (desktop dashboards, lib/desk.mjs).
+  const m=(await call('/api/loop',{view:'M',who})).j;assert.equal(m.network,null);
+  for(const f of ['msgs','log','clinic','sor','entries','next','net','progress','owner'])assert.equal(m.case[f],undefined,'M does not see '+f);
+  assert.equal(m.case.involved,true,'the hypo case is brought by the ambulance');assert.equal(m.case.atName,'Szkoła');assert.equal(m.case.arrival.medianMin,8);assert.equal(m.case.arrival.maxMin,15);
+  assert.match(m.case.arrival.source,/art\. 24/);assert.equal(m.case.rescue.items.length,SUPPLIES.length);assert.notEqual(m.case.rescue.nearest.status,'expired','an expired kit is never offered to the crew');
+  assert.doesNotMatch(JSON.stringify(m.case),/dawk[ai] (?!insuliny\. Kto)|\b\d+\s?(j\.|jednost|units)\b|bolus/i,'no dose for the crew');
+  const ch=(await call('/api/loop',{view:'C',who})).j;assert.equal(ch.network,null);
+  assert.deepEqual(Object.keys(ch.case).sort(),['id','open','patient','reading','scenario','stage','stageText','version'],'the child sees only its own state');
+  assert.deepEqual(Object.keys(ch.case.patient),['name']);assert.ok(['watch','onway'].includes(ch.case.stage));assert.match(ch.case.stageText,/poradni|Karetka/);
+  for(const v of ['M','C']){
+    assert.equal((await call('/api/loop/step',{view:v,who,body:{step:'arrive',version:ev,role:v}})).status,403,v+' cannot change the case');
+    assert.equal((await call('/api/loop/start',{view:v,who,body:{scenario:'hypo',role:v}})).status,403,v+' cannot start a case');}
+  assert.equal((await call('/api/loop',{view:'K',who})).j.case.version,ev,'their refused steps changed nothing');
 }
 Date.now=real;
 
@@ -321,6 +335,18 @@ assert.match(storyHtml,/id="goLive" href="\/przychodnia-sor\?start=1"/);assert.d
 assert.match(storyHtml,/bez dawek insuliny/);assert.match(storyHtml,/Kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(storyHtml,/Serwer chwilowo nie odpowiada ≠ czujnik zgubił sygnał/);
 assert.match(storyHtml,/spóźniona odpowiedź A nie zabiera sprawy B/);assert.match(html,/href="\/jak-to-dziala" id="story"/,'and back from the system to the story');
 assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
+// The desktop dashboards (lib/desk.mjs): same CSP as the system page, linked first from the main page, nothing external,
+// each dashboard asks with its own view, and the crew and the child only ever read.
+const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticated-user-id':'loop'}}),env);
+assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
+const deskHtml=await desk.text();assert.equal(deskHtml,DESK_PAGE);assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
+assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
+for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+assert.match(deskHtml,/READ=\["K","E","M","C"\]/,'each dashboard asks with its own view');
+assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start",\{scenario:sc,role:"K"\}|api\(pick\[0\],"\/api\/loop\/step"/g,''),/\/api\/loop\/(step|start)/,'only the three known writers');
+assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
+assert.match(main,/<a class="lablink" id="pulpity" href="\/pulpit">/,'the dashboards are linked from the main page');
+assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els=new Map();
 const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:'',classList:{add(){}},append(...n){this.kids.push(...n);},replaceChildren(...n){this.kids=n;},
