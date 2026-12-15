@@ -104,3 +104,7 @@ Jak to zebrać, od najtańszego:
 - Tidepool Big Data Donation: https://tidepool.org/bigdata
 
 Czego nie sprawdziłem: pełnej treści warunków na metabo-net.org (strona niedostępna dla automatycznego odczytu), umów Synapse dla DiaTrend, licencji Tidepool (brak cennika), liczby dzieci w zbiorach Tidepool, dokładnych liczebności zbiorów oznaczonych „W”.
+
+## Aktualizacja 2026-12-15: pierwszy trening
+
+Na PEDAP i DCLP5 (199 dzieci) wytrenowano badawczy model hipo za 30 min. Kod, metoda, wyniki i ograniczenia: [`research/hipo30/`](../../research/hipo30/README.md).
