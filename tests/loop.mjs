@@ -9,7 +9,9 @@ import vm from 'node:vm';
 import worker from '../worker/index.js';
 import {EVIDENCE} from '../lib/evidence.mjs';
 import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations} from '../lib/ebm.mjs';
-import {LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS} from '../lib/care-loop.mjs';
+import {LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
+import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
+import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
@@ -51,7 +53,8 @@ assert.equal(CGM_TARGETS.belowMax,4);
 
 // 3. The case: states apart, lead moved only by a step, late requests refused, no contact keeps it open.
 const T=1797000000000,D=1800,TO=5000;
-const clk=t=>({now:t,delivery:D,timeout:TO});
+const SE=700,SS=2500,G={veryLow:54,low:70,high:180,veryHigh:250},SENS={sensorEvery:SE,sensorStale:SS,glucose:G};
+const clk=t=>({now:t,delivery:D,timeout:TO,...SENS});
 const assess=(labs,s)=>s==='dka'?classifyDka(labs):classifyHypo(labs);
 let k=newCase('c1','hypo',T);assert.equal(k.owner,'K');assert.throws(()=>newCase('c','grypa',T),LoopError);
 const step=(who,stepName,t,extra={})=>{k=act(k,clk(t),{who,step:stepName,version:k.version,...extra},assess);return k;};
@@ -88,9 +91,36 @@ assert.match(k.log.at(-1).what,/otwarta/);
 step('K','contact',T+11000,{result:'ok'});assert.match(k.log.at(-1).what,/nie jest dowód/,'contact is not proof of help');
 assert.equal(progress(k,clk(T+11000)).milestones.find(x=>x.id==='closed').done,false,'contact alone does not close the loop');
 assert.throws(()=>step('K','close',T+11100),/nadzoru/,'no closing before the network is confirmed');
+// 3a. The sensor stage: the thresholds are those of lib/cgm-metrics.mjs; the system detects the episode only from a
+// reading at the moment it arrived; a lost signal leaves a gap (not filled in later) and the last value turns old.
+{const g=DEFINITIONS.thresholds['mg/dL'];assert.deepEqual(G,{veryLow:g.veryLow,low:g.low,high:g.high,veryHigh:g.veryHigh},'test clock uses the consensus thresholds');
+ assert.deepEqual([53,54,69,70,180,181,250,251].map(v=>glucoseKind(v,G)),['hypo2','hypo1','hypo1','range','range','hyper1','hyper1','hyper2']);
+ let ks=newCase('s1','hypo',T);const first=SENSOR_TRACES.hypo.findIndex(v=>v<54);
+ assert.equal(sensorReadings(ks,clk(T)).length,1);assert.equal(sensorReadings(ks,clk(T+3*SE)).length,4);
+ assert.equal(sensorState(ks,clk(T+first*SE-1)).detected,null,'not before the reading arrives');
+ assert.deepEqual(sensorState(ks,clk(T+first*SE)).detected,{at:T+first*SE,mgdl:SENSOR_TRACES.hypo[first],kind:'hypo2',text:'Hipoglikemia poziomu 2 (<54 mg/dl): pilne działanie'});
+ assert.equal(progress(ks,clk(T+first*SE)).milestones[0].id,'detected');assert.equal(progress(ks,clk(T+first*SE)).milestones[0].done,true);
+ assert.equal(sensorState(ks,clk(T+3*SE)).change,SENSOR_TRACES.hypo[3]-SENSOR_TRACES.hypo[2]);
+ const kd=newCase('s2','dka',T),hi=SENSOR_TRACES.dka.findIndex(v=>v>250);assert.equal(sensorState(kd,clk(T+20*SE)).detected.at,T+hi*SE);assert.equal(sensorState(kd,clk(T+20*SE)).detected.kind,'hyper2');
+ assert.throws(()=>act(ks,clk(T+SE),{who:'E',step:'sensor',version:ks.version,down:true},assess),e=>e.status===403,'only the clinic side drives the patient sensor demo');
+ assert.throws(()=>act(ks,clk(T+SE),{who:'K',step:'sensor',version:ks.version,down:'tak'},assess),LoopError);
+ const lostAt=T+5*SE+10;ks=act(ks,clk(lostAt),{who:'K',step:'sensor',version:ks.version,down:true},assess);
+ assert.match(ks.log.at(-1).what,/utrata sygnału.*serwer działa dalej/);
+ let st=sensorState(ks,clk(lostAt+SS-20));assert.equal(st.lost,true);assert.equal(st.stale,false,'not old yet');
+ st=sensorState(ks,clk(lostAt+SS+SE));assert.equal(st.stale,true,'the last value turns old');assert.equal(st.readings.at(-1).i,5);assert.equal(st.detected,null);
+ assert.equal(sensorState(ks,clk(T+30*SE)).detected,null,'no detection while no new readings arrive');
+ const back=T+8*SE+5;ks=act(ks,clk(back),{who:'K',step:'sensor',version:ks.version,down:false},assess);assert.match(ks.log.at(-1).what,/nie są dopisywane/);
+ st=sensorState(ks,clk(T+30*SE));assert.deepEqual(st.readings.map(r=>r.i),[0,1,2,3,4,5,9,10,11,12,13,14,15],'the gap stays a gap');
+ assert.equal(st.detected.at,T+first*SE);assert.equal(st.stale,false,'the trace ended normally: not old');
+ assert.equal(act(ks,clk(back+1),{who:'K',step:'sensor',version:ks.version,down:false},assess),ks,'restoring twice changes nothing');
+ const old=newCase('s3','hypo',T);delete old.sensor;assert.deepEqual(sensorState(old,clk(T+5000)).readings,[],'a case stored before the sensor stage still works');
+ // The map: every participant of the network and both systems have a place; each trip ends at the SOR.
+ const ids=new Set(DISTRICT.places.map(p=>p.id));for(const id of ['dom','szkola','poradnia','sor','zrm','poz-klonowa','poz-brzozowa','nocna','zespol-szkola','zespol-dom','wolontariusz-ania','wolontariusz-marek','nadzor'])assert.ok(ids.has(id),id);
+ for(const [sc,tr] of Object.entries(DISTRICT.trips)){const end=tr.route.at(-1),sor=DISTRICT.places.find(p=>p.id==='sor');assert.deepEqual([end.x,end.y],[sor.x,sor.y],sc);assert.ok(ids.has(tr.at),sc);}
+ assert.match(DISTRICT.note,/fikcyjne.*nie korzysta z GPS/);}
 // 3b. The care network: tasks after the hand-back, kept apart like messages; overdue goes to the supervisor, who moves
 // it on; a late answer from the withdrawn participant is refused; the volunteer gets nothing clinical.
-const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7});
+const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7,...SENS});
 const POINTS=[{id:'poz-klonowa',name:'Przychodnia Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'Przychodnia Brzozowa',openNow:true}];
 const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess);return k;};
 assert.throws(()=>nstep('E','dispatch',T+12000),e=>e.status===403);
@@ -212,17 +242,18 @@ r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs.at(-1).status,'a
 // The care network through the API: the clinic dispatches to the nearest open point of the fictional town (lib/zrm.mjs);
 // each participant sees its own task; the volunteer sees nothing clinical; the SOR sees only where tasks stand.
 r=await call('/api/loop',{view:'K'});ver=r.j.case.version;assert.ok(r.j.case.next.includes('dispatch'));
+assert.ok(r.j.case.sensor.readings.length>0,'the clinic system receives the sensor');assert.equal(r.j.case.scene.at,'dom');assert.equal(r.j.district.places.length,13);
 assert.deepEqual(r.j.network.points.map(p=>p.id).sort(),['nocna','poz-brzozowa','poz-klonowa'],'points from the fictional town, not the lead clinic');
 r=await call('/api/loop/step',{view:'K',body:{step:'dispatch',version:ver,role:'K'}});assert.equal(r.status,200);ver=r.j.case.version;
 const pts=r.j.network.points,first=pts.find(p=>p.openNow)??pts[0];
 assert.equal(r.j.case.net.mine[0].to,first.id);assert.equal(r.j.case.net.mine.length,3);
 assert.match(r.j.case.net.mine.find(t=>t.kind==='training').text,/dni choroby/,'the DKA episode asks for sick-day training');
 for(const v of ['Q','Z','W','N']){const x=await call('/api/loop',{view:v});assert.equal(x.status,200,v);
- assert.equal(x.j.case.clinic,undefined);assert.equal(x.j.case.sor,undefined);assert.deepEqual(x.j.case.msgs,[]);assert.ok(x.j.case.log.every(e=>e.net),v+' sees only the network log');
+ assert.equal(x.j.case.clinic,undefined);assert.equal(x.j.case.sor,undefined);assert.equal(x.j.case.sensor,undefined,v+' gets no sensor data');assert.equal(x.j.case.scene,undefined);assert.deepEqual(x.j.case.msgs,[]);assert.ok(x.j.case.log.every(e=>e.net),v+' sees only the network log');
  assert.doesNotMatch(JSON.stringify(x.j.case.log),/SOR przyjął|kryteri/);}
 r=await call('/api/loop',{view:'W'});assert.deepEqual(r.j.case.patient,{name:PATIENTS.dka.name});assert.equal(r.j.case.net.mine.length,1);
 assert.doesNotMatch(JSON.stringify(r.j.case),/dka|kwasic|glikem|keton|SYN-0|percent|SOR/i,'the volunteer view holds nothing clinical, not even the hospital stay');
-r=await call('/api/loop',{view:'E'});assert.deepEqual(r.j.case.net.mine,[]);assert.equal(r.j.case.net.all.length,3);assert.equal(r.j.case.net.all[0].text,null);
+r=await call('/api/loop',{view:'E'});assert.deepEqual(r.j.case.net.mine,[]);assert.equal(r.j.case.sensor,undefined,'the SOR does not get the raw sensor stream');assert.equal(r.j.case.net.all.length,3);assert.equal(r.j.case.net.all[0].text,null);
 r=await call('/api/loop/step',{view:'W',body:{step:'take',version:ver,role:'W',task:'t1'}});assert.equal(r.status,403,'a volunteer cannot take the clinic visit');
 r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null,'every account has its own case');
 Date.now=real;
@@ -275,6 +306,11 @@ assert.equal(nodeOf('POZ Klonowa').attributes['data-s'],'pending','replayed at d
 assert.equal(nodeOf('POZ Brzozowa').attributes['data-s'],undefined,'the escalation had not happened yet');
 assert.equal(g('replay').hidden,false);assert.match(g('replay').textContent,/Podgląd mapy z/);
 g('hist').kids.at(-1).onclick();await settleAll();assert.equal(nodeOf('POZ Klonowa').attributes['data-s'],'withdrawn');assert.equal(g('replay').hidden,true);
+// The sensor stage and the district map on the same page: the stream, the detection with its source, the map places.
+assert.equal(g('sNow').textContent,'38 mg/dl');assert.equal(g('sKind').attributes['data-k'],'hypo2');
+assert.match(g('sDet').kids.at(-1).kids[0].textContent,/Rozpoznanie systemu .*Hipoglikemia poziomu 2/);
+assert.equal(g('mPlaces').kids.length,13,'every place of the district drawn');assert.equal(g('mapTitle').textContent,'Mapa: Wrzeszcz (schemat dzielnicy)');
+assert.equal(g('mMove').kids.at(-1).attributes.transform,'translate(820.0 180.0)','the admitted patient is at the SOR');
 g('fActive').checked=true;g('fActive').onchange.call(g('fActive'));
 assert.equal(nodeOf('Nocna opieka').attributes['data-dim'],'1','an idle participant is dimmed');assert.equal(nodeOf('POZ Brzozowa').attributes['data-dim'],undefined);
 console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, page script');
