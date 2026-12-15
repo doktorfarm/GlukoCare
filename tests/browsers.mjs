@@ -224,6 +224,13 @@ const SCENARIOS={
     await K.goto(base+'/przychodnia-sor?system=przychodnia');await E.goto(base+'/przychodnia-sor?system=sor');
     assert.equal(await K.isVisible('#sysE'),false,'the clinic device shows only the clinic');
     await K.click('#newDka');
+    // The sensor stage on the clinic device: readings arrive, a lost signal turns the last one old (not a server outage),
+    // the map of the district is drawn; the SOR device shows neither.
+    await K.waitForFunction(()=>/mg\/dl/.test(document.getElementById('sNow').textContent),null,{timeout:10000});
+    assert.equal(await K.locator('#mPlaces > g').count(),13);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
+    await K.click('#sensorBtn');await K.waitForFunction(()=>/Odczyt nieaktualny.*nie awaria serwera/.test(document.getElementById('sDet').textContent),null,{timeout:10000});
+    assert.equal(await K.isVisible('#offK'),false,'a lost sensor is not shown as a lost server');
+    await K.click('#sensorBtn');await K.waitForFunction(()=>document.getElementById('sensorBtn').textContent==='Symuluj utratę sygnału czujnika');
     await E.waitForSelector('#actsE button[data-step="arrive"]',{timeout:10000});
     await K.click('#link');await K.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
     // The SOR's step waits until its own view has the new version; a click on the older one would be refused (409).
@@ -266,7 +273,8 @@ const SCENARIOS={
     await p.click('#auto');
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
-    assert.equal(await p.locator('.ms li[data-done="1"]').count(),6);
+    assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');assert.equal(await p.locator('#mPlaces > g').count(),13);
+    assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
     await desk.close();
   },
   // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never

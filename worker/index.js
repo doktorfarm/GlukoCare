@@ -1,4 +1,4 @@
-import {cgmMetrics,agpProfile} from "../lib/cgm-metrics.mjs";
+import {cgmMetrics,agpProfile,DEFINITIONS} from "../lib/cgm-metrics.mjs";
 import {SYNTHETIC_PROFILES,SYNTHETIC_START,SYNTHETIC_DAYS,syntheticReadings} from "../lib/synthetic-cgm.mjs";
 import {WHO_BMI_FIRST_MONTH,WHO_BMI_MALE,WHO_BMI_FEMALE} from "../lib/who-bmi.mjs";
 import {CALCULATORS,CalcError} from "../lib/diabetes-calc.mjs";
@@ -10,9 +10,10 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,msgStatus,taskStatus,currentTasks} from "../lib/care-loop.mjs";
+import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
+import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
@@ -39,6 +40,14 @@ const LOOP_DELIVERY=1800;
 const LOOP_TIMEOUT=5000;
 // A care-network task nobody takes within this time is overdue and waits for the supervisor. Demo parameter only.
 const LOOP_TASK_WINDOW=7000;
+// The fictional sensor on that page: one replayed reading (5 minutes of the trace) every LOOP_SENSOR_EVERY ms, and a
+// reading older than LOOP_SENSOR_STALE ms is shown as old. Demo parameters only; the thresholds are those of
+// lib/cgm-metrics.mjs.
+const LOOP_SENSOR_EVERY=700;
+const LOOP_SENSOR_STALE=2500;
+/** @param {number} now @returns {import("../lib/care-loop.mjs").Clock} */
+const loopClock=now=>{const g=DEFINITIONS.thresholds["mg/dL"];return {now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,
+  sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE,glucose:{veryLow:g.veryLow,low:g.low,high:g.high,veryHigh:g.veryHigh}};};
 // How long a shared demo room stays open (demo parameter, not a clinical time).
 const ROOM_TTL=2*60*60*1000;
 const ROOM_ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -537,8 +546,8 @@ const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmi
  * @param {LoopCase|null} k @param {number} now @param {System} who
  */
 function loopView(k,now,who){
-  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW};
-  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW},
+  const c=loopClock(now);
+  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE},district:DISTRICT,
     network:{points:loopPoints(now),teams:TEAMS,volunteers:VOLUNTEERS,supervisor:SUPERVISOR},
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
   if(!k)return {...base,case:null,evidence:{}};
@@ -583,6 +592,11 @@ function loopView(k,now,who){
       dischargeStatus:ds?STATUS_TEXT[ds]:null,
       discharge:opened&&classification?{story:patient.story,discharged:k.sor.discharged,classification}:null,
       contact:k.poz.contact};
+    // The sensor reaches the clinic system only: the SOR, the network and the volunteer never get the raw stream.
+    const st=sensorState(k,c),sev=k.scenario==="dka"?["attd-2019-ranges","ispad-2022-dka"]:["attd-2019-ranges"];ids.push(...sev);
+    out.sensor={...st,total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
+      lostSince:st.lost&&k.sensor?k.sensor.gaps.at(-1)?.from??null:null};
+    out.scene={at:DISTRICT.trips[k.scenario].at,by:DISTRICT.trips[k.scenario].by,detected:st.detected?st.detected.at:null,arrived:k.sor.arrived};
   }else{
     const arrived=ss==="delivered"||ss==="read"||ss==="accepted";
     const signals=arrived?triageSignals(metrics):[];
@@ -598,7 +612,7 @@ function loopView(k,now,who){
 async function careLoop(request,u,view,db,owner,now){
   const no=denied(view,"loop");if(no)return no;
   const who=/** @type {System} */ (view);
-  const c={now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW};
+  const c=loopClock(now);
   const read=async()=>{const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM loop WHERE owner=?").bind(owner).first());
     return {raw:row?row.state:"null",kase:/** @type {LoopCase|null} */ (row?JSON.parse(row.state):null)};};
   if(u.pathname==="/api/loop"){
