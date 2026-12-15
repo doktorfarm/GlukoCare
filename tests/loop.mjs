@@ -300,6 +300,9 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   assert.equal(m.case.involved,true,'the hypo case is brought by the ambulance');assert.equal(m.case.atName,'Szkoła');assert.equal(m.case.arrival.medianMin,8);assert.equal(m.case.arrival.maxMin,15);
   assert.match(m.case.arrival.source,/art\. 24/);assert.equal(m.case.rescue.items.length,SUPPLIES.length);assert.notEqual(m.case.rescue.nearest.status,'expired','an expired kit is never offered to the crew');
   assert.doesNotMatch(JSON.stringify(m.case),/dawk[ai] (?!insuliny\. Kto)|\b\d+\s?(j\.|jednost|units)\b|bolus/i,'no dose for the crew');
+  const ks=rk.case.sensor;assert.ok(ks.readings.length>0,'the sensor has readings by now');
+  assert.ok(ks.readings.every(r=>['hypo2','hypo1','range','hyper1','hyper2'].includes(r.kind)),'each reading carries its ATTD band from the server');
+  if(ks.detected)assert.equal(ks.readings.find(r=>r.at===ks.detected.at).kind,'hypo2','the detected reading is the level-2 low');else assert.ok(ks.readings.every(r=>r.kind!=='hypo2'),'no level-2 low before detection');
   const ch=(await call('/api/loop',{view:'C',who})).j;assert.equal(ch.network,null);
   assert.deepEqual(Object.keys(ch.case).sort(),['id','open','patient','reading','scenario','stage','stageText','version'],'the child sees only its own state');
   assert.deepEqual(Object.keys(ch.case.patient),['name']);assert.ok(['watch','onway'].includes(ch.case.stage));assert.match(ch.case.stageText,/poradni|Karetka/);

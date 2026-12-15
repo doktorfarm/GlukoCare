@@ -626,7 +626,8 @@ function loopView(k,now,who){
       contact:k.poz.contact};
     // The sensor reaches the clinic system only: the SOR, the network and the volunteer never get the raw stream.
     const st=sensorState(k,c),sev=k.scenario==="dka"?["attd-2019-ranges","ispad-2022-dka"]:["attd-2019-ranges"];ids.push(...sev);
-    out.sensor={...st,total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
+    // Each reading carries its band (the same ATTD thresholds as the detection), so the page draws it without its own rules.
+    out.sensor={...st,readings:st.readings.map(r=>({...r,kind:c.glucose?glucoseKind(r.mgdl,c.glucose):null})),total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
       lostSince:st.lost&&k.sensor?k.sensor.gaps.at(-1)?.from??null:null};
     out.entries=(k.entries??[]).map(e=>{const r=/** @type {{evidence:string[]}} */ (entryResult(e.type,e.input,e.at));ids.push(...r.evidence);
       return {id:e.id,at:e.at,type:e.type,title:ENTRY_TITLES[e.type],input:e.input,result:r};}).reverse();
