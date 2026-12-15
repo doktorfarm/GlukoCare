@@ -69,7 +69,7 @@ Ta sama strona może być opublikowana na GitHub Pages przez `.github/workflows/
 
 ## Agent do rozwoju wersji badawczej
 `.claude/agents/glukocare-badania.md` to agent Claude Code, który pomaga rozwijać GlukoCare w stronę aplikacji do badań w klinice diabetologii dziecięcej. W Claude Code w tym folderze poproś np. „użyj agenta glukocare-badania, żeby zaplanował moduł metryk CGM”. Agent:
-- czyta `CLAUDE.md` i trzy pliki w `docs/badania/`: rejestr źródeł z datami (`wytyczne.md`), bramki przed użyciem prawdziwych danych (`bramki.md`) i propozycję stosu technologicznego (`stack.md`);
+- czyta `CLAUDE.md` i pliki w `docs/badania/`: rejestr źródeł z datami (`wytyczne.md`), źródła danych do trenowania algorytmów (`dane-treningowe.md`), bramki przed użyciem prawdziwych danych (`bramki.md`) i propozycję stosu technologicznego (`stack.md`);
 - przed funkcją opartą na wytycznych sprawdza w sieci, czy źródło jest aktualne, i aktualizuje rejestr;
 - dodaje test przed zmianą i w podsumowaniu oddziela to, co sprawdzone, od tego, czego nie sprawdzono;
 - zatrzymuje się na bramkach (komisja bioetyczna, DPIA, status wyrobu medycznego) zamiast je obchodzić.
