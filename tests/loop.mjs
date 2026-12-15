@@ -13,6 +13,7 @@ import {LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,
 import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
+import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
 const DOSE=/dawk|jednost(ek|ki) insuliny|\bj\.\s?m\.|bolus|ml\/kg|\bmg\/kg|przelicznik|podaj \d/i;
@@ -294,7 +295,18 @@ const page=await worker.fetch(new Request(O+'/przychodnia-sor',{headers:{'oai-au
 assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'.*connect-src 'self'/);
 const html=await page.text();assert.equal(html,TWO_SYSTEMS_PAGE);assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
 const main=await (await worker.fetch(new Request(O+'/',{headers:{'oai-authenticated-user-id':'loop'}}),env)).text();
-assert.match(main,/<a class="lablink" id="twoSystems" href="\/przychodnia-sor">/);
+assert.match(main,/<a class="lablink" id="twoSystems" href="\/jak-to-dziala">/);assert.match(main,/<a id="twoSystemsDirect" href="\/przychodnia-sor">/);
+// The story before it (lib/story.mjs): single screens, drawings only. No connect-src: it cannot call anything.
+const story=await worker.fetch(new Request(O+'/jak-to-dziala',{headers:{'oai-authenticated-user-id':'loop'}}),env);
+assert.equal(story.status,200);const storyCsp=story.headers.get('content-security-policy');assert.match(storyCsp,/default-src 'none'; script-src 'unsafe-inline'/);assert.doesNotMatch(storyCsp,/connect-src/);
+const storyHtml=await story.text();assert.equal(storyHtml,STORY_PAGE);assert.ok(storyHtml.includes(STORY_SCRIPT_MARK));
+assert.doesNotMatch(storyHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(storyHtml,/fetch\(|XMLHttpRequest|localStorage|sendBeacon/,'the story sends and stores nothing');
+assert.deepEqual([...storyHtml.matchAll(/<section class="slide"[^>]*aria-label="([^"]+)"/g)].map(m=>m[1]),[...STORY_SCREENS],'one screen per title, in order');
+assert.equal(STORY_SCREENS.length,11);assert.match(storyHtml,/href="\/przychodnia-sor" id="skip"/,'the system one tap away');
+assert.match(storyHtml,/id="goLive" href="\/przychodnia-sor\?start=1"/);assert.doesNotMatch(storyHtml,/\d+\s?(j\.|jednost|units)/i,'no dose figure anywhere');
+assert.match(storyHtml,/bez dawek insuliny/);assert.match(storyHtml,/Kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(storyHtml,/Serwer chwilowo nie odpowiada ≠ czujnik zgubił sygnał/);
+assert.match(storyHtml,/spóźniona odpowiedź A nie zabiera sprawy B/);assert.match(html,/href="\/jak-to-dziala" id="story"/,'and back from the system to the story');
+assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els=new Map();
 const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:'',classList:{add(){}},append(...n){this.kids.push(...n);},replaceChildren(...n){this.kids=n;},
