@@ -38,7 +38,7 @@ const rep=buildReport(state,positionOf('dom'),T);
 assert.deepEqual(rep.lastReading,{value:55,unit:'mg/dL',at:T-30000,ageSeconds:30,stale:false});
 assert.deepEqual(rep.attempts.map(a=>a.who+': '+a.what),['Opiekun A: nie nawiązał kontaktu','Opiekun B: nie nawiązał kontaktu','Dyżur demo: przejął sprawę','Dyżur demo: zapisał próbę kontaktu','Dyżur demo: nie nawiązał kontaktu']);
 assert.deepEqual(rep.nearestZrm,{name:'Stacja ZRM Północ',km:1.8});
-assert.match(rep.patient,/fikcyjna/);assert.match(rep.note,/Nic nie zostało wysłane.*112/);
+assert.match(rep.patient,/dane fikcyjne/);assert.match(rep.note,/Nic nie zostało wysłane.*112/);
 assert.equal(buildReport({...state,sensorStale:true},positionOf('dom'),T).lastReading.stale,true);
 assert.equal(buildReport({samples:[]},positionOf('dom'),T).lastReading,null);
 assert.deepEqual(buildReport({...state,failedA:T-1,deskEnded:null},positionOf('dom'),T).attempts.at(-1).who,'Opiekun A','sorted by time, not by role');

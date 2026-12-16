@@ -36,7 +36,7 @@ function hist() { const h = HIST0.slice(); if (S.g < 96) { const n = 6; for (let
 const fmtMin = (m) => { const t = Math.round(m * 60); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 const clockAt = (m) => { const t = 10 * 60 + 21 + Math.floor(m); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 const OWNER = ["—", "czeka na potwierdzenie", "opiekun w szkole", "opiekun w szkole", "opiekun w szkole"];
-const LOG = ["Odczyt co 5 minut, w zakresie.", "Alarm poziomu 2 wysłany do rodzica i opiekuna.", "Opiekun potwierdził alarm i przejął sprawę.",
+const LOG = ["Pomiar co 5 minut, glikemia w zakresie.", "Alarm: hipoglikemia poziomu 2, wysłany do rodzica i opiekuna.", "Opiekun potwierdził alarm i przejął sprawę.",
   "Karta z poradni wysłana na SOR.", "Sprawa otwarta do potwierdzenia pomocy."];
 
 // ---------------------------------------------------------------- 2D painting of the three screens
@@ -49,7 +49,7 @@ function card(c, x, y, w, h, label, value, color) {
 }
 function header(c, color, title, sub) {
   c.fillStyle = color; c.beginPath(); c.arc(62, 70, 9, 0, 7); c.fill(); txt(c, title, 84, 80, 26, color, 700);
-  txt(c, "Ola (fikcyjna), 12 lat", 52, 150, 60, "#f5f5f7", 700); txt(c, sub, 52, 200, 28, "#8d9bbd", 500);
+  txt(c, "Osoba, 12 lat", 52, 150, 60, "#f5f5f7", 700); txt(c, sub, 52, 200, 28, "#8d9bbd", 500);
 }
 const lowC = (g) => g < 70 ? "#ff6b81" : "#34d399";
 const arrow = (g) => S.g < 92 ? " ↘" : " →";
@@ -89,7 +89,7 @@ function paintReader(c, w, h) {
   txt(c, String(g), w / 2 - 30, 300, 190, "#f5f5f7", 700, "center"); txt(c, "mg/dl", w / 2 - 30, 350, 30, "#9aa6ba", 500, "center");
   c.save(); c.translate(w - 78, 232); c.rotate(S.g < 92 ? Math.PI / 4 : 0); c.fillStyle = "#f5f5f7"; c.beginPath(); c.arc(0, 0, 42, 0, 7); c.fillStyle = "rgba(255,255,255,.12)"; c.fill();
   c.fillStyle = "#f5f5f7"; c.beginPath(); c.moveTo(26, 0); c.lineTo(-6, -20); c.lineTo(-6, -8); c.lineTo(-24, -8); c.lineTo(-24, 8); c.lineTo(-6, 8); c.lineTo(-6, 20); c.closePath(); c.fill(); c.restore();
-  txt(c, low ? "niski" : "w zakresie", w / 2, 420, 40, low ? "#ff6b81" : "#34d399", 700, "center"); txt(c, "teraz", w / 2, 462, 28, "#8e9ab0", 500, "center");
+  txt(c, low ? "hipoglikemia" : "w zakresie", w / 2, 420, 40, low ? "#ff6b81" : "#34d399", 700, "center"); txt(c, "teraz", w / 2, 462, 28, "#8e9ab0", 500, "center");
   const vals = hist(), px = 30, pw = w - 60, py = 510, ph = 160, lo = 40, hi = 220, Y = (v) => py + ph * (hi - v) / (hi - lo);
   c.fillStyle = "rgba(52,211,153,.10)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
   c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#eef3fb"; c.lineWidth = 5; c.stroke();
@@ -253,7 +253,7 @@ function sentence() {
 
 // ---------------------------------------------------------------- the case line (seven stations, a moving pulse)
 function caseLine() {
-  const ST = [["Czujnik i model", "okno 30 min", "Czujnik mierzy cukier co 5 minut. Model wypatruje spadku w najbliższych 30 minutach."],
+  const ST = [["Czujnik i model", "okno 30 min", "Czujnik CGM mierzy stężenie glukozy co 5 minut. Model wypatruje spadku w najbliższych 30 minutach."],
     ["Rodzic i opiekun", "alarm", "Alarm trafia do rodzica i opiekuna w szkole. Bez potwierdzenia idzie do następnej osoby."],
     ["Glukagon", "najbliższy ważny", "Szkoła widzi plan opieki i najbliższy ważny glukagon; ten z gabinetu jest po terminie."],
     ["112 i karetka", "krok człowieka", "Ktoś ze szkoły dzwoni na 112. Karetkę wysyła dyspozytor, poza systemem.", 1],

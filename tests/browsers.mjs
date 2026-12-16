@@ -312,7 +312,7 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'pulpity');await p.goto(base+'/pulpit?rola=zrm');
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true');assert.equal(await p.textContent('#mTitle'),'Brak zgłoszenia');
-    await p.click('#newHypo');await p.waitForFunction(()=>/Ola/.test(document.getElementById('kTitle').textContent),null,{timeout:10000});
+    await p.click('#newHypo');await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent),null,{timeout:10000});
     // Before the sensor sees the low: the crew has nothing; the child sees a calm screen.
     await p.waitForFunction(()=>/hipoglikemia/i.test(document.getElementById('kD').textContent),null,{timeout:30000});
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
@@ -361,7 +361,7 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'pulpit.html');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
     await p.click('#pulpity');await p.waitForURL(/pulpit\.html$/);assert.equal(await p.getAttribute('#tS','aria-selected'),'true','the centre opens first');
-    await p.click('#newDka');await p.waitForFunction(()=>/Kuba/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
+    await p.click('#newDka');await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
     await p.click('#tM');await p.waitForFunction(()=>!document.getElementById('mBan').hidden,null,{timeout:10000});
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
     assert.equal(await p.getAttribute('#story','href'),'jak-to-dziala.html');assert.equal(await p.getAttribute('#classic','href'),'przychodnia-sor.html');

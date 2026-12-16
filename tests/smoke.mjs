@@ -893,7 +893,7 @@ console.log('PASS: calculators API and card: six calculators, view rules, no dat
  assert.equal(r.payload.channel.messages.length,1);
  assert.equal((await get('','P')).payload.channels[0].unread,1);
  r=await post('rodzina/read',{upTo:1},'P');assert.equal(r.status,200);
- assert.deepEqual((await get('rodzina','A')).payload.messages[0].readBy,['Ola (pacjentka, 14 l.)']);
+ assert.deepEqual((await get('rodzina','A')).payload.messages[0].readBy,['Pacjent (14 lat)']);
  assert.equal((await get('','P')).payload.channels[0].unread,0);
  // Role in the body must match the view; writes need a member.
  assert.equal((await call('/api/chat/rodzina/send',{who,method:'POST',body:{text:'x',role:'B'},view:'A'})).status,403);
@@ -962,7 +962,7 @@ console.log('PASS: calculators API and card: six calculators, view rules, no dat
  assert.equal(p.g('chatText').value,'');assert.deepEqual(p.items().map(i=>i.mine),[false,true]);
  // A parent reading the family channel sees who read it.
  const a=await run('https://demo.invalid/?widok=opiekun','A',user);
- assert.match(a.items()[0].state,/przeczytali: Ola \(pacjentka, 14 l\.\)/);
+ assert.match(a.items()[0].state,/przeczytali: Pacjent \(14 lat\)/);
  // Group: the patient sees it closed; the parent consents; the patient's blocked message explains itself.
  p.g('chatTabs').children[2].onclick();await p.settle();
  assert.equal(p.g('chatCompose').hidden,true);assert.match(p.g('chatNote').textContent,/zamknięta, dopóki rodzic/);assert.equal(p.g('chatConsent').hidden,true);
@@ -1092,7 +1092,7 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  {const release=d.hold('/api/zrm');d.tick();await d.settle();
   await d.g('zrmActions').children[0].onclick();await d.settle();release();await d.settle();}
  assert.deepEqual(d.sent.find(x=>x[0]==='/api/zrm/prepare')[2],{run,role:'D',place:'basen'});
- assert.equal(d.g('zrmCase').dataset.phase,'prepared');assert.ok(d.texts('zrmReport').includes('Pacjentka: Ola, 14 l. (osoba fikcyjna), cukrzyca typu 1'));
+ assert.equal(d.g('zrmCase').dataset.phase,'prepared');assert.ok(d.texts('zrmReport').includes('Pacjent: Osoba, 14 lat, cukrzyca typu 1 (dane fikcyjne)'));
  assert.ok(d.texts('zrmReport').some(t=>/^Miejsce: Basen · najbliższa stacja: Stacja ZRM Południe, 1,6 km w linii prostej$/.test(t)));
  assert.deepEqual(d.g('zrmActions').children.map(b=>b.id),['zrm-handover']);
  await d.g('zrmActions').children[0].onclick();await d.settle();

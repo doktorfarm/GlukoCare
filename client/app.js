@@ -724,7 +724,7 @@ function renderZrm(z){
  el("zrmText").textContent=z.text+(z.secondsLeft!=null?" Zostało "+z.secondsLeft+" s.":"");
  const r=z.report,items=[];
  if(r){
-  items.push("Pacjentka: "+r.patient);
+  items.push("Pacjent: "+r.patient);
   items.push(r.lastReading?"Ostatni odczyt: "+r.lastReading.value+" "+r.lastReading.unit+", sprzed "+r.lastReading.ageSeconds+" s"+(r.lastReading.stale?" (nieaktualny)":""):"Ostatni odczyt: brak");
   for(const a of r.attempts)items.push(clock.format(a.at)+" · "+a.who+": "+a.what);
   items.push("Miejsce: "+r.position.name+" · najbliższa stacja: "+r.nearestZrm.name+", "+kmFmt.format(r.nearestZrm.km)+" km w linii prostej");

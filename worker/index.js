@@ -648,9 +648,9 @@ function loopView(k,now,who){
   return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,evidence:evidenceBrief([...new Set(ids)])};
 }
 const STAGE_TEXT={
-  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twój cukier jest bardzo niski. Karetka jest w drodze, a poradnia uprzedziła szpital.",
+  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a poradnia uprzedziła szpital.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
-  dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twój cukier jest bardzo wysoki. Rodzice jadą z Tobą do szpitala, a poradnia go uprzedziła.",
+  dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia go uprzedziła.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."}};
 /**
  * What the ambulance crew (M) or the child of the case (C) sees: read-only, without messages, plan, labs or the shared log.
