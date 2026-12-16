@@ -34,7 +34,7 @@ function inlineLib(file) {
     const list = m[1].split(",").map(n => n.trim()).filter(Boolean).join(",");
     mod = swap(mod, m[0], "const {" + list + "}=(()=>{\n" + inlineLib("lib/" + m[2]) + "\nreturn {" + list + "};\n})();\n");
   }
-  return mod.replace(/^export (const|function|class) /gm, "$1 ");
+  return mod.replace(/^export (const|async function|function|class) /gm, "$1 ");
 }
 // Each module runs in its own function scope (so top-level names cannot clash) and hands back what is imported.
 for (const [line, names, file] of [...source.matchAll(/^import \{([^}]*)\} from "\.\.\/(lib\/[\w-]+\.mjs)";\n/gm)].map(m => [m[0], m[1], m[2]])) {

@@ -19,6 +19,7 @@ import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
+import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -667,8 +668,12 @@ function readerView(k,c,who,patient){
     detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:SITES.E,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
     arrival:{medianMin:8,maxMin:15,source:"art. 24 ustawy o Państwowym Ratownictwie Medycznym (miasto powyżej 10 tys. mieszkańców), parametr odniesienia"}};
 }
-/** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now */
-async function careLoop(request,u,view,db,owner,now){
+// AI summaries already written, per account, case and case version: pressing the button again does not pay for a second
+// call. Lost with the isolate, which only means one more call.
+/** @type {Map<string, unknown>} */
+const SUMMARIES=new Map();
+/** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now @param {Env} env */
+async function careLoop(request,u,view,db,owner,now,env){
   const no=denied(view,"loop");if(no)return no;
   const who=/** @type {LoopViewer} */ (view);
   const c=loopClock(now);
@@ -682,6 +687,7 @@ async function careLoop(request,u,view,db,owner,now){
     if(kase){const settled=settle(kase,c);if(settled!==kase){await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(settled),owner,raw).run();({kase}=await read());}}
     return json(loopView(kase,now,who));
   }
+  if(u.pathname==="/api/loop/summary")return sorSummaryRoute(request,u,who,read,c,owner,env);
   const step=u.pathname==="/api/loop/start"?"start":u.pathname==="/api/loop/step"?"step":null;
   if(!step)return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
@@ -702,6 +708,32 @@ async function careLoop(request,u,view,db,owner,now){
   const done=await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(next),owner,raw).run();
   if(!done.meta.changes)return error("Sprawa zmieniła się w drugim systemie. Widok pokazuje teraz aktualny stan.",409);
   return json(loopView(next,now,who));
+}
+/**
+ * "Podsumowanie sprawy dla SOR" (lib/sor-summary.mjs): only the SOR system asks, on a button press, never by polling.
+ * POST because it may call an outside AI service; the same origin and content-type checks as the steps.
+ * @param {Request} request @param {URL} u @param {LoopViewer} who @param {() => Promise<{kase: LoopCase|null}>} read
+ * @param {ReturnType<typeof loopClock>} c @param {string} owner @param {Env} env
+ */
+async function sorSummaryRoute(request,u,who,read,c,owner,env){
+  if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  if(who!=="E")return error("Podsumowanie sprawy jest w systemie SOR.",403);
+  if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
+    return error("Niedozwolone źródło żądania.",403);
+  const {kase}=await read();
+  if(!kase)return error("Nie ma jeszcze sprawy. Rozpocznij nową.",409);
+  // The clinic's automatic answer as of now, the same as GET /api/loop would write it (settle is deterministic).
+  const k=settle(kase,c);
+  const key=owner+"|"+k.id+"|"+k.version,hit=SUMMARIES.get(key);
+  if(hit)return json(hit);
+  const s=k.msgs.filter(m=>m.kind==="summary").at(-1),ss=s?msgStatus(s,c):null;
+  const d=k.msgs.filter(m=>m.kind==="discharge").at(-1),ds=d?msgStatus(d,c):null;
+  const facts=summaryFacts({k,sensor:sensorState(k,c),patient:PATIENTS[k.scenario],packageArrived:ss==="delivered"||ss==="read"||ss==="accepted",
+    packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,classification:k.sor.labs?assessLabs(k.sor.labs,k.scenario):null,
+    trip:DISTRICT.trips[k.scenario],dischargeStatus:ds?STATUS_TEXT[ds]:null});
+  const out={...await sorSummary(facts,env,/** @type {import("../lib/sor-summary.mjs").FetchFn} */ (/** @type {unknown} */ (fetch))),caseVersion:k.version,generatedAt:c.now};
+  if(out.source==="ai"){if(SUMMARIES.size>200)SUMMARIES.clear();SUMMARIES.set(key,out);}
+  return json(out);
 }
 // Installable app (PWA). These files hold no account data, so they are served before the login check: the browser
 // fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
@@ -806,7 +838,7 @@ async function handle(request,env){
     catch(e){ if(e instanceof ZrmError)return error(e.message,e.status); throw e; }
   }
   if(u.pathname==="/api/loop"||u.pathname.startsWith("/api/loop/")){
-    try { return await careLoop(request,u,view,db,owner,now); }
+    try { return await careLoop(request,u,view,db,owner,now,env); }
     catch(e){ if(e instanceof LoopError||e instanceof EbmError)return error(e.message,e.status);
       if(e instanceof CalcError)return error(e.message,400); throw e; }
   }

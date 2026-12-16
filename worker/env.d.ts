@@ -21,6 +21,11 @@ interface Env {
   /** The Cloudflare Access team name (<team>.cloudflareaccess.com) and the application's AUD tag. */
   ACCESS_TEAM?: string;
   ACCESS_AUD?: string;
+  /** Optional Worker secrets for "Podsumowanie sprawy dla SOR" (lib/sor-summary.mjs). Without both, a fixed template is shown. */
+  OPENAI_API_KEY?: string;
+  ANTHROPIC_API_KEY?: string;
+  /** Optional model name for that summary; defaults are in lib/sor-summary.mjs. */
+  AI_MODEL?: string;
 }
 
 /** One row of `demo` (drizzle/0000–0005): the run of the alert demo. Times are ms since epoch. */
