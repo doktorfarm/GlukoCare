@@ -20,6 +20,7 @@ import {rescueView} from "../lib/rescue.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
+import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -157,7 +158,17 @@ function summarize(state,now){
 function response(row,now){return summarize(stateOf(row,now),now);}
 /** @param {DemoRow|null} row @param {number} now @returns {LiveState} */
 function stateOf(row,now){
+  const state=caseState(row,now);
+  const safety=safetyLoop(state,now);
+  if(safety)state.safety={...safety,text:safetyLine(safety)};
+  return state;
+}
+/** @param {DemoRow|null} row @param {number} now @returns {LiveState} */
+function caseState(row,now){
   if(!row) return {phase:"idle",samples:[],sampleMs:interval,totalSamples:values.length,now};
+  // A manual alert is raised by the server at started+DELAY whether or not anyone reads the state then (the sensor can
+  // only be lost before that moment), so every later phase counts from it even if nobody had a tab open.
+  if(row.scenario==="manual"&&row.received===null&&row.sensor_lost==null&&now>=row.started+DELAY)row={...row,received:row.started+DELAY};
   const lostIndex=row.sensor_lost==null?values.length-1:Math.floor((row.sensor_lost-row.started)/interval);
   const since=Math.max(0,now-row.started), index=Math.min(values.length-1,lostIndex,Math.floor(since/interval));
   if(Object.hasOwn(catalog,row.scenario))return scripted(row,now,since,index);
@@ -179,6 +190,7 @@ function stateOf(row,now){
   const deskMissed=deskPhase==="no_result"||deskLate?deskDeadline:null;
   const familyDeadline=phase==="accepted"?/** @type {number} */ (row.accepted)+FAMILY_CONTACT_WINDOW:null;
   return {sensorLost:row.sensor_lost??null,sensorStale,deskPhase,deskLate,deskMissed,deskStart,deskTaken:row.desk_taken,deskAttempt:row.desk_attempt,deskEnded:row.desk_ended,
+    deskDeadline,safetyConfirmed:row.safety_confirmed??null,safetyBy:row.safety_by??null,
     timedA:row.timed_a,timedB:row.timed_b,familySeconds:familyDeadline===null?null:Math.max(0,Math.ceil((familyDeadline-now)/1000)),
     deskSeconds:/** @type {(string|null)[]} */ (["waiting","owned","attempted"]).includes(deskPhase)?Math.max(0,Math.ceil((deskDeadline-now)/1000)):null,
     run:row.run,now,started:row.started,sampleObservedAt:row.started+index*interval,samples:values.slice(0,index+1),sampleMs:interval,totalSamples:values.length,
@@ -861,8 +873,10 @@ async function handle(request,env){
     const no=denied(view,"live");if(no)return no;
     let row=await advanced();
     if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && now>=row.started+DELAY){
+      // The alert is stored with the time the server raised it, not the time someone first looked: with every tab
+      // closed the escalation still runs from that moment (see caseState).
       await db.prepare("UPDATE demo SET received=? WHERE owner=? AND run=? AND received IS NULL AND sensor_lost IS NULL")
-        .bind(now,owner,row.run).run();
+        .bind(row.started+DELAY,owner,row.run).run();
       row=await get();
     }
     return json(response(row,now));
@@ -906,7 +920,7 @@ async function handle(request,env){
       contentType:args.format==="csv"?"text/csv; charset=utf-8":"application/fhir+json; charset=utf-8",body,...auditView(await researchRow(db,owner))});
   }
   const action=/** @type {string} */ (u.pathname.split("/").pop());
-  if(u.pathname!=="/api/"+action || !["start","sensor-loss","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail"].includes(action))return error("Brak takiego adresu.",404);
+  if(u.pathname!=="/api/"+action || !["start","sensor-loss","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail","safety-confirm"].includes(action))return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
     return error("Niedozwolone źródło żądania.",403);
@@ -921,7 +935,7 @@ async function handle(request,env){
     const run=crypto.randomUUID();
     const scenario=args?.scenario??"manual";
     if(typeof scenario!=="string"||(scenario!=="manual"&&!Object.hasOwn(catalog,scenario)))return error("Nieznany scenariusz demo.",400);
-    await db.prepare("INSERT INTO demo(owner,run,started,scenario) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL")
+    await db.prepare("INSERT INTO demo(owner,run,started,scenario) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL")
       .bind(owner,run,now,scenario).run();
   } else {
     if(typeof args?.run!=="string" || !/^[0-9a-f-]{36}$/.test(args.run)) return error("Brak identyfikatora symulacji.",400);
@@ -933,6 +947,13 @@ async function handle(request,env){
       if(role!=null)return error("Utratę sensora symuluje widok pacjenta.",403);
       updated=await db.prepare("UPDATE demo SET sensor_lost=? WHERE owner=? AND run=? AND scenario='manual' AND received IS NULL AND sensor_lost IS NULL AND ?<started+?")
         .bind(now,owner,args.run,now,DELAY).run();
+    }else if(action==="safety-confirm"){
+      // Anyone the loop raises may record contact; the loop then stops. It does not say that help was given.
+      if(role!=="A"&&role!=="B"&&role!=="D")return error("Kontakt w pętli bezpieczeństwa zapisuje opiekun A, B albo dyżur.",403);
+      const state=response(row,now);
+      if(!state.safety||state.safety.closedAt!=null)return error("Pętla bezpieczeństwa nie jest aktywna.",409);
+      updated=await db.prepare("UPDATE demo SET safety_confirmed=?,safety_by=? WHERE owner=? AND run=? AND scenario='manual' AND safety_confirmed IS NULL")
+        .bind(now,role,owner,args.run).run();
     }else if(action.startsWith("desk-")){
       if(role!=="D")return error("Przełącz na fikcyjny Dyżur.",403);
       const state=response(row,now);
@@ -1017,7 +1038,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 #stages li[data-state="done"]{background:#2dd4bf1f;color:#99f6e4}
 #stages li[data-state="missed"]{background:#ffffff0a;color:#8a84a8}
 .owner{background:#f43f5e24;color:#fecdd3}
-.owner[data-state="closed"]{background:#2dd4bf1f;color:#99f6e4}
+.owner[data-state="closed"]{background:#2dd4bf1f;color:#99f6e4}.safety{display:block;border-radius:14px;padding:8px 12px}
 .alertcard[data-phase="alert"],.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f43f5e66;background:linear-gradient(160deg,#4c0519aa,var(--panel) 70%)}
 .alertcard[data-phase="sensor_stale"]{border-color:#fbbf2466;background:linear-gradient(160deg,#4a3410aa,var(--panel) 70%)}
 .alertcard[data-desk="confirmed"]{border-color:var(--edge);background:var(--panel)}
@@ -1134,7 +1155,7 @@ html[data-embedded] :is(header,.intro,.tabs,.allroles,#roomCard,#calcCard,#evCar
 
 
 
-<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p></div>
+<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p><p class="owner safety" id="safety" hidden></p></div>
 <ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
 <p class="scenario-tag" id="scenarioTag" hidden></p>
 <p class="notice" id="lateA" hidden>Spóźniony alert: sprawa jest już u opiekuna B. Nie możesz jej przejąć.</p>

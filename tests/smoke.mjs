@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql','0011_safety.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -1225,8 +1225,8 @@ console.log('PASS: server loss demo: one device only, last reading kept and mark
  now+=500;assert.equal((await act('desk-accept',run,'D')).status,200);
  now+=500;assert.equal((await act('desk-attempt',run,'D')).status,200);
  now+=60000;r=await report();
- assert.equal(r.status,'Sprawa otwarta: brak wyniku od dyżuru demo w terminie.');
- assert.deepEqual(r.rows.slice(-3).map(x=>x.text),['Przejmuje sprawę','Zapisuje próbę kontaktu','Dyżur demo: brak wyniku w terminie']);
+ assert.match(r.status,/^Sprawa otwarta: brak wyniku od dyżuru demo w terminie\. Pętla bezpieczeństwa ponawia powiadomienia \(runda \d+, symulacja\)\.$/);
+ assert.deepEqual(r.rows.filter(x=>x.actor!=='Pętla bezpieczeństwa').slice(-3).map(x=>x.text),['Przejmuje sprawę','Zapisuje próbę kontaktu','Dyżur demo: brak wyniku w terminie']);
  // A late confirmation closes the flow but says it was late, and is still not help.
  assert.equal((await act('desk-confirm',run,'D')).status,200);r=await report();
  assert.equal(r.state,'closed');assert.match(r.status,/dyżur demo potwierdził kontakt\. To nie jest potwierdzenie udzielenia pomocy\.$/);
@@ -1242,8 +1242,9 @@ console.log('PASS: server loss demo: one device only, last reading kept and mark
  assert.equal(r.scenario,'unknown');assert.equal(r.state,'open');assert.equal(r.status,'Sprawa otwarta: alert czeka na opiekuna A.');
  assert.match(r.rows.at(-1).text,/To nie jest potwierdzenie odbioru/);
  run=(await call('/api/start',{who,method:'POST',body:{scenario:'desk_fail'}})).payload.run;now+=30000;r=await report();
- assert.equal(r.state,'open');assert.equal(r.status,'Sprawa otwarta: dyżur demo nie nawiązał kontaktu.');
- assert.equal(r.rows.at(-1).text,'Nie nawiązano kontaktu. Sprawa pozostaje otwarta.');
+ assert.equal(r.state,'open');assert.equal(r.status,'Sprawa otwarta: dyżur demo nie nawiązał kontaktu. Pętla bezpieczeństwa ponawia powiadomienia (runda 1, symulacja).');
+ assert.equal(r.rows.filter(x=>x.actor!=='Pętla bezpieczeństwa').at(-1).text,'Nie nawiązano kontaktu. Sprawa pozostaje otwarta.');
+ assert.match(r.rows.at(-1).text,/^Runda 1: ponowne powiadomienie \(Opiekun A, Opiekun B, Dyżur demo\)\. Symulacja, nic nie wysłano\.$/);
  // Client: the card shows with a run, reads the report on request, and a new run hides the old history.
  const script=page.payload.match(/<script>([\s\S]*?)<\/script>/)[1];
  const ui=async href=>{
@@ -1262,7 +1263,7 @@ console.log('PASS: server loss demo: one device only, last reading kept and mark
  assert.equal(d.g('caseCard').hidden,false);assert.equal(d.g('caseOut').hidden,undefined);assert.ok(!d.asked.includes('/api/demo/report'),'not polled');
  await d.g('caseShow').onclick();
  assert.equal(d.g('caseOut').hidden,false);assert.equal(d.g('casePrint').hidden,false);assert.equal(d.g('caseShow').textContent,'Odśwież przebieg sprawy');
- assert.equal(d.g('caseStatus').textContent,'Sprawa otwarta: dyżur demo nie nawiązał kontaktu.');assert.equal(d.g('caseStatus').dataset.state,'open');
+ assert.equal(d.g('caseStatus').textContent,r.status);assert.equal(d.g('caseStatus').dataset.state,'open');
  assert.match(d.g('caseMeta').textContent,/^Dyżur bez kontaktu · stan na /);
  assert.equal(d.g('caseRows').children.length,r.rows.length);assert.equal(d.g('caseNotes').children.length,3);
  now+=1000;await call('/api/start',{who,method:'POST',body:{scenario:'quick'}});

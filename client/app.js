@@ -47,7 +47,8 @@ const deskCopy={
 const deskAction={waiting:"desk-accept",owned:"desk-attempt",attempted:"desk-confirm"};
 /** @type {Record<string, string>} */
 const actionLabels={start:"Uruchom symulację",accept:"Przejmuję alert",contact:"Potwierdź kontakt demo",
- "desk-accept":"Przejmuję sprawę", "desk-attempt":"Zapisz próbę kontaktu", "desk-confirm":"Potwierdź kontakt demo"};
+ "desk-accept":"Przejmuję sprawę", "desk-attempt":"Zapisz próbę kontaktu", "desk-confirm":"Potwierdź kontakt demo",
+ "safety-confirm":"Potwierdzam kontakt (pętla bezpieczeństwa)"};
 /** @type {Record<string, [string, string]>} */
 const copy={
  idle:["Gotowi do testu",carer?"Uruchom symulację w widoku pacjenta.":"Zobacz, jak fikcyjny odczyt trafia do opiekuna."],
@@ -61,7 +62,7 @@ const copy={
  contacted:["Kontakt potwierdzony","Symulowany kontakt został zapisany i jest widoczny we wszystkich widokach."]
 };
 function scannerState(){
- const mode=!online?"lost":model?.deskPhase==="confirmed"?"ack":(/** @type {Record<string, string>} */ ({monitoring:"scan",sensor_stale:"stale",alert:"alert",backup:"alert",unclaimed:"unclaimed",no_contact:"no_contact",accepted:"ack",contacted:"ack"})[/** @type {string} */ (model?.phase)]||"idle");
+ const mode=!online?"lost":model?.deskPhase==="confirmed"||model?.safety?.closedAt!=null?"ack":(/** @type {Record<string, string>} */ ({monitoring:"scan",sensor_stale:"stale",alert:"alert",backup:"alert",unclaimed:"unclaimed",no_contact:"no_contact",accepted:"ack",contacted:"ack"})[/** @type {string} */ (model?.phase)]||"idle");
  const node=el("scanner");
  if(node.dataset.signal===mode)return;
  node.dataset.signal=mode;
@@ -72,21 +73,23 @@ function controls(){
  const phase=online?(model?.phase||"idle"):"lost";
  const graphPhase=phase==="backup"?"alert":phase;
  const graph=el("flowGraph");
- const graphKey=phase+(model?.failedA?":A":"")+(model?.deliveryA||"")+":"+(model?.deskPhase||"");
+ const graphKey=phase+(model?.failedA?":A":"")+(model?.deliveryA||"")+":"+(model?.deskPhase||"")+":"+(model?.safety?(model.safety.closedAt!=null?"loop-closed":"loop"):"");
  if(graph.dataset.key!==graphKey){
   graph.dataset.key=graphKey;graph.dataset.result=phase;graph.dataset.flow=graphPhase;
   el("flowText").textContent=/** @type {Record<string, string>} */ ({idle:"Uruchom symulację, aby zobaczyć przepływ.",monitoring:"Sensor demo przekazuje odczyt do serwera.",sensor_stale:"Nie docierają nowe odczyty. Ostatnia próbka zachowała swój czas.",alert:"Alert jest widoczny we wszystkich widokach.",backup:model?.deliveryA==="failed"?"Potwierdzony błąd dostawy do A. System próbuje u B.":model?.deliveryA==="unknown"?"Brak potwierdzenia dostawy do A. System próbuje u B.":model?.failedA?"Opiekun A nie nawiązał kontaktu. Teraz alert czeka na B.":"Brak reakcji opiekuna A. Teraz alert czeka na opiekuna B.",no_contact:"Nie potwierdzono kontaktu. Sprawa pozostaje otwarta.",unclaimed:"Żaden opiekun nie przejął alertu.",accepted:"Opiekun przejął alert. Kontakt nie jest jeszcze potwierdzony.",contacted:"Potwierdzenie kontaktu jest już widoczne u pacjenta.",lost:"Brak połączenia. Schemat nie pokazuje aktualnego stanu."})[phase];
   if(online&&model?.deskPhase==="confirmed")el("flowText").textContent="Dyżur demo potwierdził kontakt. To nie jest potwierdzenie udzielenia pomocy.";
+  else if(online&&model?.safety)el("flowText").textContent=model.safety.closedAt!=null?"Kontakt potwierdzony w pętli bezpieczeństwa. To nie jest potwierdzenie udzielenia pomocy.":"Sprawa otwarta. Pętla bezpieczeństwa ponawia powiadomienia, aż ktoś potwierdzi kontakt (symulacja).";
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
  for(const id of Object.keys(presets))el(id).disabled=busy||!online;
- const action=playing?null:role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
+ const loopOpen=Boolean(model?.safety&&model.safety.closedAt==null);
+ const action=playing?null:loopOpen&&["A","B","D"].includes(/** @type {string} */ (role))&&!(role==="D"&&model?.deskPhase==="no_result"&&model?.deskAttempt!=null)?"safety-confirm":role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
  const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
  const timer=el("demoTimer");
- const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft;
+ const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft??(loopOpen?model?.safety?.nextSeconds:null);
  timer.hidden=!online||seconds==null;
- if(!timer.hidden)timer.textContent=(model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":/** @type {LiveState} */ (model).target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
+ if(!timer.hidden)timer.textContent=(model?.deskSeconds==null&&model?.familySeconds==null&&model?.secondsLeft==null?"Następna runda pętli bezpieczeństwa za ":model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":/** @type {LiveState} */ (model).target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
  el("testHint").hidden=carer||p!=="idle";
  const failed=el("failedContact");failed.hidden=action!=="contact"&&action!=="desk-confirm";
  const lose=el("sensorLoss");lose.hidden=carer||playing||p!=="monitoring"||model?.sensorLost!=null;lose.disabled=busy||!online;
@@ -183,7 +186,7 @@ function stages(v){
 function render(v){
  model=v;
  const variant=v.scenario||"";
- const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,variant].join(":");
+ const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant].join(":");
  if(el("statusCard").dataset.copyKey!==copyKey){
    el("statusCard").dataset.copyKey=copyKey;el("statusCard").dataset.phase=v.phase;
    const [heading,detail]=copy[v.phase]||copy.idle;
@@ -201,12 +204,18 @@ function render(v){
      [el("headline").textContent,el("detail").textContent]=deskCopy[v.deskPhase];
      if(v.deskLate)el("headline").textContent+=" (po terminie)";
      if(v.deskPhase==="no_result"&&v.deskAttempt)el("detail").textContent="Termin minął. Dyżur może jeszcze zapisać wynik, ale zostanie oznaczony jako spóźniony. Do tego czasu sprawa pozostaje otwarta.";
+     if(v.safetyConfirmed&&v.safety?.closedAt!=null){
+       el("headline").textContent="Kontakt potwierdzony w pętli bezpieczeństwa";
+       el("detail").textContent=v.safety.closedBy+" potwierdził kontakt. Pętla zatrzymana. To nie jest potwierdzenie udzielenia pomocy.";
+     }
    }else if(role==="D"&&!["idle","contacted"].includes(v.phase)){
      el("headline").textContent="Kolejka dyżuru jest pusta";
      el("detail").textContent="Dyżur demo dostaje sprawę dopiero wtedy, gdy opiekunowie A i B nie potwierdzą kontaktu w swoim czasie.";
    }
  }
  el("statusCard").dataset.desk=v.deskPhase||"";
+ const loop=el("safety");loop.hidden=!v.safety;
+ if(v.safety){loop.dataset.state=v.safety.closedAt!=null?"closed":"open";loop.textContent=v.safety.text;}
  const sm=v.summary,mNode=el("metrics");
  mNode.hidden=!sm?.percent;
  if(sm?.percent){
@@ -265,6 +274,7 @@ function waveState(v,ok){
  if(!ok)return "lost";
  if(v?.sensorStale)return "stale";
  const desk=v?.deskPhase;
+ if(v?.safety?.closedAt!=null)return "closed";
  if(desk)return desk==="confirmed"?"closed":desk==="owned"||desk==="attempted"?"owned":"alert";
  const phase=v?.phase;
  return phase==="contacted"?"closed":phase==="accepted"?"owned":/** @type {(string|undefined)[]} */ (["alert","backup","unclaimed","no_contact"]).includes(phase)?"alert":phase==="monitoring"?"monitoring":"idle";

@@ -67,7 +67,7 @@ Gdy ustawione są oba klucze, używany jest OpenAI. Do modelu trafiają tylko fi
 
 ## Czego to nie zmienia
 
-- **Upływ czasu w demo.** Czas nadal przesuwa się przy odczycie. Bez otwartej karty nikt nie „budzi” eskalacji. Prawdziwy budzik po stronie serwera (`docs/plan-rozwoju.md`) to osobny krok.
+- **Upływ czasu w demo.** Eskalacja (A → B → dyżur) i pętla bezpieczeństwa są liczone na serwerze z zapisanych czasów, od chwili, w której serwer zapisał alert, więc biegną także przy zamkniętych kartach. Nic jednak nie jest wysyłane: zmianę widać dopiero przy następnym otwarciu strony. Prawdziwe powiadomienie bez otwartej strony wymaga budzika po stronie serwera (`docs/plan-rozwoju.md`) i osobnej decyzji właściciela.
 - **Brak powiadomień.** Demo nie wysyła SMS-ów ani powiadomień push i nie zgłasza niczego do służb.
 - **Wygaśnięcie logowania.** Gdy sesja Access wygaśnie przy otwartej karcie, zapytania do serwera dostają przekierowanie do logowania. Strona pokaże wtedy prawdopodobnie utratę połączenia z serwerem, a nie prośbę o zalogowanie (nie sprawdzono). Odśwież stronę, żeby zalogować się ponownie.
 - **Wylogowanie.** Wylogowanie z Access jest pod adresem `/cdn-cgi/access/logout`.

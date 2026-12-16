@@ -173,6 +173,25 @@ const SCENARIOS={
     await d.waitForFunction(()=>document.getElementById('zrmCase').dataset.phase==='no_confirmation',null,{timeout:25000});
     assert.match(await text(d,'#zrmText'),/Sprawa pozostaje otwarta/);
   },
+  // Safety loop: after the desk records no contact, rounds repeat until someone confirms; B confirms from the phone.
+  async 'pętla bezpieczeństwa: rundy aż do potwierdzenia kontaktu'({open}){
+    const p=await open(),a=await open('opiekun'),b=await open('rezerwowy'),d=await open('dyzur');
+    await p.waitForSelector('#primary:not([hidden])');await p.click('#primary');
+    const press=async(page,label)=>{await page.waitForFunction(l=>{const x=document.getElementById('primary');return !x.hidden&&!x.disabled&&x.textContent.startsWith(l);},label,{timeout:20000});await page.click('#primary');};
+    const fail=async page=>{await page.waitForSelector('#failedContact:not([hidden]):not([disabled])');await page.click('#failedContact');};
+    await press(a,'Przejmuję alert');await fail(a);
+    await press(b,'Przejmuję alert');await fail(b);
+    await press(d,'Przejmuję sprawę');await press(d,'Zapisz próbę kontaktu');await fail(d);
+    await p.waitForSelector('#safety:not([hidden])',{timeout:10000});
+    assert.match(await text(p,'#safety'),/^Pętla bezpieczeństwa: runda 1, następna za \d+ s\. .*\(symulacja, nic nie jest wysyłane\)\.$/);
+    assert.equal(await p.getAttribute('#safety','data-state'),'open');
+    assert.equal(await p.isVisible('#primary'),false,'the patient view does not record contact');
+    await press(b,'Potwierdzam kontakt (pętla bezpieczeństwa)');
+    await p.waitForFunction(()=>document.getElementById('safety').dataset.state==='closed',null,{timeout:10000});
+    assert.equal(await text(p,'#headline'),'Kontakt potwierdzony w pętli bezpieczeństwa');
+    assert.match(await text(p,'#safety'),/To nie jest potwierdzenie udzielenia pomocy\.$/);
+    await d.waitForFunction(()=>document.getElementById('primary').hidden,null,{timeout:10000});
+  },
   async 'badania: kohorta i AGP, eksport pod pseudonimem'({open}){
     const r=await open('badacz');
     await r.waitForFunction(()=>document.querySelectorAll('#cohort svg.agp').length===4,null,{timeout:10000});
