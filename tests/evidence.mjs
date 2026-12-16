@@ -48,7 +48,7 @@ const md=readFileSync(new URL('../docs/badania/wytyczne.md',import.meta.url),'ut
 const KEY={'attd-2019-ranges':'dci19-0028','attd-2019-active':'dci19-0028','ispad-2022-cgm':'PMC10107615','ispad-2024-targets':'PMC11854972','gmi-2018':'dc18-1581',
  'adag-2008':'dc08-0545','ww-wbt':'Wymienniki WW i WBT','who-adult-bmi':'WHO Growth Reference 2007','who-2007-bmi':'WHO Growth Reference 2007','ckd-epi-2021':'CKD-EPI 2021',
  'schwartz-2009':'PMC2653687','kdigo-2024':'KDIGO 2024','homa-1985':'HOMA1-IR','glucose-molar':null,
- 'ispad-2022-dka':'pedi.13406','isped-2024-hypo':'fendo.2024.1387537'};
+ 'ispad-2022-dka':'pedi.13406','isped-2024-hypo':'fendo.2024.1387537)','isped-2024-after':'ISPED 2024: po glukagonie','isped-2024-exercise':'ISPED 2024: wysiłek','nasemso-2017-release':'NASEMSO National Model'};
 assert.deepEqual(Object.keys(KEY).sort(),EVIDENCE.map(e=>e.id).sort(),'every entry has a row key here');
 for(const e of EVIDENCE){if(!KEY[e.id])continue;
  const row=md.find(l=>l.includes(KEY[e.id]));assert.ok(row,e.id+': row in wytyczne.md');
@@ -97,7 +97,7 @@ const first=items[0];assert.equal(first.kids[0].textContent,'Zakresy glikemii w 
 assert.match(first.kids[2].textContent,/doi:10\.2337\/dci19-0028 · konsensus ekspertów · pewność S · sprawdzono 2026-12-06 · przegląd do 2027-12-06$/);
 assert.equal(first.kids[3]?.textContent,' · przegląd po terminie');
 assert.equal(items.find(li=>li.kids[0].textContent.startsWith('eGFR u dorosłych')).kids.length,3,'not overdue: no mark');
-assert.match(g('evNote').textContent,/Nie jest zaleceniem.*Stan rejestru: 2026-12-14/);
+assert.match(g('evNote').textContent,/Nie jest zaleceniem.*Stan rejestru: 2026-12-16/);
 g('calcTabs').children.at(-1).onclick();await g('calcGo').onclick();await settle();
 assert.deepEqual(g('calcEv').children.map(li=>li.textContent),['Podstawa: HOMA1-IR (insulinooporność) · wzór z badania (walidacja w populacji badania) · pewność M (z wiedzy modelu, do sprawdzenia), sprawdzono 2026-12-08.']);
 console.log('PASS: evidence register: every threshold and source covered, well-formed, matches wytyczne.md, review dates, API, calculator basis, card');

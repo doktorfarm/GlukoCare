@@ -8,8 +8,8 @@ import {readdirSync,readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 import {EVIDENCE} from '../lib/evidence.mjs';
-import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations} from '../lib/ebm.mjs';
-import {LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
+import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations,zrmCriteria,sorCriteria} from '../lib/ebm.mjs';
+import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
 import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
@@ -61,8 +61,9 @@ const T=1797000000000,D=1800,TO=5000;
 const SE=700,SS=2500,G={veryLow:54,low:70,high:180,veryHigh:250},SENS={sensorEvery:SE,sensorStale:SS,glucose:G};
 const clk=t=>({now:t,delivery:D,timeout:TO,...SENS});
 const assess=(labs,s)=>s==='dka'?classifyDka(labs):classifyHypo(labs);
+const checkF=(p,f,s)=>p==='zrm'?zrmCriteria(f):sorCriteria(s,f);
 let k=newCase('c1','hypo',T);assert.equal(k.owner,'K');assert.throws(()=>newCase('c','grypa',T),LoopError);
-const step=(who,stepName,t,extra={})=>{k=act(k,clk(t),{who,step:stepName,version:k.version,...extra},assess);return k;};
+const step=(who,stepName,t,extra={})=>{k=act(k,clk(t),{who,step:stepName,version:k.version,...extra},assess,undefined,checkF);return k;};
 assert.throws(()=>act(k,clk(T),{who:'K',step:'arrive',version:1},assess),e=>e.status===403,'only the SOR admits');
 step('E','arrive',T+100);assert.equal(k.owner,'E','admission moves the lead to the SOR');
 const req=k.msgs[0];
@@ -77,6 +78,15 @@ step('E','triage',T+100+2*D);assert.equal(k.sor.triageWithClinicData,true);asser
 assert.throws(()=>step('E','discharge',T+5000),/po ocenie/);
 assert.throws(()=>step('E','assess',T+5000,{labs:{glucoseMgdl:'x',neededAssistance:true}}),EbmError,'bad labs are refused');
 step('E','assess',T+6000,{labs:{...DEMO_LABS.hypo,extra:'dropped'}});assert.deepEqual(k.sor.labs,{glucoseMgdl:38,neededAssistance:true},'only the known fields are kept');
+assert.throws(()=>step('E','discharge',T+6500),/po decyzji lekarza/,'no discharge before the doctor decides');
+assert.throws(()=>step('E','decide',T+6500,{result:'discharge'}),/ocenę po obserwacji/,'the decision needs the findings after observation');
+assert.throws(()=>step('E','observe',T+6500,{findings:{...DEMO_FINDINGS.sor,recurrence:'może'}}),EbmError,'bad findings are refused');
+assert.deepEqual(nextSteps(k,clk(T+6500),'E'),['observe']);
+step('E','observe',T+6550,{findings:{...DEMO_FINDINGS.sor,extra:'dropped'}});assert.deepEqual(Object.keys(k.sor.findings).sort(),Object.keys(DEMO_FINDINGS.sor).sort(),'only the known fields are kept');
+assert.match(k.log.at(-1).what,/Żadne kryterium/);assert.deepEqual(nextSteps(k,clk(T+6550),'E'),['decide']);
+assert.throws(()=>step('E','decide',T+6560,{result:'home'}),LoopError);
+step('E','decide',T+6600,{result:'discharge'});assert.equal(k.sor.decision,'discharge');assert.match(k.log.at(-1).what,/wypis do domu po obserwacji.*Żadne kryterium/);
+assert.throws(()=>step('E','decide',T+6700,{result:'admit'}),/raz/,'decided once');
 step('E','discharge',T+7000);
 const dis=k.msgs.at(-1);assert.equal(dis.kind,'discharge');assert.equal(k.owner,'E','sending the discharge does not hand over the lead');
 assert.throws(()=>step('K','read',T+7000+D-1),/jeszcze nie dotarła/,'not delivered, not readable');
@@ -127,7 +137,7 @@ assert.throws(()=>step('K','close',T+11100),/nadzoru/,'no closing before the net
 // it on; a late answer from the withdrawn participant is refused; the volunteer gets nothing clinical.
 const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7,...SENS});
 const POINTS=[{id:'poz-klonowa',name:'Przychodnia Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'Przychodnia Brzozowa',openNow:true}];
-const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess);return k;};
+const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess,undefined,checkF);return k;};
 assert.throws(()=>nstep('E','dispatch',T+12000),e=>e.status===403);
 nstep('K','dispatch',T+12000);
 assert.deepEqual(k.net.tasks.map(t=>[t.id,t.kind,t.role,t.to]),[['t1','visit','Q','poz-klonowa'],['t2','training','Z','zespol-szkola'],['t3','support','W','wolontariusz-ania']]);
@@ -230,6 +240,8 @@ r=await call('/api/loop/step',{view:'E',body:{step:'assess',version:ver,role:'E'
 r=await call('/api/loop/step',{view:'E',body:{step:'assess',version:ver,role:'E',labs:DEMO_LABS.dka}});ver=r.j.case.version;
 assert.equal(r.j.case.sor.classification.severity,'umiarkowana');assert.equal(r.j.evidence['ispad-2022-dka'].grade,'C');assert.equal(r.j.evidence['ispad-2022-dka'].certainty,'PT');
 // A write that loses its race answers 409 and is not applied.
+assert.deepEqual(r.j.case.next,['decide']);assert.equal(r.j.case.sor.criteria.criteria.length,0,'ketoacidosis: no criteria of the system, the doctor decides on the classification');
+r=await call('/api/loop/step',{view:'E',body:{step:'decide',version:ver,role:'E',result:'admit'}});assert.equal(r.status,200);ver=r.j.case.version;assert.equal(r.j.case.sor.decisionText,'przyjęcie na oddział');
 hooks.run=(q)=>q.startsWith('UPDATE loop')?{meta:{changes:0}}:null;
 r=await call('/api/loop/step',{view:'E',body:{step:'discharge',version:ver,role:'E'}});assert.equal(r.status,409);hooks.run=null;
 r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.sor.discharged,null);
@@ -296,9 +308,10 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   for(const v of ['E','Q','Z','W','N']){const x=await call('/api/loop',{view:v,who});assert.equal(x.j.case.rescue,undefined,v+' does not see the stock');}
   const log=(await call('/api/loop',{view:'E',who})).j.case.log.filter(l=>/wpis ręczny/.test(l.what));
   assert.equal(log.length,kinds.length+5);assert.ok(log.every(l=>!/\d/.test(l.what)),'the shared log names the entry, not its values');
-  // The ambulance crew (M) and the child (C) only read, each the little that is theirs (desktop dashboards, lib/desk.mjs).
+  // The ambulance crew (M) sees the little that is its own and records only its own steps; the child (C) only reads.
   const m=(await call('/api/loop',{view:'M',who})).j;assert.equal(m.network,null);
-  for(const f of ['msgs','log','clinic','sor','entries','next','net','progress','owner'])assert.equal(m.case[f],undefined,'M does not see '+f);
+  for(const f of ['msgs','log','clinic','sor','entries','net','progress','owner'])assert.equal(m.case[f],undefined,'M does not see '+f);
+  assert.ok(m.case.next.every(x=>['scene','zrmAssess','zrmDecide','resend'].includes(x)),'the crew is offered only its own steps');assert.equal(m.case.zrm.arrived,null);
   assert.equal(m.case.involved,true,'the hypo case is brought by the ambulance');assert.equal(m.case.atName,'Szkoła');assert.equal(m.case.arrival.medianMin,8);assert.equal(m.case.arrival.maxMin,15);
   assert.match(m.case.arrival.source,/art\. 24/);assert.equal(m.case.rescue.items.length,SUPPLIES.length);assert.notEqual(m.case.rescue.nearest.status,'expired','an expired kit is never offered to the crew');
   assert.doesNotMatch(JSON.stringify(m.case),/dawk[ai] (?!insuliny\. Kto)|\b\d+\s?(j\.|jednost|units)\b|bolus/i,'no dose for the crew');
@@ -392,7 +405,7 @@ assert.match(g('msgs').kids[0].kids.at(-1),/nie dostarczono/);
 assert.deepEqual(g('actsE').kids.map(b=>b.attributes['data-step']),['triage','resend']);
 assert.equal(g('who').kids[1].textContent,'SOR');assert.equal(g('sysE').dataset.lead,'1');
 assert.equal(g('link').textContent,'Przywróć łącze');
-assert.equal(g('nStep').textContent,'Krok 3 z 9');assert.match(g('nTitle').textContent,/SOR przyjął pacjenta/);assert.equal(g('nWarn').hidden,false);assert.match(g('nWarn').textContent,/Awaria łącza/);
+assert.equal(g('nStep').textContent,'Krok 3 z 7');assert.match(g('nTitle').textContent,/SOR przyjął pacjenta/);assert.equal(g('nWarn').hidden,false);assert.match(g('nWarn').textContent,/Awaria łącza/);
 assert.match(g('nLat').textContent,/serwer odpowiada w \d+ ms.*1,8 s \(parametr pokazu/,'real time: measured round trip, the delivery time named as a demo parameter');assert.equal(g('nNext').hidden,true);
 assert.equal(g('nodes').kids.length,9,'network drawn: 3 POZ points, 2 teams, 2 volunteers, supervisor, the clinic hub');
 fail=true;g('newHypo').onclick();await settleAll();
@@ -428,7 +441,7 @@ els.clear();vm.runInContext(script,vm.createContext(ctx));await settleAll();
 assert.equal(g('elist').kids.length,views.K.case.entries.length);
 assert.match(g('elist').kids[0].kids[0].textContent,/Posiłek: Obiad/);assert.equal(g('elist').kids[0].kids[2].textContent,'5,4 WW · 2,4 WBT · 463 kcal');
 const oldLi=g('elist').kids.find(li=>/Stary odczyt/.test(li.kids[2]?.textContent||''));assert.ok(oldLi,'an old glucometer reading is marked as old');
-assert.equal(g('nStep').textContent,'Krok 2 z 9');assert.match(g('nTitle').textContent,/System rozpoznał: hipoglikemia poziomu 2/);assert.match(g('nText').textContent,/poniżej 54 mg\/dl/);
+assert.equal(g('nStep').textContent,'Krok 2 z 7');assert.match(g('nTitle').textContent,/System rozpoznał: hipoglikemia poziomu 2/);assert.match(g('nText').textContent,/poniżej 54 mg\/dl/);
 {let k30=newCase('p30','hypo',T);k30={...k30,entries:Array.from({length:30},(_,i)=>({id:'e'+(i+1),at:T,type:'glucose',input:{mgdl:100}}))};
  assert.throws(()=>act(k30,clk(T),{who:'K',step:'entry',version:1,entry:{type:'glucose',mgdl:100}},assess,()=>{}),e=>e.status===409,'entry limit');}
 console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, manual entries (glucometer fresh/old, criteria, exchanges, no dose), narrator, page script');
