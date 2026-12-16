@@ -328,7 +328,7 @@ const SCENARIOS={
   async 'pulpity: wariant bez dorosłego i miejsce dla ZRM'({ctx,watch,base}){
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'wariant');await p.goto(base+'/pulpit?rola=zrm');
-    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===16,null,{timeout:15000});
+    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===17,null,{timeout:15000});
     await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
     await p.waitForFunction(()=>/Miejsce pacjenta pojawi się po alarmie/.test(document.getElementById('mInfo').textContent),null,{timeout:15000});
     await p.waitForFunction(()=>{const l=document.getElementById('mLoc');return l&&l.dataset.fresh==='1'&&/Park na wzgórzu/.test(l.textContent);},null,{timeout:20000});
