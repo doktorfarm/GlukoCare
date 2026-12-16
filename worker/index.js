@@ -627,7 +627,7 @@ const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmi
  */
 function loopView(k,now,who){
   const c=loopClock(now);
-  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE},district:DISTRICT,
+  const base={now,goal:GOAL,systems:SYSTEMS,sites:/** @type {Readonly<Record<"K"|"E", string>>} */ (SITES),milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE},district:DISTRICT,
     variants:Object.fromEntries(Object.entries(VARIANTS).map(([sc,vs])=>[sc,Object.entries(vs).map(([id,v])=>({id,label:v.label}))])),
     network:{points:loopPoints(now),teams:TEAMS,volunteers:VOLUNTEERS,supervisor:SUPERVISOR},
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
