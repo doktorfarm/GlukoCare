@@ -245,7 +245,7 @@ const SCENARIOS={
     // The sensor stage on the clinic device: readings arrive, a lost signal turns the last one old (not a server outage),
     // the map of the district is drawn; the SOR device shows neither.
     await K.waitForFunction(()=>/mg\/dl/.test(document.getElementById('sNow').textContent),null,{timeout:10000});
-    assert.equal(await K.locator('#mPlaces > g').count(),18);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
+    assert.equal(await K.locator('#mPlaces > g').count(),19);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
     await K.click('#sensorBtn');await K.waitForFunction(()=>/Odczyt nieaktualny.*nie awaria serwera/.test(document.getElementById('sDet').textContent),null,{timeout:10000});
     assert.equal(await K.isVisible('#offK'),false,'a lost sensor is not shown as a lost server');
     assert.equal(await K.getAttribute('#hl-sensor-phone','data-warn'),'1','the illustration shows the broken sensor link');
@@ -328,7 +328,7 @@ const SCENARIOS={
   async 'pulpity: wariant bez dorosłego i miejsce dla ZRM'({ctx,watch,base}){
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'wariant');await p.goto(base+'/pulpit?rola=zrm');
-    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===17,null,{timeout:15000});
+    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===18,null,{timeout:15000});
     await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
     await p.waitForFunction(()=>/Miejsce pacjenta pojawi się po alarmie/.test(document.getElementById('mInfo').textContent),null,{timeout:15000});
     await p.waitForFunction(()=>{const l=document.getElementById('mLoc');return l&&l.dataset.fresh==='1'&&/Park na wzgórzu/.test(l.textContent);},null,{timeout:20000});
@@ -387,7 +387,7 @@ const SCENARIOS={
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');
     assert.match(await p.textContent('#rNear'),/Glukagon na miejscu \(Szkoła\) jest przeterminowany\. Najbliższy ważny glukagon: glukagon w torbie zespołu/,'the expired school kit is never offered');
-    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),18);
+    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),19);
     assert.equal(await p.getAttribute('#hero [data-n="home"]','data-on'),'1','the illustration ends at home');assert.match(await p.textContent('#hpVal'),/^\d+$/);
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
     assert.match(await p.textContent('#elist'),/Glukometr: 48 mg\/dl.*Pomiar bieżący/s,'the autopilot confirms the alarm with a glucometer');assert.match(await p.textContent('#elist'),/5,4 WW · 2,4 WBT/);

@@ -259,7 +259,7 @@ r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs.at(-1).status,'a
 // The care network through the API: the clinic dispatches to the nearest open point of the fictional town (lib/zrm.mjs);
 // each participant sees its own task; the volunteer sees nothing clinical; the SOR sees only where tasks stand.
 r=await call('/api/loop',{view:'K'});ver=r.j.case.version;assert.ok(r.j.case.next.includes('dispatch'));
-assert.ok(r.j.case.sensor.readings.length>0,'the clinic system receives the sensor');assert.equal(r.j.case.scene.at,'dom');assert.equal(r.j.district.places.length,18);
+assert.ok(r.j.case.sensor.readings.length>0,'the clinic system receives the sensor');assert.equal(r.j.case.scene.at,'dom');assert.equal(r.j.district.places.length,19);
 assert.deepEqual(r.j.network.points.map(p=>p.id).sort(),['nocna','poz-brzozowa','poz-klonowa'],'points from the fictional town, not the lead clinic');
 r=await call('/api/loop/step',{view:'K',body:{step:'dispatch',version:ver,role:'K'}});assert.equal(r.status,200);ver=r.j.case.version;
 const pts=r.j.network.points,first=pts.find(p=>p.openNow)??pts[0];
@@ -431,7 +431,7 @@ g('hist').kids.at(-1).onclick();await settleAll();assert.equal(nodeOf('POZ Klono
 // The sensor stage and the district map on the same page: the stream, the detection with its source, the map places.
 assert.equal(g('sNow').textContent,'38 mg/dl');assert.equal(g('sKind').attributes['data-k'],'hypo2');
 assert.match(g('sDet').kids.at(-1).kids[0].textContent,/Rozpoznanie systemu .*Hipoglikemia poziomu 2/);
-assert.equal(g('mPlaces').kids.length,18,'every place of the district drawn');assert.equal(g('mapTitle').textContent,'Mapa: Wrzeszcz (schemat dzielnicy)');
+assert.equal(g('mPlaces').kids.length,19,'every place of the district drawn');assert.equal(g('mapTitle').textContent,'Mapa: Wrzeszcz (schemat dzielnicy)');
 assert.equal(g('mMove').kids.at(-1).attributes.transform,'translate(820.0 180.0)','the admitted patient is at the SOR');
 g('fActive').checked=true;g('fActive').onchange.call(g('fActive'));
 assert.equal(nodeOf('Nocna opieka').attributes['data-dim'],'1','an idle participant is dimmed');assert.equal(nodeOf('POZ Brzozowa').attributes['data-dim'],undefined);

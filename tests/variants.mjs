@@ -19,7 +19,7 @@ const known=new Set(EVIDENCE.map(e=>e.id));
 const T=1797000000000;
 
 // 1. The variants: every place is on the map with a way for the crew; old cases and a missing variant get the first one.
-assert.deepEqual(Object.keys(VARIANTS.hypo),['wf','night','noglucagon','alone','senior','alcohol','cgm','insulinError','camp','school','dementia','accident','redirect']);assert.deepEqual(Object.keys(VARIANTS.dka),['sick','pump','heat','newOnset']);
+assert.deepEqual(Object.keys(VARIANTS.hypo),['wf','night','noglucagon','alone','senior','alcohol','cgm','insulinError','camp','school','dementia','accident','flight','redirect']);assert.deepEqual(Object.keys(VARIANTS.dka),['sick','pump','heat','newOnset']);
 for(const [sc,vs] of Object.entries(VARIANTS))for(const [id,v] of Object.entries(vs)){
  assert.ok(DISTRICT.places.some(p=>p.id===v.at),id+' place on the map');if(sc==='hypo')assert.ok(DISTRICT.zrmRoutes[v.at],id+' crew route');
  assert.doesNotMatch(JSON.stringify(v),DOSE,id+' no dose');assert.doesNotMatch(v.story,/cukier/i,'medical terms');
@@ -40,6 +40,8 @@ assert.equal(zr('cgm').pointsTo,'stay');assert.equal(zr('camp').pointsTo,'transp
 const ac=zr('accident');assert.deepEqual(ac.criteria.filter(x=>x.met).map(x=>x.id),['zrm-avpu','zrm-oral','zrm-injury','zrm-adult','zrm-cause'],'accident: unconscious despite glucose in range, injured');
 assert.equal(sorCriteria('hypo',demoFindingsOf({scenario:'hypo',variant:'accident'},'sor')).pointsTo,'admit');
 {const r=contextRecommendations({cause:'unknown',glucagon:'none',adult:false,flags:['injury']});assert.deepEqual(r.map(x=>x.id),['ep-injury','ep-glucagon','ep-alone']);assert.match(r[0].consider,/w ciągu godziny.*uraz/s);assert.ok(r[0].evidence.every(id=>known.has(id)));}
+assert.equal(zr('flight').pointsTo,'transport');assert.deepEqual(contextRecommendations({cause:'meal',glucagon:'given',adult:true,flags:['flight']}).map(x=>x.id),['ep-flight']);
+assert.match(VARIANTS.hypo.flight.by,/płycie lotniska/);assert.deepEqual(DISTRICT.zrmRoutes.lotnisko.at(-1),{x:820,y:180},'from the airport to the SOR');
 assert.deepEqual(zr('dementia').criteria.filter(x=>x.met).map(x=>x.id),['zrm-avpu','zrm-oral']);
 const sn=zr('senior');assert.equal(sn.pointsTo,'transport');assert.match(sn.note,/protokołów dla dorosłych \(konsensus/);assert.doesNotMatch(sn.note,/dla dzieci/);
 assert.match(zr('wf').note,/dla dzieci nie ma zwalidowanych kryteriów/);
