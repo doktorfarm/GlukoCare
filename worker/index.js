@@ -563,7 +563,7 @@ const criteriaOf=(place,f,k)=>place==="sor"&&k.scenario==="dka"?sorCriteria("dka
 /** Where the patient is before the SOR in this case's variant, and the fictional way of the crew there (lib/district.mjs). @param {LoopCase} k */
 function tripOf(k){
   const v=variantOf(k),base=DISTRICT.trips[k.scenario];
-  return {at:v.at,by:base.by,route:k.scenario==="hypo"?DISTRICT.zrmRoutes[v.at]??base.route:base.route};
+  return {at:v.at,by:v.by??base.by,dest:v.dest??"sor",route:k.scenario==="hypo"?DISTRICT.zrmRoutes[v.route??v.at]??base.route:base.route};
 }
 /**
  * The place of the patient as the phone app would share it with the crew once the sensor has detected the episode: a place on
@@ -583,7 +583,7 @@ function locationOf(k,st){
 function contextOf(k){
   const v=variantOf(k),f=k.zrm?.findings;
   const glucagon=f?(f.glucagonGiven===true?"given":v.glucagon==="expired"?"expired":"none"):v.glucagon??null;
-  return {cause:typeof f?.cause==="string"?f.cause:v.cause??null,glucagon:k.scenario==="hypo"?glucagon:null,adult:k.scenario==="hypo"?(typeof f?.adultStays==="boolean"?f.adultStays:v.adult):undefined,pump:!!v.pump};
+  return {cause:typeof f?.cause==="string"?f.cause:v.cause??null,glucagon:k.scenario==="hypo"?glucagon:null,adult:k.scenario==="hypo"?(typeof f?.adultStays==="boolean"?f.adultStays:v.adult):undefined,pump:!!v.pump,flags:v.flags??[],newOnset:!!v.newOnset};
 }
 /** The episode as the clinic classifies it: from the SOR's labs, or, when the child stayed at the scene, from the lowest
  * sensor reading and the crew's record that someone else had to help (glucagon). @param {LoopCase} k @param {ReturnType<typeof loopClock>} c */
@@ -633,7 +633,7 @@ function loopView(k,now,who){
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
   if(!k)return {...base,case:null,evidence:{}};
   const patient=patientOf(k), metrics=loopMetrics(patient.profile), variant=variantOf(k), trip=tripOf(k);
-  if(variant.site)base.sites={...SITES,K:variant.site};
+  if(variant.site||variant.siteE)base.sites={...SITES,...(variant.site?{K:variant.site}:{}),...(variant.siteE?{E:variant.siteE}:{})};
   // The ambulance crew (M) and the child of the case (C) only read the case, each the little that is theirs: the crew where the
   // child is, the last reading and the nearest rescue kit in date; the patient their own reading and plain words.
   if(who==="M"||who==="C")return {...base,network:null,case:readerView(k,c,who,patient)};
@@ -641,10 +641,11 @@ function loopView(k,now,who){
   const classification=episodeOf(k,c);
   const d=handoverCard(k), ds=d?msgStatus(d,c):null, s=last("summary"), ss=s?msgStatus(s,c):null;
   const handedBack=!!d&&d.accepted!=null;
-  const baseRecs=cgmRecommendations(metrics);
+  // A child with no diagnosis yet has no CGM report in any clinic: no metrics, no plan from them.
+  const baseRecs=variant.newOnset?[]:cgmRecommendations(metrics);
   // The circumstances add their own points: the days with PE or the evening after training (ISPED 2024), the glucagon that was
   // not at hand, no adult nearby, a pump failure.
-  const episode=handedBack&&classification?[...episodeRecommendations(classification),...contextRecommendations(contextOf(k))]:[];
+  const episode=handedBack&&classification?[...episodeRecommendations(classification).filter(r=>!(variant.newOnset&&r.id==="ep-dka")),...contextRecommendations(contextOf(k))]:[];
   /** @type {string[]} */
   const ids=[];
   /** @type {Record<string, unknown>} */
@@ -674,8 +675,8 @@ function loopView(k,now,who){
     recs.forEach(r=>ids.push(...r.evidence));
     const opened=ds==="read"||ds==="accepted";
     if(opened&&classification)ids.push(...classification.evidence);
-    out.clinic={metrics:brief(metrics),
-      plan:{version:handedBack?2:1,recs,basis:handedBack?"Przeliczony po przejęciu karty z SOR: raport CGM i epizod.":"Na podstawie raportu CGM z 14 dni."},
+    out.clinic={metrics:variant.newOnset?null:brief(metrics),
+      plan:{version:handedBack?2:1,recs,basis:variant.newOnset?(handedBack?"Nowy pacjent poradni: plan po rozpoznaniu, bez raportu CGM.":"Pacjent nie jest jeszcze w poradni: brak raportu CGM i planu."):handedBack?"Przeliczony po przejęciu karty z SOR: raport CGM i epizod.":"Na podstawie raportu CGM z 14 dni."},
       dischargeStatus:ds?STATUS_TEXT[ds]:null,
       discharge:opened&&classification?{story:patient.story,discharged:k.sor.discharged,classification,from:d&&d.kind==="zrm"?"ZRM":"SOR",
         decision:d&&d.kind==="zrm"?DECISION_TEXT.stay:k.sor.decision?DECISION_TEXT[k.sor.decision]:null,
@@ -689,7 +690,7 @@ function loopView(k,now,who){
     out.entries=(k.entries??[]).map(e=>{const r=/** @type {{evidence:string[]}} */ (entryResult(e.type,e.input,e.at));ids.push(...r.evidence);
       return {id:e.id,at:e.at,type:e.type,title:ENTRY_TITLES[e.type],input:e.input,result:r};}).reverse();
     out.entryFresh=ENTRY_FRESH_MIN;
-    out.scene={at:trip.at,by:trip.by,route:trip.route,atName:DISTRICT.places.find(p=>p.id===trip.at)?.name??trip.at,detected:st.detected?st.detected.at:null,arrived:k.sor.arrived};
+    out.scene={at:trip.at,by:trip.by,dest:trip.dest,route:trip.route,atName:DISTRICT.places.find(p=>p.id===trip.at)?.name??trip.at,detected:st.detected?st.detected.at:null,arrived:k.sor.arrived};
     out.location=locationOf(k,st);
     out.circumstances=contextOf(k);
     // Rescue supplies near the patient (lib/rescue.mjs): places and expiry dates only, never a dose. Clinic only.
@@ -735,11 +736,11 @@ function readerView(k,c,who,patient){
   const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
   const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
   const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
-  if(who==="C")return {...common,patient:{name:patient.name},stageText:(textKey==="onway"&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])};
+  if(who==="C")return {...common,patient:{name:patient.name},stageText:((textKey==="onway"||(variant.newOnset&&textKey==="watch"))&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])};
   const place=DISTRICT.places.find(p=>p.id===trip.at);
   return {...common,patient:{name:patient.name,age:patient.age,story:patient.story},involved:k.scenario==="hypo",variantLabel:variant.label,location:locationOf(k,st),by:trip.by,at:trip.at,atName:place?place.name:trip.at,
-    detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:SITES.E,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
-    arrival:{medianMin:8,maxMin:15,source:"art. 24 ustawy o Państwowym Ratownictwie Medycznym (miasto powyżej 10 tys. mieszkańców), parametr odniesienia"},
+    detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:variant.siteE??SITES.E,dest:trip.dest,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
+    arrival:{medianMin:8,maxMin:15,source:"art. 24 ustawy o Państwowym Ratownictwie Medycznym (miasto powyżej 10 tys. mieszkańców), parametr odniesienia",blocked:variant.arrival??null},
     // The crew's own part: arrival on the scene, its findings against the criteria for transport, and its decision.
     zrm:z?{arrived:z.arrived,assessed:z.assessed,decided:z.decided,decision:z.decision,decisionText:z.decision?DECISION_TEXT[z.decision]:null,findings:z.findings,
       criteria:criteriaOf("zrm",z.findings,k),card:(()=>{const m=k.msgs.filter(x=>x.kind==="zrm").at(-1);if(!m)return null;const ms=msgStatus(m,c);return {status:ms,statusText:STATUS_TEXT[ms]};})()}:null,

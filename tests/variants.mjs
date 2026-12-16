@@ -19,7 +19,7 @@ const known=new Set(EVIDENCE.map(e=>e.id));
 const T=1797000000000;
 
 // 1. The variants: every place is on the map with a way for the crew; old cases and a missing variant get the first one.
-assert.deepEqual(Object.keys(VARIANTS.hypo),['wf','night','noglucagon','alone','senior']);assert.deepEqual(Object.keys(VARIANTS.dka),['sick','pump']);
+assert.deepEqual(Object.keys(VARIANTS.hypo),['wf','night','noglucagon','alone','senior','alcohol','cgm','insulinError','camp','school','dementia','redirect']);assert.deepEqual(Object.keys(VARIANTS.dka),['sick','pump','heat','newOnset']);
 for(const [sc,vs] of Object.entries(VARIANTS))for(const [id,v] of Object.entries(vs)){
  assert.ok(DISTRICT.places.some(p=>p.id===v.at),id+' place on the map');if(sc==='hypo')assert.ok(DISTRICT.zrmRoutes[v.at],id+' crew route');
  assert.doesNotMatch(JSON.stringify(v),DOSE,id+' no dose');assert.doesNotMatch(v.story,/cukier/i,'medical terms');
@@ -35,6 +35,9 @@ assert.equal(zr('wf').pointsTo,'transport','after PE: vomiting after glucagon');
 assert.equal(zr('night').pointsTo,'stay','at night at home: awake, eating, a parent stays');assert.equal(zr('night').causeText,EPISODE_CAUSES.night);
 const ng=zr('noglucagon');assert.equal(ng.glucagonGiven,false);assert.equal(ng.pointsTo,'stay','no glucagon is not by itself a criterion of transport');
 assert.deepEqual(zr('alone').criteria.filter(x=>x.met).map(x=>x.id),['zrm-adult'],'alone in the park: only the missing adult');
+assert.equal(zr('alcohol').pointsTo,'transport');assert.deepEqual(zr('insulinError').criteria.filter(x=>x.met).map(x=>x.id),['zrm-seizure']);
+assert.equal(zr('cgm').pointsTo,'stay');assert.equal(zr('camp').pointsTo,'transport');assert.deepEqual(zr('school').criteria.filter(x=>x.met).map(x=>x.id),['zrm-cause']);
+assert.deepEqual(zr('dementia').criteria.filter(x=>x.met).map(x=>x.id),['zrm-avpu','zrm-oral']);
 const sn=zr('senior');assert.equal(sn.pointsTo,'transport');assert.match(sn.note,/protokołów dla dorosłych \(konsensus/);assert.doesNotMatch(sn.note,/dla dzieci/);
 assert.match(zr('wf').note,/dla dzieci nie ma zwalidowanych kryteriów/);
 assert.equal(sorCriteria('hypo',demoFindingsOf({scenario:'hypo',variant:'senior'},'sor')).pointsTo,'admit','an older person with no one at home: admission');
@@ -45,6 +48,13 @@ const ids=ctx=>contextRecommendations(ctx).map(r=>r.id);
 assert.deepEqual(ids({cause:'exercise',glucagon:'given',adult:true}),['ep-exercise']);assert.deepEqual(ids({cause:'night',glucagon:'given',adult:true}),['ep-night']);
 assert.deepEqual(ids({cause:'meal',glucagon:'expired',adult:true}),['ep-glucagon']);assert.deepEqual(ids({cause:'insulin',glucagon:'none',adult:false}),['ep-glucagon','ep-alone']);
 assert.deepEqual(ids({cause:'pump',pump:true}),['ep-pump']);assert.deepEqual(ids({cause:'sick'}),[]);
+assert.deepEqual(ids({cause:'alcohol',glucagon:'none',adult:false}),['ep-alcohol','ep-glucagon','ep-alone']);assert.deepEqual(ids({cause:'insulinError',glucagon:'given',adult:true}),['ep-insulin']);
+assert.deepEqual(ids({cause:'insulin',glucagon:'given',adult:true,flags:['cgm']}),['ep-cgm']);assert.deepEqual(ids({cause:'unknown',glucagon:'given',adult:true,flags:['school']}),['ep-school']);
+assert.deepEqual(ids({cause:'exercise',glucagon:'given',adult:true,flags:['remote']}),['ep-exercise','ep-remote']);
+assert.match(contextRecommendations({cause:'alcohol'})[0].consider,/8–12 godzin/);assert.doesNotMatch(JSON.stringify(contextRecommendations({cause:'alcohol'})),/glukagon działa słabiej/,'not in the source');
+// Points with no source in the register say so and cite nothing: dementia, heat, a new diagnosis.
+for(const [ctx,id] of [[{flags:['dementia']},'ep-dementia'],[{flags:['heat']},'ep-heat'],[{newOnset:true},'ep-new']]){
+ const r=contextRecommendations(ctx);assert.deepEqual(r.map(x=>x.id),[id]);assert.deepEqual(r[0].evidence,[]);assert.match(r[0].consider,/^Brak źródła w rejestrze: /);assert.equal(r[0].priority,'informacja');assert.doesNotMatch(JSON.stringify(r),DOSE);}
 assert.match(contextRecommendations({glucagon:'expired'})[0].finding,/przeterminowany/);assert.match(contextRecommendations({cause:'night'})[0].consider,/7–12 godzin/);
 for(const r of contextRecommendations({cause:'night',glucagon:'none',adult:false,pump:true})){assert.ok(r.evidence.length&&r.evidence.every(id=>known.has(id)),r.id);assert.doesNotMatch(JSON.stringify(r),DOSE,r.id);}
 
@@ -70,7 +80,7 @@ try{
  const SE=r.j.demo.sensorEvery;now=T+12*SE;
  m=(await call('/api/loop',{view:'M'})).j.case;assert.equal(m.location.place,'park');assert.equal(m.location.fresh,true);assert.equal(m.location.ended,null);assert.match(m.location.source,/symulacja, bez GPS/);
  assert.match(m.location.who,/tylko ZRM i poradnia/);assert.deepEqual(m.demoFindings,demoFindingsOf({scenario:'hypo',variant:'alone'},'zrm'));
- let k=(await call('/api/loop',{view:'K'})).j.case;assert.equal(k.location.name,'Park na wzgórzu (alejka)');assert.deepEqual(k.circumstances,{cause:'insulin',glucagon:'none',adult:false,pump:false});
+ let k=(await call('/api/loop',{view:'K'})).j.case;assert.equal(k.location.name,'Park na wzgórzu (alejka)');assert.deepEqual(k.circumstances,{cause:'insulin',glucagon:'none',adult:false,pump:false,flags:[],newOnset:false});
  assert.equal((await call('/api/loop',{view:'E'})).j.case.location,undefined,'the SOR does not get the place');
  const cv=(await call('/api/loop',{view:'C'})).j.case;assert.equal(cv.location,undefined);assert.match(cv.stageText,/Ratownicy znają miejsce/);
  for(const v of ['Q','Z','W','N'])assert.equal(JSON.stringify((await call('/api/loop',{view:v})).j.case??{}).includes('"location"'),false,v+' does not get the place');
@@ -93,5 +103,22 @@ try{
  r=await call('/api/loop/start',{body:{scenario:'dka',variant:'pump',role:'K'}});now+=40*SE;k=(await call('/api/loop',{view:'K'})).j;
  assert.equal(k.case.location,null,'ketoacidosis: the parents drive, nothing shared');assert.equal(k.case.circumstances.pump,true);assert.equal(k.sites.K,'Poradnia diabetologiczna dla dzieci (fikcyjna)');
  assert.match(k.case.patient.story,/zestaw infuzyjny/i);
+
+ // Signal lost after the alarm (CGM variant): readings stop, the place shared turns old; the detection stays.
+ r=await call('/api/loop/start',{body:{scenario:'hypo',variant:'cgm',role:'K'}});const t0=now;now=t0+15*SE;k=(await call('/api/loop',{view:'K'})).j.case;
+ assert.ok(k.sensor.detected,'the alarm came before the signal was lost');assert.equal(k.sensor.readings.at(-1).i,11);assert.equal(k.sensor.stale,true);assert.equal(k.location.fresh,false);
+ // The camp: the road does not serve, the helicopter comes, the phone is out of range.
+ r=await call('/api/loop/start',{body:{scenario:'hypo',variant:'camp',role:'K'}});now+=15*SE;m=(await call('/api/loop',{view:'M'})).j.case;
+ assert.match(m.arrival.blocked,/Karetka nie dojedzie/);assert.match(m.by,/Śmigłowiec LPR/);assert.equal(m.at,'oboz');assert.deepEqual(m.route,DISTRICT.zrmRoutes.oboz);
+ // The other hospital: the SOR of the case is the other one, the crew drives there.
+ r=await call('/api/loop/start',{body:{scenario:'hypo',variant:'redirect',role:'K'}});assert.equal(r.j.sites.E,'SOR, Szpital Rejonowy (fikcyjny)');assert.equal(r.j.case.scene.dest,'sor2');
+ m=(await call('/api/loop',{view:'M'})).j.case;assert.equal(m.destination,'SOR, Szpital Rejonowy (fikcyjny)');assert.equal(m.dest,'sor2');assert.deepEqual(m.route,DISTRICT.zrmRoutes['szkola>sor2']);
+ // A new diagnosis: no sensor, no CGM report, no card to ask for; the SOR triages without clinic data; the plan cites no source for what follows.
+ r=await call('/api/loop/start',{body:{scenario:'dka',variant:'newOnset',role:'K'}});k=r.j.case;assert.equal(k.clinic.metrics,null);assert.deepEqual(k.sensor.readings,[]);assert.deepEqual(k.clinic.plan.recs,[]);
+ assert.match(k.clinic.plan.basis,/nie jest jeszcze w poradni/);assert.match((await call('/api/loop',{view:'C'})).j.case.stageText,/Rodzice jadą z Tobą/);
+ let ev=(await call('/api/loop',{view:'E'})).j.case;r=await call('/api/loop/step',{view:'E',body:{step:'arrive',version:ev.version,role:'E'}});assert.equal(r.status,200);
+ assert.equal(r.j.case.msgs.length,0,'no request to any clinic');assert.deepEqual(r.j.case.next,['triage']);
+ r=await call('/api/loop/step',{view:'E',body:{step:'triage',version:r.j.case.version,role:'E'}});assert.equal(r.j.case.sor.triageWithClinicData,false);
+ assert.match(st().log.at(-1).what,/bez rozpoznanej cukrzycy/);
 }finally{Date.now=real;}
 console.log('PASS: variants: places and routes on the map, old cases default, each demo variant leads its own way (stay at night, transport alone, admission of an older person), clinic points with sources and no dose; location simulated from the alarm to the crew, old while the phone is silent, only crew and clinic, no browser GPS');
