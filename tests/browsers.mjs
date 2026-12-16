@@ -441,7 +441,7 @@ for(const engine of wanted){
     // A fresh server per scenario: the demo state is one account, so scenarios must not inherit each other's state.
     const child=await server(port++);ran++;
     try{await scenario(engine,'http://127.0.0.1:'+(port-1),title,run,child);}
-    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,4).join(' / ')+(process.env.DEBUG?e.stack:''));}
+    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,14).join(' / ')+(process.env.DEBUG?e.stack:''));}
     finally{if(child.exitCode===null&&child.signalCode===null)child.kill();}
   }
 }
