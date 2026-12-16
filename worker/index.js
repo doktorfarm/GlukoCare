@@ -17,6 +17,7 @@ import {siteNav,NAV_WORKER,SITE_NAV_CSS} from "../lib/site-nav.mjs";
 import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
+import {CITY_PAGE} from "../lib/city-glucagon.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
@@ -870,6 +871,12 @@ async function handle(request,env){
   if(u.pathname==="/start"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(LANDING_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // Glucagon in the city (lib/city-glucagon.mjs): public kits like an AED on the schematic; computed in the page, no API.
+  if(u.pathname==="/glukagon"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(CITY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/przychodnia-sor"){

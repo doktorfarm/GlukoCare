@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -393,6 +393,21 @@ const SCENARIOS={
     assert.match(await p.textContent('#elist'),/Glukometr: 48 mg\/dl.*Pomiar bieżący/s,'the autopilot confirms the alarm with a glucometer');assert.match(await p.textContent('#elist'),/5,4 WW · 2,4 WBT/);
     assert.equal(await p.textContent('#nStep'),'Krok 7 z 7');assert.match(await p.textContent('#nClock'),/od początku sprawy/);
     await desk.close();
+  },
+  async 'glukagon w mieście (Pages, telefon): najbliższy ważny i otwarty zestaw'({ctx,watch}){
+    const base=hosted();
+    const phone=await ctx.browser().newContext({viewport:{width:390,height:844},hasTouch:true});
+    const p=watch(await phone.newPage(),'glukagon.html');await p.goto(base+'/glukagon.html?miejsce=peron&pora=wieczor');
+    assert.match(await p.textContent('#best'),/Apteka przy alei/);assert.match(await p.textContent('#skipped'),/Stacja SKM.*przeterminowany/,'the expired kit 40 m away is skipped with its reason');
+    assert.match(await p.textContent('#steps li'),/^Zadzwoń pod 112/);assert.equal(await p.getAttribute('[data-time="wieczor"]','aria-pressed'),'true');
+    await p.tap('[data-spot="boisko"]');await p.tap('[data-time="noc"]');
+    assert.match(await p.textContent('#skipped'),/Szkoła: portiernia.*zamknięte o tej porze/,'the school lodge is closed at night');
+    assert.equal(await p.locator('.pt[data-s="near"]').count(),1,'one kit marked on the map');
+    const box=await p.locator('#map').boundingBox();await p.touchscreen.tap(box.x+box.width*0.12,box.y+box.height*0.72);
+    assert.match(await p.textContent('#where'),/Wybrane miejsce na schemacie/);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
+    assert.equal(await p.getAttribute('#navCity','href'),'glukagon.html');
+    await phone.close();
   },
   async 'wersja hostowana (Pages): pulpity ze strony głównej'({ctx,watch}){
     const base=hosted();
