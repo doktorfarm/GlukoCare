@@ -371,11 +371,12 @@ const SCENARIOS={
     await p.click('#newDka');await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
     await p.click('#tM');await p.waitForFunction(()=>!document.getElementById('mBan').hidden,null,{timeout:10000});
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
+    assert.equal(await p.getAttribute('#story','href'),'jak-to-dziala.html');assert.equal(await p.getAttribute('#classic','href'),'przychodnia-sor.html');
+    await p.waitForTimeout(3000);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');
+    // After the scroll check: clicking the summary button scrolls it into view, which is the test's own scroll.
     await p.click('#tE');await p.waitForFunction(()=>!document.getElementById('eSumBtn').disabled,null,{timeout:10000});await p.click('#eSumBtn');
     await p.waitForFunction(()=>document.getElementById('eSumSrc').textContent==='szablon, bez AI',null,{timeout:10000});
     assert.match(await p.textContent('#eSumTxt'),/^Osoba, 14 lat\..*SOR nie ma danych z czujnika/s,'on Pages, without a key, the template; no card yet, no sensor values');
-    assert.equal(await p.getAttribute('#story','href'),'jak-to-dziala.html');assert.equal(await p.getAttribute('#classic','href'),'przychodnia-sor.html');
-    await p.waitForTimeout(3000);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');
     await desk.close();
   },
   async 'wersja hostowana (Pages): strona startowa prowadzi do pulpitów'({ctx,watch}){
