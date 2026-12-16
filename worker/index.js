@@ -15,6 +15,7 @@ import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episo
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {STORY_PAGE} from "../lib/story.mjs";
 import {DESK_PAGE} from "../lib/desk.mjs";
+import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
@@ -755,6 +756,12 @@ async function handle(request,env){
     return new Response(DESK_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
+  // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls.
+  if(u.pathname==="/start"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(LANDING_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
   if(u.pathname==="/przychodnia-sor"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(TWO_SYSTEMS_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
@@ -1063,6 +1070,7 @@ html[data-embedded] :is(header,.intro,.tabs,.allroles,#roomCard,#calcCard,#evCar
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
+<p class="allroles twosys" id="startNote"><a class="lablink" id="landing" href="/start"><b>Prezentacja: GlukoCare w 3 minuty</b></a> · strona startowa z przyciskiem „Wejdź do systemu”.</p>
 <p class="allroles twosys" id="deskNote"><a class="lablink" id="pulpity" href="/pulpit"><b>Pulpity na ekran komputera: poradnia, SOR, ZRM i pacjent</b></a> · ta sama fikcyjna sprawa, każdy pulpit pod swoją rolę.</p>
 <p class="allroles twosys" id="twoSystemsNote"><a class="lablink" id="twoSystems" href="/jak-to-dziala">Przychodnia ⇄ SOR: jak to działa, ekran po ekranie</a> · najpierw krótka opowieść obrazkami, potem <a id="twoSystemsDirect" href="/przychodnia-sor"><b>wejdź do systemu i zobacz, co się dzieje pod spodem</b></a>: sprawa fikcyjnego pacjenta przechodzi między poradnią a SOR, z rekomendacjami opartymi na wytycznych.</p>
 <section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>

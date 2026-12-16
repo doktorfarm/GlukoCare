@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -366,6 +366,19 @@ const SCENARIOS={
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
     assert.equal(await p.getAttribute('#story','href'),'jak-to-dziala.html');assert.equal(await p.getAttribute('#classic','href'),'przychodnia-sor.html');
     await p.waitForTimeout(3000);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');
+    await desk.close();
+  },
+  async 'wersja hostowana (Pages): strona startowa prowadzi do pulpitów'({ctx,watch}){
+    const base=hosted();
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'start.html');await p.goto(base+'/');
+    await p.click('#landing');await p.waitForURL(/start\.html$/);
+    await p.waitForTimeout(1500);assert.ok(await p.evaluate(()=>document.querySelector('.rig')&&getComputedStyle(document.querySelector('.rig')).transform!=='none'),'the 3D stage turns');
+    await p.click('#enter');await p.waitForURL(/pulpit\.html\?start=1$/);
+    await p.waitForFunction(()=>document.getElementById('auto').dataset.on==='1',null,{timeout:15000});
+    assert.equal(await p.getAttribute('#home','href'),'start.html','the dashboards lead back');
+    await p.goto(base+'/start.html');await p.click('a[href="pulpit.html?rola=zrm&start=1"]');await p.waitForURL(/rola=zrm/);
+    assert.equal(await p.getAttribute('#tM','aria-selected'),'true','the crew card opens the ZRM dashboard');
     await desk.close();
   },
   // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never

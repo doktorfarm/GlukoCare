@@ -15,6 +15,7 @@ import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
 import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
+import {LANDING_PAGE} from '../lib/landing.mjs';
 import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
@@ -351,6 +352,16 @@ assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start
 assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
 assert.match(main,/<a class="lablink" id="pulpity" href="\/pulpit">/,'the dashboards are linked from the main page');
 assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
+// The landing page /start: static (no API calls, no connect-src), nothing external, every button leads into /pulpit,
+// and it says the model is a retrospective test, not a clinical tool.
+const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
+assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);
+assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
+assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
+for(const r of ['centrum','poradnia','sor','zrm','pacjent','szkola'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
+assert.match(main,/id="landing" href="\/start"/,'the landing page is linked from the main page');assert.match(deskHtml,/href="\/start" id="home"/,'the dashboards link back to the landing page');
+assert.equal((await worker.fetch(new Request(O+'/start',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els=new Map();
 const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:'',classList:{add(){}},append(...n){this.kids.push(...n);},replaceChildren(...n){this.kids=n;},

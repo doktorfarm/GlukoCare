@@ -8,6 +8,7 @@ import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 import { STORY_PAGE } from "../lib/story.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
+import { LANDING_PAGE } from "../lib/landing.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -77,6 +78,12 @@ twoSystems = swap(twoSystems, 'href="/jak-to-dziala" id="story"', 'href="jak-to-
 html = swap(html, 'id="pulpity" href="/pulpit"', 'id="pulpity" href="pulpit.html"');
 let desk = swap(DESK_PAGE, 'href="/jak-to-dziala" id="story"', 'href="jak-to-dziala.html" id="story"');
 desk = swap(desk, 'href="/przychodnia-sor" id="classic"', 'href="przychodnia-sor.html" id="classic"');
+desk = swap(desk, 'href="/start" id="home"', 'href="start.html" id="home"');
+// The landing page /start becomes start.html; its buttons lead into pulpit.html (the query string is kept).
+html = swap(html, 'id="landing" href="/start"', 'id="landing" href="start.html"');
+let landing = swap(LANDING_PAGE, 'href="/pulpit', 'href="pulpit.html', 9);
+landing = swap(landing, 'href="/jak-to-dziala"', 'href="jak-to-dziala.html"');
+landing = swap(landing, 'href="/przychodnia-sor"', 'href="przychodnia-sor.html"');
 desk = swap(desk, DESK_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + DESK_SCRIPT_MARK);
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
@@ -91,4 +98,5 @@ writeFileSync(new URL("razem.html", out), razem);
 writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
 writeFileSync(new URL("jak-to-dziala.html", out), story);
 writeFileSync(new URL("pulpit.html", out), desk);
+writeFileSync(new URL("start.html", out), landing);
 console.log("hosted/dist: index.html " + html.length + " B, worker.js " + source.length + " B");
