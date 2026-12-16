@@ -26,9 +26,18 @@ let html = await res.text();
 // 2. The worker as a classic script.
 // The worker's imports (modules in lib/) are inlined in order, with their exports made local.
 let source = read("worker/index.js");
+// A lib module may import another lib module ("./x.mjs"): that one is inlined in place, in its own scope too.
+function inlineLib(file) {
+  let mod = read(file);
+  for (const m of [...mod.matchAll(/^import \{([^}]*)\} from "\.\/([\w-]+\.mjs)";\n/gm)]) {
+    const list = m[1].split(",").map(n => n.trim()).filter(Boolean).join(",");
+    mod = swap(mod, m[0], "const {" + list + "}=(()=>{\n" + inlineLib("lib/" + m[2]) + "\nreturn {" + list + "};\n})();\n");
+  }
+  return mod.replace(/^export (const|function|class) /gm, "$1 ");
+}
 // Each module runs in its own function scope (so top-level names cannot clash) and hands back what is imported.
 for (const [line, names, file] of [...source.matchAll(/^import \{([^}]*)\} from "\.\.\/(lib\/[\w-]+\.mjs)";\n/gm)].map(m => [m[0], m[1], m[2]])) {
-  const mod = read(file).replace(/^export (const|function|class) /gm, "$1 ");
+  const mod = inlineLib(file);
   if (/^\s*(import|export)\b/m.test(mod)) throw new Error("hosted/build.mjs: " + file + " has an import/export the build does not handle");
   const list = names.split(",").map(n => n.trim()).filter(Boolean).join(",");
   source = swap(source, line, "const {" + list + "}=(()=>{\n" + mod + "\nreturn {" + list + "};\n})();\n");

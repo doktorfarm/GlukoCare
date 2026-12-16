@@ -317,8 +317,8 @@ const SCENARIOS={
     await p.waitForFunction(()=>/hipoglikemia/i.test(document.getElementById('kD').textContent),null,{timeout:30000});
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
     assert.equal(await p.textContent('#mP'),'Szkoła');assert.match(await p.textContent('#mR'),/zespołu|Zespół/i);assert.match(await p.textContent('#mRs'),/przeterminowany/);
-    assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#aM button, #dM button').count(),0,'the crew has no buttons');
-    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Pomoc już wie');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
+    assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#mMap .mart').count(),1,'the night map is under the markers');assert.match(await p.textContent('#mSub'),/dyspozytor/,'the subtitle says what is true now');assert.equal(await p.locator('#aM button, #dM button').count(),0,'the crew has no buttons');
+    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Pomoc już wie');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
     // The school example: the case is with the ambulance; the school's expired kit is flagged, the nearest valid one is offered.
     await p.click('#tX');assert.equal(await p.getAttribute('#xn4','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv4'),'w drodze');
     assert.equal(await p.textContent('#xv2'),'po terminie');assert.match(await p.textContent('#xv3'),/Zespół/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
@@ -330,7 +330,8 @@ const SCENARIOS={
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('lead').textContent),null,{timeout:120000});
     assert.equal(await p.locator('#steps li[data-done="1"]').count(),7);assert.ok(await p.locator('#sNet .ed[data-s="ok"]').count()>=4,'the network graph shows confirmed links');
     assert.match(await p.textContent('#sHist'),/Nadzór|zamkn/);
-    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Jesteś w domu');assert.match(await p.textContent('#cU'),/zapis z epizodu/,'an episode reading is not shown as today\'s');
+    await p.click('#tK');assert.equal(await p.textContent('#kGl'),'Ostatni odczyt z epizodu','after discharge the last value is not shown as today\'s');assert.doesNotMatch(await p.textContent('#kGs'),/świeży/);assert.doesNotMatch(await p.textContent('#kSub'),/w drodze/);
+    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Jesteś w domu');assert.equal(await p.textContent('#rdS'),'zapis z epizodu');assert.match(await p.textContent('#cU'),/zapis z epizodu/,'an episode reading is not shown as today\'s');
     await p.click('#tX');for(const i of [4,5,6])assert.equal(await p.getAttribute('#xn'+i,'data-s'),'done','card '+(i+1)+' done at the end');assert.match(await p.textContent('#xv6'),/^plan w\. \d+$/);
     await p.click('#tS');await p.waitForTimeout(300);assert.ok(await p.evaluate(()=>{const c=document.getElementById('chaos'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i])n++;return n;})>1000,'the chaos-to-system picture is drawn');
     await p.click('#tE');assert.match(await p.textContent('#eC'),/poziom 3/);assert.equal(await p.locator('#eCr .crit li').count(),3);
