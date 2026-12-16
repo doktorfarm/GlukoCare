@@ -1,5 +1,7 @@
 # GlukoCare • Symulator CGM
 
+**Instrukcja obsługi i wdrożenia dla osób nietechnicznych: [docs/instrukcja-obslugi.md](docs/instrukcja-obslugi.md).** Klucz OpenAI ani żaden inny klucz do modeli językowych nie jest potrzebny.
+
 Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
 - fikcyjny strumień CGM, płynny trend, nieaktualne odczyty i eksport demonstracyjny FHIR;
 - widoki pacjenta, A, B i fikcyjnego dyżuru; tryb ręczny i scenariusze do pokazu;
