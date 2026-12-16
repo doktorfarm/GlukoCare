@@ -1,12 +1,13 @@
-// Builds the hosted (Claude artifact) version of the demo into hosted/dist/:
-//   index.html  the worker's own page, with view tabs on #hash and the glue inlined
+// Builds the hosted (GitHub Pages) version of the demo into hosted/dist/:
+//   index.html  the landing page (one way in: "Wejdź do systemu" → pulpit.html)
+//   telefon.html the worker's own page (the phone app), with view tabs on #hash and the glue inlined
 //   worker.js   worker/index.js as a classic script (window.glukoWorker)
 // Usage: node hosted/build.mjs
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
 import worker from "../worker/index.js";
 import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
-import { STORY_PAGE } from "../lib/story.mjs";
+import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 
@@ -58,32 +59,27 @@ if (/<\/script|<!--/i.test(glue)) throw new Error("hosted/build.mjs: inline glue
 for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
 html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
   'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
-// The presenter page /razem becomes razem.html beside index.html (GitHub Pages serves both). Its frames name the view
-// by #hash here; they share the demo state through this browser's storage, like tabs. The artifact host in Claude has
-// no second address, so hosted/host.js removes the link there.
-html = swap(html, 'id="allRoles" href="/razem"', 'id="allRoles" href="razem.html"');
-let razem = ALL_ROLES_PAGE;
-for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem, `src="/?widok=${v}&amp;osadzony=1"`, `src="./?osadzony=1#${v}"`);
-razem = swap(razem, '<a href="/">', '<a href="./">');
-// The two-systems page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue as index.html, so its
-// two columns talk to the same in-browser server and share its state with the other pages of this browser.
-// The story /jak-to-dziala becomes jak-to-dziala.html: a static page, no worker, links to the files beside it.
-html = swap(html, 'id="twoSystems" href="/jak-to-dziala"', 'id="twoSystems" href="jak-to-dziala.html"');
-html = swap(html, 'id="twoSystemsDirect" href="/przychodnia-sor"', 'id="twoSystemsDirect" href="przychodnia-sor.html"');
-let story = swap(STORY_PAGE, 'href="/przychodnia-sor', 'href="przychodnia-sor.html', 4);
-story = swap(story, '<a href="/" id="back">', '<a href="./" id="back">');
-let twoSystems = swap(TWO_SYSTEMS_PAGE, '<a href="/" id="back">', '<a href="./" id="back">');
-twoSystems = swap(twoSystems, 'href="/jak-to-dziala" id="story"', 'href="jak-to-dziala.html" id="story"');
+// Every page carries the same top bar (lib/site-nav.mjs); here it points at the files beside it.
+const nav = (page, here) => swap(page, siteNav(NAV_WORKER, here), siteNav(NAV_PAGES, here));
+html = nav(html, "phone");
+// The presenter page /razem becomes razem.html. Its frames are telefon.html with the view by #hash; they share the demo
+// state through this browser's storage, like tabs. The artifact host in Claude has no second address (hosted/host.js).
+let razem = nav(ALL_ROLES_PAGE, "all");
+for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem, `src="/?widok=${v}&amp;osadzony=1"`, `src="telefon.html?osadzony=1#${v}"`);
+// The technical page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue, so its two columns
+// talk to the same in-browser server and share its state with the other pages of this browser.
+let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");
 // The dashboards /pulpit become pulpit.html, with the same worker and glue, so they share the in-browser server.
-html = swap(html, 'id="pulpity" href="/pulpit"', 'id="pulpity" href="pulpit.html"');
-let desk = swap(DESK_PAGE, 'href="/jak-to-dziala" id="story"', 'href="jak-to-dziala.html" id="story"');
-desk = swap(desk, 'href="/przychodnia-sor" id="classic"', 'href="przychodnia-sor.html" id="classic"');
-desk = swap(desk, 'href="/start" id="home"', 'href="start.html" id="home"');
-// The landing page /start becomes start.html; its buttons lead into pulpit.html (the query string is kept).
-html = swap(html, 'id="landing" href="/start"', 'id="landing" href="start.html"');
-let landing = swap(LANDING_PAGE, 'href="/pulpit', 'href="pulpit.html', 9);
-landing = swap(landing, 'href="/jak-to-dziala"', 'href="jak-to-dziala.html"');
-landing = swap(landing, 'href="/przychodnia-sor"', 'href="przychodnia-sor.html"');
+let desk = nav(DESK_PAGE, "show");
+// The landing page /start becomes index.html, the address in every e-mail; its buttons lead into pulpit.html.
+let landing = nav(LANDING_PAGE, "start");
+landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 8);
+// An old link to the phone app (./#opiekun, ./?widok=dyzur) still opens the app, now telefon.html.
+landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|opiekun|rezerwowy|dyzur|badacz)$/.test(location.hash)||/[?&]widok=/.test(location.search))location.replace("telefon.html"+location.search+location.hash);</script>\n<script>\n/* landing */');
+// Old addresses keep working: start.html and the slide story (now the dashboards' "Krok po kroku") forward.
+const forward = (to, title) => '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title +
+  '</title><meta http-equiv="refresh" content="0; url=' + to + '"><link rel="canonical" href="' + to + '"><script>location.replace("' + to +
+  '")</script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#f5f5f7;font-family:system-ui,sans-serif}a{color:#2997ff}</style></head><body><p>Strona przeniesiona: <a href="' + to + '">' + title + "</a></p></body></html>";
 desk = swap(desk, DESK_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + DESK_SCRIPT_MARK);
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
@@ -92,11 +88,12 @@ twoSystems = swap(twoSystems, LOOP_SCRIPT_MARK, '<script src="worker.js"></scrip
 html = swap(html, "</style>", ".fhir-dialog{width:min(560px,92vw);max-height:80vh;border:0;border-radius:18px;padding:16px;box-shadow:0 20px 60px #1a2a4a40}.fhir-dialog pre{margin:12px 0 0;max-height:60vh;overflow:auto;font-size:.8125rem;background:#f4f6fb;border-radius:12px;padding:12px}.fhir-actions{display:flex;gap:8px}.fhir-actions button{flex:1}#hostedNote{margin:0 0 10px}</style>");
 
 mkdirSync(out, { recursive: true });
-writeFileSync(new URL("index.html", out), html);
+writeFileSync(new URL("index.html", out), landing);
+writeFileSync(new URL("telefon.html", out), html);
 writeFileSync(new URL("worker.js", out), source);
 writeFileSync(new URL("razem.html", out), razem);
 writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
-writeFileSync(new URL("jak-to-dziala.html", out), story);
+writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&tempo=krok", "GlukoCare: pokaz krok po kroku"));
 writeFileSync(new URL("pulpit.html", out), desk);
-writeFileSync(new URL("start.html", out), landing);
-console.log("hosted/dist: index.html " + html.length + " B, worker.js " + source.length + " B");
+writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
+console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");

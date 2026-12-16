@@ -13,7 +13,7 @@ import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
 import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
-import {STORY_PAGE} from "../lib/story.mjs";
+import {siteNav,NAV_WORKER,SITE_NAV_CSS} from "../lib/site-nav.mjs";
 import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
@@ -661,9 +661,9 @@ function loopView(k,now,who){
   return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,evidence:evidenceBrief([...new Set(ids)])};
 }
 const STAGE_TEXT={
-  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a poradnia uprzedziła szpital.",
+  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a poradnia wysłała kartę do szpitala.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
-  dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia go uprzedziła.",
+  dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia wysłała tam kartę.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."}};
 /**
  * What the ambulance crew (M) or the child of the case (C) sees: read-only, without messages, plan, labs or the shared log.
@@ -788,11 +788,10 @@ async function handle(request,env){
     return new Response(ALL_ROLES_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
-  // The story before the two-systems page (lib/story.mjs): single screens, drawings only, no calls to the server.
+  // The old slide story is now the dashboards' "Krok po kroku" mode: an old link lands there instead of on a 404.
   if(u.pathname==="/jak-to-dziala"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(STORY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
-      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+    return new Response(null,{status:302,headers:{...headers,"Location":"/pulpit?start=1&tempo=krok"}});
   }
   // The same case as four desktop dashboards, one per role (lib/desk.mjs); each asks the server with its own view.
   if(u.pathname==="/pulpit"){
@@ -1114,18 +1113,13 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 @media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}
 .room-join{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.room-join label{font-size:.875rem;font-weight:700;color:var(--muted)}.room-join input{flex:1;min-width:8rem;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:8px 12px;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase;background:transparent;color:inherit}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
-/* All roles on one screen (/razem): the link shows on wide screens only; a page inside it (?osadzony=1) drops the chrome the column heading already gives. */
-.allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}.twosys{display:block}
-.allroles{display:none;margin:-4px 2px 14px;font-size:.875rem;color:var(--muted);line-height:1.45}@media(min-width:1024px){.allroles{display:block}}
-html[data-embedded] :is(header,.intro,.tabs,.allroles,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
+/* The shared top bar (lib/site-nav.mjs); a page inside /razem (?osadzony=1) drops it with the rest of the chrome. */
+${SITE_NAV_CSS}
+html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
 </style></head>
-<body><main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
+<body>${siteNav(NAV_WORKER,"phone")}<main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
-<p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
-<p class="allroles twosys" id="startNote"><a class="lablink" id="landing" href="/start"><b>Prezentacja: GlukoCare w 3 minuty</b></a> · strona startowa z przyciskiem „Wejdź do systemu”.</p>
-<p class="allroles twosys" id="deskNote"><a class="lablink" id="pulpity" href="/pulpit"><b>Pulpity na ekran komputera: poradnia, SOR, ZRM i pacjent</b></a> · ta sama fikcyjna sprawa, każdy pulpit pod swoją rolę.</p>
-<p class="allroles twosys" id="twoSystemsNote"><a class="lablink" id="twoSystems" href="/jak-to-dziala">Przychodnia ⇄ SOR: jak to działa, ekran po ekranie</a> · najpierw krótka opowieść obrazkami, potem <a id="twoSystemsDirect" href="/przychodnia-sor"><b>wejdź do systemu i zobacz, co się dzieje pod spodem</b></a>: sprawa fikcyjnego pacjenta przechodzi między poradnią a SOR, z rekomendacjami opartymi na wytycznych.</p>
 <section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
 <div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
 <div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>

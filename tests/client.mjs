@@ -28,18 +28,18 @@ assert.equal(html.split('<script>\nconst el=').length,2,'hosted/build.mjs finds 
 
 // 4. The hosted copy carries the same script after its glue.
 execFileSync(process.execPath,[new URL('../hosted/build.mjs',import.meta.url).pathname],{stdio:'ignore'});
-const hosted=readFileSync(new URL('../hosted/dist/index.html',import.meta.url),'utf8');
+const hosted=readFileSync(new URL('../hosted/dist/telefon.html',import.meta.url),'utf8');
 // Its one deliberate change: views come from #hash there, because the artifact host has no query strings.
 const viewLine='const view=new URL(location.href).searchParams.get("widok");';
 assert.equal(CLIENT_SCRIPT.split(viewLine).length,2);
 const hostedScript=CLIENT_SCRIPT.replace(viewLine,'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
 assert.ok(hosted.includes('<script>\n'+hostedScript+'</script>'),'the hosted page has the same script, view line aside');
 assert.ok(hosted.indexOf('<script src="worker.js"></script>')<hosted.indexOf(hostedScript),'the hosted glue comes first');
-// The presenter page: /razem when served, razem.html beside index.html in the static copy, frames named by #hash.
-assert.ok(html.includes('id="allRoles" href="/razem"'));assert.ok(!hosted.includes('href="/razem"'));assert.ok(hosted.includes('id="allRoles" href="razem.html"'));
+// The presenter page: /razem when served, razem.html beside telefon.html in the static copy, frames named by #hash.
+assert.ok(html.includes('id="navAll" href="/razem"'));assert.ok(!hosted.includes('href="/razem"'));assert.ok(hosted.includes('id="navAll" href="razem.html"'));
 const razem=readFileSync(new URL('../hosted/dist/razem.html',import.meta.url),'utf8');
-assert.deepEqual([...razem.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['./?osadzony=1#pacjent','./?osadzony=1#opiekun','./?osadzony=1#rezerwowy','./?osadzony=1#dyzur']);
-assert.ok(razem.includes('<a href="./">')&&!/(src|href)="\//.test(razem),'only relative addresses, so it works under a Pages subpath');
+assert.deepEqual([...razem.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['telefon.html?osadzony=1#pacjent','telefon.html?osadzony=1#opiekun','telefon.html?osadzony=1#rezerwowy','telefon.html?osadzony=1#dyzur']);
+assert.ok(razem.includes('id="navStart" href="./"')&&!/(src|href)="\//.test(razem),'only relative addresses, so it works under a Pages subpath');
 
 // 5. The build refuses what would end the script element early or move the hosted glue.
 const head='// @ts-check\n/** @type {(id: string) => any} */\n';

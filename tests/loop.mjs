@@ -13,7 +13,7 @@ import {LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,
 import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
-import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
+import {siteNav,NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
 import {LANDING_PAGE} from '../lib/landing.mjs';
 import {LANDING_SCENE} from '../lib/landing-scene.mjs';
@@ -243,7 +243,7 @@ r=await call('/api/loop/step',{view:'K',body:{step:'accept',version:ver,role:'K'
 assert.equal(r.j.case.owner,'K');assert.equal(r.j.case.clinic.plan.version,2);
 assert.equal(r.j.case.clinic.plan.recs[0].id,'ep-dka');assert.equal(r.j.case.clinic.plan.recs[0].isNew,true);
 assert.doesNotMatch(JSON.stringify(r.j.case.clinic),DOSE,'the clinic view holds no dosing');
-r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs.at(-1).status,'accepted');assert.equal(r.j.case.progress.ownerText,'Przychodnia');
+r=await call('/api/loop',{view:'E'});assert.equal(r.j.case.msgs.at(-1).status,'accepted');assert.equal(r.j.case.progress.ownerText,'Poradnia');
 // The care network through the API: the clinic dispatches to the nearest open point of the fictional town (lib/zrm.mjs);
 // each participant sees its own task; the volunteer sees nothing clinical; the SOR sees only where tasks stand.
 r=await call('/api/loop',{view:'K'});ver=r.j.case.version;assert.ok(r.j.case.next.includes('dispatch'));
@@ -328,17 +328,16 @@ const page=await worker.fetch(new Request(O+'/przychodnia-sor',{headers:{'oai-au
 assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'.*connect-src 'self'/);
 const html=await page.text();assert.equal(html,TWO_SYSTEMS_PAGE);assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
 const main=await (await worker.fetch(new Request(O+'/',{headers:{'oai-authenticated-user-id':'loop'}}),env)).text();
-assert.match(main,/<a class="lablink" id="twoSystems" href="\/jak-to-dziala">/);assert.match(main,/<a id="twoSystemsDirect" href="\/przychodnia-sor">/);
-// The story before it (lib/story.mjs): single screens, drawings only. No connect-src: it cannot call anything.
+// One top bar on every page (lib/site-nav.mjs): Start, Pokaz, and the pages for experts under "Więcej". No other list of
+// pages on the main page; the technical view is reached from the bar only.
+for(const [k,v] of Object.entries(NAV_WORKER))assert.ok(siteNav(NAV_WORKER,'start').includes('href="'+v+'"'),k);
+assert.ok(!/href="\//.test(siteNav(NAV_PAGES,'show')),'the static copy only uses relative addresses');
+assert.ok(main.includes(siteNav(NAV_WORKER,'phone')),'the phone app carries the bar');assert.ok(html.includes(siteNav(NAV_WORKER,'tech')),'the technical view carries the bar');
+assert.doesNotMatch(main,/id="twoSystems"|id="landing"|id="pulpity"|href="\/jak-to-dziala"/,'the main page no longer lists the pages itself');
+assert.doesNotMatch(html,/jak-to-dziala|id="back"/,'no link from the technical view to the old story');
+// The old slide story is now the dashboards' "Krok po kroku": its address forwards there, so an old link still works.
 const story=await worker.fetch(new Request(O+'/jak-to-dziala',{headers:{'oai-authenticated-user-id':'loop'}}),env);
-assert.equal(story.status,200);const storyCsp=story.headers.get('content-security-policy');assert.match(storyCsp,/default-src 'none'; script-src 'unsafe-inline'/);assert.doesNotMatch(storyCsp,/connect-src/);
-const storyHtml=await story.text();assert.equal(storyHtml,STORY_PAGE);assert.ok(storyHtml.includes(STORY_SCRIPT_MARK));
-assert.doesNotMatch(storyHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(storyHtml,/fetch\(|XMLHttpRequest|localStorage|sendBeacon/,'the story sends and stores nothing');
-assert.deepEqual([...storyHtml.matchAll(/<section class="slide"[^>]*aria-label="([^"]+)"/g)].map(m=>m[1]),[...STORY_SCREENS],'one screen per title, in order');
-assert.equal(STORY_SCREENS.length,12);assert.match(storyHtml,/Wejdź do systemu i zobacz, co się dzieje pod spodem/);assert.match(storyHtml,/przeterminowany nie jest podpowiadany/);assert.match(storyHtml,/href="\/przychodnia-sor" id="skip"/,'the system one tap away');
-assert.match(storyHtml,/id="goLive" href="\/przychodnia-sor\?start=1"/);assert.doesNotMatch(storyHtml,/\d+\s?(j\.|jednost|units)/i,'no dose figure anywhere');
-assert.match(storyHtml,/bez dawek insuliny/);assert.match(storyHtml,/Kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(storyHtml,/Serwer chwilowo nie odpowiada ≠ czujnik zgubił sygnał/);
-assert.match(storyHtml,/spóźniona odpowiedź A nie zabiera sprawy B/);assert.match(html,/href="\/jak-to-dziala" id="story"/,'and back from the system to the story');
+assert.equal(story.status,302);assert.equal(story.headers.get('location'),'/pulpit?start=1&tempo=krok');
 assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 // The desktop dashboards (lib/desk.mjs): same CSP as the system page, linked first from the main page, nothing external,
 // each dashboard asks with its own view, and the crew and the child only ever read.
@@ -346,13 +345,20 @@ const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticat
 assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
 const deskHtml=await desk.text();assert.equal(deskHtml,DESK_PAGE);assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
 assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
-for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent','Szkoła, Wrzeszcz'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
-assert.match(deskHtml,/<canvas id="chaos"/);assert.match(deskHtml,/id="rdV"/,'the CGM reader is drawn');assert.match(deskHtml,/class="mart"/,'the district base map is drawn');assert.doesNotMatch(deskHtml,/Dexcom|Libre|Medtronic|Abbott/i,'the reader carries no brand');assert.match(deskHtml,/id="xPipe"/);assert.match(deskHtml,/szkola:"X"/,'?rola=szkola opens the school example');assert.match(deskHtml,/system nie podaje dawek/);
+for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
+// Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
+assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
+assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');
+assert.match(deskHtml,/XN=\[(\[\d+,\d+\],?){7}\]/,'seven stations, as on the landing page');assert.match(deskHtml,/>Jedna sprawa, siedem stacji</);assert.doesNotMatch(deskHtml,/cztery systemy|Pomoc już wie|pomoc już wie/);
+// "Krok po kroku" replaces the slide story: the same case, waiting for "Dalej" after each step, with a narrator line.
+assert.match(deskHtml,/id="tempoStep" aria-pressed="false">Krok po kroku</);assert.match(deskHtml,/<button id="next" hidden>Dalej ▶<\/button>/);assert.match(deskHtml,/stepMode=q\.get\("tempo"\)==="krok"/);
+assert.match(deskHtml,/function pace\(\)\{if\(!stepMode\)return wait\(1300\);/);assert.match(deskHtml,/<p class="narr" id="narr" aria-live="polite" hidden><\/p>/);
+assert.match(deskHtml,/<canvas id="chaos"/);assert.match(deskHtml,/id="rdV"/,'the CGM reader is drawn');assert.match(deskHtml,/class="mart"/,'the district base map is drawn');assert.doesNotMatch(deskHtml,/Dexcom|Libre|Medtronic|Abbott/i,'the reader carries no brand');assert.match(deskHtml,/id="xPipe"/);assert.match(deskHtml,/centrum:"S",szkola:"S"/,'an old ?rola=szkola link opens Centrum, where the school case line now is');assert.match(deskHtml,/system nie podaje dawek/);
 assert.match(deskHtml,/READ=\["K","E","M","C"\]/,'each dashboard asks with its own view');
 assert.match(deskHtml,/if\(k>1&&\(n\|\|0\)<3\)return fetchSet/,'views from two versions of the case are fetched again, never painted together');assert.doesNotMatch(deskHtml,/Promise\.all\((ALL|READ|\(auto)[^)]*\.map\(fetchView\)\)\.then\(paint/,'no paint straight from an unchecked set');
 assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start",\{scenario:sc,role:"K"\}|api\(pick\[0\],"\/api\/loop\/step"/g,''),/\/api\/loop\/(step|start)/,'only the three known writers');
 assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
-assert.match(main,/<a class="lablink" id="pulpity" href="\/pulpit">/,'the dashboards are linked from the main page');
 assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 // The landing page /start: static (no API calls, no connect-src), nothing external, every button leads into /pulpit,
 // and it says the model is a retrospective test, not a clinical tool.
@@ -361,8 +367,9 @@ assert.equal(land.status,200);assert.equal(land.headers.get('content-security-po
 const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
 assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
-for(const r of ['centrum','poradnia','sor','zrm','pacjent','szkola'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
-assert.match(main,/id="landing" href="\/start"/,'the landing page is linked from the main page');assert.match(deskHtml,/href="\/start" id="home"/,'the dashboards link back to the landing page');
+for(const r of ['centrum','poradnia','sor','zrm','pacjent'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
+assert.ok(landHtml.includes(siteNav(NAV_WORKER,'start')),'the landing page carries the bar, with its own button in');assert.match(deskHtml,/id="navStart" href="\/start"/,'the dashboards link back to the landing page');
+assert.doesNotMatch(landHtml,/jak-to-dziala|id="zdanie"|id="wiek"|rola=szkola/,'one way in: no slide story, no extra sections');assert.match(landHtml,/id="enterStep" href="\/pulpit\?start=1&amp;tempo=krok"/);assert.match(landHtml,/seniorów to kierunek rozwoju/);
 assert.equal((await worker.fetch(new Request(O+'/start',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els=new Map();
