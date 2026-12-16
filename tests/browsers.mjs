@@ -245,7 +245,7 @@ const SCENARIOS={
     // The sensor stage on the clinic device: readings arrive, a lost signal turns the last one old (not a server outage),
     // the map of the district is drawn; the SOR device shows neither.
     await K.waitForFunction(()=>/mg\/dl/.test(document.getElementById('sNow').textContent),null,{timeout:10000});
-    assert.equal(await K.locator('#mPlaces > g').count(),13);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
+    assert.equal(await K.locator('#mPlaces > g').count(),19);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
     await K.click('#sensorBtn');await K.waitForFunction(()=>/Odczyt nieaktualny.*nie awaria serwera/.test(document.getElementById('sDet').textContent),null,{timeout:10000});
     assert.equal(await K.isVisible('#offK'),false,'a lost sensor is not shown as a lost server');
     assert.equal(await K.getAttribute('#hl-sensor-phone','data-warn'),'1','the illustration shows the broken sensor link');
@@ -267,7 +267,7 @@ const SCENARIOS={
     await K.click('#link');await E.waitForFunction(()=>document.getElementById('link').textContent==='Symuluj awarię łącza');
     await E.waitForSelector('#actsE button[data-step="resend"]:not([disabled])');await E.click('#actsE button[data-step="resend"]');
     await E.waitForFunction(()=>/Karta przekazania z poradni/.test(document.getElementById('bodyE').textContent),null,{timeout:10000});
-    for(const st of ['triage','assess','discharge']){await E.waitForSelector('#actsE button[data-step="'+st+'"]:not([disabled])',{timeout:10000});
+    for(const st of ['triage','assess','decide','discharge']){await E.waitForSelector('#actsE button[data-step="'+st+'"]:not([disabled])',{timeout:10000});
      // A value typed by the SOR survives the polls (the panel is not rebuilt while nothing changed) and is what gets assessed.
      if(st==='assess'){await E.fill('#labs input[data-k="glucoseMgdl"]','450');await E.locator('#labs input[data-k="glucoseMgdl"]').blur();await E.waitForTimeout(2500);assert.equal(await E.inputValue('#labs input[data-k="glucoseMgdl"]'),'450','typed lab value kept across polls');}
      await E.click('#actsE button[data-step="'+st+'"]');}
@@ -296,11 +296,16 @@ const SCENARIOS={
     await p.click('#newHypo');await p.click('#auto');
     await p.waitForSelector('#nNext:not([hidden])',{timeout:20000});
     assert.match(await p.textContent('#nNextText'),/Następny krok: Poradnia: wpis pomiaru z glukometru/);assert.equal(await p.getAttribute('#fGlu','data-next'),'1');
-    assert.equal(await p.textContent('#nStep'),'Krok 2 z 9');await p.waitForTimeout(1500);assert.match(await p.textContent('#elist'),/Brak wpisów/,'nothing sent while waiting');
+    assert.equal(await p.textContent('#nStep'),'Krok 2 z 7');await p.waitForTimeout(1500);assert.match(await p.textContent('#elist'),/Brak wpisów/,'nothing sent while waiting');
     await p.click('#nNext');await p.waitForFunction(()=>/Glukometr: 48/.test(document.getElementById('elist').textContent),null,{timeout:10000});
+    // After glucagon: the crew arrives, records its findings, and decides; each of its steps waits for “Dalej” too.
+    for(const [said,then] of [[/ZRM: zespół dojeżdża/,/ZRM na miejscu/],[/ZRM: zapisuje glikemię kontrolną/,/Spełnione kryteria transportu/],[/ZRM: kierownik zespołu decyduje/,/ZRM wiezie pacjenta na SOR/]]){
+     await p.waitForFunction(re=>new RegExp(re).test(document.getElementById('nNextText').textContent),said.source,{timeout:20000});
+     assert.equal(await p.textContent('#nStep'),'Krok 2 z 7','the crew is stage 2 of 7');await p.click('#nNext');
+     await p.waitForFunction(re=>new RegExp(re).test(document.getElementById('nTitle').textContent+' '+document.getElementById('nText').textContent),then.source,{timeout:10000});}
     await p.waitForFunction(()=>/SOR: przyjmuje pacjenta/.test(document.getElementById('nNextText').textContent),null,{timeout:20000});
     assert.equal(await p.locator('#actsE button.next[data-step="arrive"]').count(),1,'the button the show will press is marked');
-    await p.click('#nNext');await p.waitForFunction(()=>document.getElementById('nStep').textContent==='Krok 3 z 9',null,{timeout:10000});
+    await p.click('#nNext');await p.waitForFunction(()=>document.getElementById('nStep').textContent==='Krok 3 z 7'&&/SOR przyjął pacjenta/.test(document.getElementById('nTitle').textContent),null,{timeout:10000});
     await p.click('#mLive');await p.click('#auto');assert.match(await p.textContent('#nLat'),/serwer odpowiada w \d+ ms/);
   },
   // "Krok po kroku" replaced the slide story: the old address opens the dashboards in that mode; the autopilot waits for
@@ -318,6 +323,18 @@ const SCENARIOS={
     await p.waitForFunction(n=>document.querySelectorAll('#steps li[data-done="1"]').length>n,before,{timeout:60000});
     await p.click('#auto');await desk.close();
   },
+  // Variants: the picker lists them from the server; alone in the park the crew sees the place (simulated, no GPS) after the
+  // alarm, fresh, and the story names no adult nearby.
+  async 'pulpity: wariant bez dorosłego i miejsce dla ZRM'({ctx,watch,base}){
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'wariant');await p.goto(base+'/pulpit?rola=zrm');
+    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===18,null,{timeout:15000});
+    await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
+    await p.waitForFunction(()=>/Miejsce pacjenta pojawi się po alarmie/.test(document.getElementById('mInfo').textContent),null,{timeout:15000});
+    await p.waitForFunction(()=>{const l=document.getElementById('mLoc');return l&&l.dataset.fresh==='1'&&/Park na wzgórzu/.test(l.textContent);},null,{timeout:20000});
+    assert.match(await p.textContent('#mLoc'),/symulacja, bez GPS/);assert.match(await p.textContent('#mLoc'),/tylko ZRM i poradnia/);
+    await desk.close();
+  },
   // The desktop dashboards: four roles on one case, each with its own view; the crew and the child only read.
   async 'pulpity: poradnia, SOR, ZRM i pacjent na jednej sprawie'({ctx,watch,base}){
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
@@ -328,28 +345,32 @@ const SCENARIOS={
     await p.waitForFunction(()=>/hipoglikemia/i.test(document.getElementById('kD').textContent),null,{timeout:30000});
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
     assert.equal(await p.textContent('#mP'),'Szkoła');assert.match(await p.textContent('#mR'),/zespołu|Zespół/i);assert.match(await p.textContent('#mRs'),/przeterminowany/);
-    assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#mMap .mart').count(),1,'the night map is under the markers');assert.match(await p.textContent('#mSub'),/dyspozytor/,'the subtitle says what is true now');assert.equal(await p.locator('#aM button, #dM button').count(),0,'the crew has no buttons');
+    assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#mMap .mart').count(),1,'the night map is under the markers');assert.match(await p.textContent('#mSub'),/dyspozytor/,'the subtitle says what is true now');assert.equal(await p.textContent('#aM button'),'Zespół na miejscu','the crew records its own steps');assert.match(await p.textContent('#mCr'),/glikemia kontrolna, świadomość \(AVPU\)/,'what the crew will assess');
     await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
     // The school example: the case is with the ambulance; the school's expired kit is flagged, the nearest valid one is offered.
     await p.click('#tS');assert.equal(await p.getAttribute('#xn3','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv3'),'w drodze');
     assert.equal(await p.textContent('#xv2'),'po terminie');assert.match(await p.textContent('#xs2'),/najbliższy ważny: Zespół/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
     assert.equal(await p.locator('#xPipe .pn').count(),7,'seven stations, as on the landing page');assert.equal(await p.isVisible('#sFlow'),false,'details stay folded');
     assert.ok(await p.locator('#xC .comet').count()>=1,'a light pulse runs into the current card');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
-    await p.click('#tE');await p.waitForSelector('#aE button');assert.equal(await p.textContent('#aE button'),'Przyjmij pacjenta');
+    await p.click('#tE');assert.equal(await p.locator('#aE button').count(),0,'the SOR waits for the crew\'s decision');assert.match(await p.textContent('#eZ'),/Karta zespołu przyjdzie/);
     await p.click('#tS');assert.match(await p.textContent('#sCore'),/alarm: hipoglikemia/);assert.equal(await p.getAttribute('#fs_sensor','data-on'),'1');assert.equal(await p.getAttribute('#fo_M','data-on'),'1');
     await p.click('#auto');
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('lead').textContent),null,{timeout:120000});
     assert.equal(await p.locator('#steps li[data-done="1"]').count(),7);assert.ok(await p.locator('#sNet .ed[data-s="ok"]').count()>=4,'the network graph shows confirmed links');
     assert.match(await p.textContent('#sHist'),/Nadzór|zamkn/);
+    // After glucagon: the crew's findings met the transport criterion (vomiting), the SOR's met none; people decided both.
+    await p.click('#tM');assert.match(await p.textContent('#mCr'),/Spełnione kryteria transportu \(1\).*Decyzja zespołu: transport na SOR/s);assert.equal(await p.locator('#mCr .crit li[data-met="1"]').count(),1);
+    await p.click('#tE');assert.match(await p.textContent('#eD'),/Żadne kryterium przyjęcia.*Decyzja lekarza: wypis do domu po obserwacji/s);assert.match(await p.textContent('#eZ'),/Decyzja zespołu: transport na SOR/);
+    await p.click('#tK');assert.match(await p.textContent('#kRecs'),/lekcja WF/,'the plan asks to go over the days with PE');
     await p.click('#tK');assert.equal(await p.textContent('#kGl'),'Ostatni odczyt z epizodu','after discharge the last value is not shown as today\'s');assert.doesNotMatch(await p.textContent('#kGs'),/świeży/);assert.doesNotMatch(await p.textContent('#kSub'),/w drodze/);
     await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Jesteś w domu');assert.equal(await p.textContent('#rdS'),'zapis z epizodu');assert.match(await p.textContent('#cU'),/zapis z epizodu/,'an episode reading is not shown as today\'s');
-    await p.click('#tS');for(const i of [3,4,5])assert.equal(await p.getAttribute('#xn'+i,'data-s'),'done','card '+(i+1)+' done at the end');assert.match(await p.textContent('#xv5'),/^plan w\. \d+$/);
+    await p.click('#tS');for(const i of [2,3,4,5])assert.equal(await p.getAttribute('#xn'+i,'data-s'),'done','card '+(i+1)+' done at the end');assert.equal(await p.textContent('#xv2'),'podany');assert.equal(await p.textContent('#xv3'),'na SOR');assert.equal(await p.textContent('#xv4'),'wypis');assert.match(await p.textContent('#xv5'),/^plan w\. \d+$/);
     await p.click('#tS');await p.click('#sMore summary');await p.waitForTimeout(400);assert.ok(await p.evaluate(()=>{const c=document.getElementById('chaos'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i])n++;return n;})>1000,'the chaos-to-system picture is drawn');
     await p.click('#tE');assert.match(await p.textContent('#eC'),/poziom 3/);assert.equal(await p.locator('#eCr .crit li').count(),3);
     // The SOR summary: no key on the test server, so the template; the card keeps its size when the text arrives.
     const hgt=()=>p.evaluate(()=>document.getElementById('eSum').offsetHeight);const box0=await hgt();
     await p.click('#eSumBtn');await p.waitForFunction(()=>document.getElementById('eSumSrc').textContent==='szablon, bez AI',null,{timeout:10000});
-    const sum=await p.textContent('#eSumTxt');assert.match(sum,/^Osoba, 12 lat\./);assert.match(sum,/Trend przed rozpoznaniem: .*mg\/dl/);assert.match(sum,/glukagonu lub glukozy przed przyjęciem: brak wpisu/);
+    const sum=await p.textContent('#eSumTxt');assert.match(sum,/^Osoba, 12 lat\./);assert.match(sum,/Trend przed rozpoznaniem: .*mg\/dl/);assert.match(sum,/Glukagon podany przez opiekuna przed przyjazdem ZRM/);
     assert.match(sum,/To nie jest dowód udzielenia pomocy/);assert.doesNotMatch(sum,/cukier|cukru|dawk/i);
     assert.match(await p.textContent('#eSumNote'),/Brak klucza AI.*Dane fikcyjne/);
     assert.equal(await hgt(),box0,'the summary card does not change size (layout height, without the entry animation)');
@@ -366,11 +387,11 @@ const SCENARIOS={
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');
     assert.match(await p.textContent('#rNear'),/Glukagon na miejscu \(Szkoła\) jest przeterminowany\. Najbliższy ważny glukagon: glukagon w torbie zespołu/,'the expired school kit is never offered');
-    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),13);
+    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),19);
     assert.equal(await p.getAttribute('#hero [data-n="home"]','data-on'),'1','the illustration ends at home');assert.match(await p.textContent('#hpVal'),/^\d+$/);
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
     assert.match(await p.textContent('#elist'),/Glukometr: 48 mg\/dl.*Pomiar bieżący/s,'the autopilot confirms the alarm with a glucometer');assert.match(await p.textContent('#elist'),/5,4 WW · 2,4 WBT/);
-    assert.equal(await p.textContent('#nStep'),'Krok 9 z 9');assert.match(await p.textContent('#nClock'),/od początku sprawy/);
+    assert.equal(await p.textContent('#nStep'),'Krok 7 z 7');assert.match(await p.textContent('#nClock'),/od początku sprawy/);
     await desk.close();
   },
   async 'glukagon w mieście (Pages, telefon): najbliższy ważny i otwarty zestaw'({ctx,watch}){

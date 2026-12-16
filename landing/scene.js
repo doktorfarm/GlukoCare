@@ -246,10 +246,10 @@ function caseLine() {
   const ST = [["Czujnik i model", "okno 30 min", "Czujnik CGM mierzy stężenie glukozy co 5 minut. Model wypatruje spadku w najbliższych 30 minutach."],
     ["Rodzic i opiekun", "alarm", "Alarm trafia do rodzica i opiekuna w szkole. Bez potwierdzenia idzie do następnej osoby."],
     ["Glukagon", "najbliższy ważny", "Szkoła widzi plan opieki i najbliższy ważny glukagon; ten z gabinetu jest po terminie."],
-    ["112 i karetka", "krok człowieka", "Ktoś ze szkoły dzwoni na 112. Karetkę wysyła dyspozytor, poza systemem.", 1],
-    ["SOR", "karta z poradni", "SOR przy przyjęciu prosi o kartę z poradni i dostaje ją."],
-    ["Poradnia", "nowy plan", "Po wypisie poradnia dostaje kartę z SOR, zmienia plan i wysyła zadania."],
-    ["Szkoła", "ćwiczenie", "Szkoła wymienia glukagon i ćwiczy z opiekunami. Po potwierdzeniu sprawa się zamyka."]];
+    ["ZRM: ocena", "krok człowieka", "Karetkę wysyła dyspozytor 112. Po glukagonie zespół mierzy glikemię kontrolną, ocenia przytomność i parametry, i decyduje: transport na SOR albo dziecko zostaje z dorosłym.", 1],
+    ["SOR: decyzja", "krok człowieka", "SOR dostaje kartę z poradni i od zespołu. Po obserwacji lekarz decyduje: wypis do domu albo przyjęcie na oddział.", 1],
+    ["Poradnia", "nowy plan", "Poradnia dostaje kartę z SOR albo od zespołu, zmienia plan, także na dni z WF, i wysyła zadania."],
+    ["Szkoła", "ćwiczenie", "Szkoła wymienia glukagon i ćwiczy z opiekunami, także postępowanie przy WF. Po potwierdzeniu sprawa się zamyka."]];
   const NS = "http://www.w3.org/2000/svg", svg = $("line"); if (!svg) return;
   const el = (t, a, p) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); if (p) p.append(n); return n; };
   const X0 = 70, X1 = 1130, Y = 70, defs = el("defs", {}, svg), lg = el("linearGradient", { id: "lg" }, defs);

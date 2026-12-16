@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readdirSync,readFileSync} from 'node:fs';
 import worker from '../worker/index.js';
-import {DEMO_LABS,PATIENTS} from '../lib/care-loop.mjs';
+import {DEMO_LABS,DEMO_FINDINGS,PATIENTS} from '../lib/care-loop.mjs';
 import {DESK_PAGE} from '../lib/desk.mjs';
 import {summaryFacts,templateSummary,checkAiText,aiConfig,SUMMARY_NOTES,SYSTEM_PROMPT} from '../lib/sor-summary.mjs';
 
@@ -97,6 +97,10 @@ assert.equal((await summary()).j.source,'ai');assert.equal(calls.length,1,'cache
 
 // 7. A text that breaks a rule, an HTTP error or a refusal falls back to the template with the reason.
 now+=100;v=(await call('/api/loop',{view:'E'})).j.case;
+await call('/api/loop/step',{body:{step:'observe',version:v.version,role:'E',findings:DEMO_FINDINGS.sor}});
+v=(await call('/api/loop',{view:'E'})).j.case;assert.equal(v.sor.criteria.pointsTo,'discharge','the criteria are shown before the doctor decides');
+await call('/api/loop/step',{body:{step:'decide',version:v.version,role:'E',result:'discharge'}});
+v=(await call('/api/loop',{view:'E'})).j.case;assert.equal(v.sor.decision,'discharge');
 await call('/api/loop/step',{body:{step:'discharge',version:v.version,role:'E'}});
 reply=()=>new Response(JSON.stringify({choices:[{message:{content:'Osoba, 12 lat, cukier 38. Sprawa otwarta, transport ZRM, wypis.'}}]}));
 r=await summary();assert.equal(r.j.source,'template');assert.match(r.j.why,/Tekst AI odrzucony: niedozwolone/);assert.equal(calls.length,2);

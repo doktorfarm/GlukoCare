@@ -10,8 +10,8 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES} from "../lib/care-loop.mjs";
-import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
+import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf} from "../lib/care-loop.mjs";
+import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations,zrmCriteria,sorCriteria,contextRecommendations,AVPU,EPISODE_CAUSES} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {siteNav,NAV_WORKER,SITE_NAV_CSS} from "../lib/site-nav.mjs";
 import {DESK_PAGE} from "../lib/desk.mjs";
@@ -30,7 +30,7 @@ import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
 /** @typedef {import("../lib/chat.mjs").Message} Message */
 /** @typedef {import("../lib/care-loop.mjs").LoopCase} LoopCase */
 /** @typedef {import("../lib/care-loop.mjs").System} System */
-/** @typedef {System|"M"|"C"} LoopViewer  M: ambulance crew, C: the child of the case (patient); both only read */
+/** @typedef {System|"C"} LoopViewer  M: ambulance crew (its own steps on the scene), C: the child of the case (patient), who only reads */
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 /** @param {unknown} body @param {number} [status] */
 const json = (body,status=200)=>Response.json(body,{status,headers});
@@ -556,6 +556,43 @@ function loopMetrics(id){
 const loopPoints=now=>nearest(positionOf("dom"),warsawClock(now)).clinics.filter(p=>p.kind==="poz"||p.kind==="night").map(p=>({id:p.id,name:p.name,openNow:p.openNow}));
 /** @param {Record<string, unknown>} labs @param {"hypo"|"dka"} scenario */
 const assessLabs=(labs,scenario)=>scenario==="dka"?classifyDka(labs):classifyHypo(labs);
+/** Criteria after glucagon (lib/ebm.mjs): the crew's findings on the scene, the SOR's after observation. Throws on bad input.
+ * @param {"zrm"|"sor"} place @param {Record<string, unknown>} f @param {"hypo"|"dka"} scenario */
+const checkFindings=(place,f,scenario)=>place==="zrm"?zrmCriteria(f):sorCriteria(scenario,f);
+/** The criteria of findings already stored, or null. @param {"zrm"|"sor"} place @param {Record<string, unknown>|null|undefined} f @param {LoopCase} k */
+const criteriaOf=(place,f,k)=>place==="sor"&&k.scenario==="dka"?sorCriteria("dka",null):!f?null:place==="zrm"?zrmCriteria(f,{adultPatient:!!variantOf(k).adultPatient}):sorCriteria(k.scenario,f);
+/** Where the patient is before the SOR in this case's variant, and the fictional way of the crew there (lib/district.mjs). @param {LoopCase} k */
+function tripOf(k){
+  const v=variantOf(k),base=DISTRICT.trips[k.scenario];
+  return {at:v.at,by:v.by??base.by,dest:v.dest??"sor",route:k.scenario==="hypo"?DISTRICT.zrmRoutes[v.route??v.at]??base.route:base.route};
+}
+/**
+ * The place of the patient as the phone app would share it with the crew once the sensor has detected the episode: a place on
+ * the drawn map, never a coordinate and never the browser's GPS. Shared from the detection until the crew is on the scene; while
+ * the phone sends nothing (the same link as the sensor) it is the last known place, shown as old. Hypoglycaemia only: in the
+ * ketoacidosis case the parents drive. @param {LoopCase} k @param {ReturnType<typeof sensorState>} st
+ */
+function locationOf(k,st){
+  if(k.scenario!=="hypo"||!st.detected)return null;
+  const at=tripOf(k).at,place=DISTRICT.places.find(p=>p.id===at),ended=k.zrm?.arrived??null,fresh=ended==null&&!st.stale&&!st.lost;
+  return {place:at,name:place?place.name:at,since:st.detected.at,ended,fresh,at:fresh||!st.last?null:st.last.at,
+    source:"Telefon pacjenta z aplikacją: miejsce na schemacie dzielnicy (symulacja, bez GPS i bez prawdziwych adresów).",
+    who:"Widzą je tylko ZRM i poradnia prowadząca, od alarmu do przyjazdu zespołu.",
+    text:ended!=null?"Udostępnianie zakończone: zespół ZRM jest na miejscu.":fresh?"Udostępniane teraz.":"Telefon nie przesyła danych: to ostatnie znane miejsce, nie bieżące."};
+}
+/** The circumstances that shape the clinic's points (lib/ebm.mjs contextRecommendations): the crew's record first, else the variant. @param {LoopCase} k */
+function contextOf(k){
+  const v=variantOf(k),f=k.zrm?.findings;
+  const glucagon=f?(f.glucagonGiven===true?"given":v.glucagon==="expired"?"expired":"none"):v.glucagon??null;
+  return {cause:typeof f?.cause==="string"?f.cause:v.cause??null,glucagon:k.scenario==="hypo"?glucagon:null,adult:k.scenario==="hypo"?(typeof f?.adultStays==="boolean"?f.adultStays:v.adult):undefined,pump:!!v.pump,flags:v.flags??[],newOnset:!!v.newOnset};
+}
+/** The episode as the clinic classifies it: from the SOR's labs, or, when the child stayed at the scene, from the lowest
+ * sensor reading and the crew's record that someone else had to help (glucagon). @param {LoopCase} k @param {ReturnType<typeof loopClock>} c */
+function episodeOf(k,c){
+  if(k.sor.labs)return assessLabs(k.sor.labs,k.scenario);
+  if(k.zrm?.decision==="stay"&&k.zrm.findings){const rs=sensorState(k,c).readings;if(rs.length)return classifyHypo({glucoseMgdl:Math.min(...rs.map(r=>r.mgdl)),neededAssistance:k.zrm.findings.glucagonGiven===true});}
+  return null;
+}
 // A glucometer entry measured more than this many minutes before it was entered is shown as an old reading, not the
 // current one. Demo parameter, not a clinical rule.
 const ENTRY_FRESH_MIN=15;
@@ -591,24 +628,29 @@ const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmi
  */
 function loopView(k,now,who){
   const c=loopClock(now);
-  const base={now,goal:GOAL,systems:SYSTEMS,sites:SITES,milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE},district:DISTRICT,
+  const base={now,goal:GOAL,systems:SYSTEMS,sites:/** @type {Readonly<Record<"K"|"E", string>>} */ (SITES),milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE},district:DISTRICT,
+    variants:Object.fromEntries(Object.entries(VARIANTS).map(([sc,vs])=>[sc,Object.entries(vs).map(([id,v])=>({id,label:v.label}))])),
     network:{points:loopPoints(now),teams:TEAMS,volunteers:VOLUNTEERS,supervisor:SUPERVISOR},
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
   if(!k)return {...base,case:null,evidence:{}};
-  const patient=PATIENTS[k.scenario], metrics=loopMetrics(patient.profile);
+  const patient=patientOf(k), metrics=loopMetrics(patient.profile), variant=variantOf(k), trip=tripOf(k);
+  if(variant.site||variant.siteE)base.sites={...SITES,...(variant.site?{K:variant.site}:{}),...(variant.siteE?{E:variant.siteE}:{})};
   // The ambulance crew (M) and the child of the case (C) only read the case, each the little that is theirs: the crew where the
   // child is, the last reading and the nearest rescue kit in date; the patient their own reading and plain words.
   if(who==="M"||who==="C")return {...base,network:null,case:readerView(k,c,who,patient)};
   const last=(/** @type {string} */ kind)=>k.msgs.filter(m=>m.kind===kind).at(-1)??null;
-  const classification=k.sor.labs?assessLabs(k.sor.labs,k.scenario):null;
-  const d=last("discharge"), ds=d?msgStatus(d,c):null, s=last("summary"), ss=s?msgStatus(s,c):null;
+  const classification=episodeOf(k,c);
+  const d=handoverCard(k), ds=d?msgStatus(d,c):null, s=last("summary"), ss=s?msgStatus(s,c):null;
   const handedBack=!!d&&d.accepted!=null;
-  const baseRecs=cgmRecommendations(metrics);
-  const episode=handedBack&&classification?episodeRecommendations(classification):[];
+  // A child with no diagnosis yet has no CGM report in any clinic: no metrics, no plan from them.
+  const baseRecs=variant.newOnset?[]:cgmRecommendations(metrics);
+  // The circumstances add their own points: the days with PE or the evening after training (ISPED 2024), the glucagon that was
+  // not at hand, no adult nearby, a pump failure.
+  const episode=handedBack&&classification?[...episodeRecommendations(classification).filter(r=>!(variant.newOnset&&r.id==="ep-dka")),...contextRecommendations(contextOf(k))]:[];
   /** @type {string[]} */
   const ids=[];
   /** @type {Record<string, unknown>} */
-  const out={id:k.id,version:k.version,scenario:k.scenario,owner:k.owner,linkDown:k.linkDown,progress:progress(k,c),next:nextSteps(k,c,who),
+  const out={id:k.id,version:k.version,scenario:k.scenario,variant:k.variant??Object.keys(VARIANTS[k.scenario])[0],variantLabel:variant.label,owner:k.owner,linkDown:k.linkDown,progress:progress(k,c),next:nextSteps(k,c,who),
     patient:{name:patient.name,age:patient.age,story:patient.story,profile:patient.profile},
     msgs:k.msgs.map(m=>{const st=msgStatus(m,c);return {id:m.id,kind:m.kind,title:MSG_TITLES[m.kind],from:m.from,to:m.to,sent:m.sent,linkDown:m.linkDown,attempt:m.attempt,status:st,statusText:m.kind==="request"&&st==="accepted"?"obsłużona: system przychodni odesłał kartę":m.kind==="summary"&&st==="accepted"?"włączona przez SOR do triażu":STATUS_TEXT[st]};}),
     // Network participants see the network part of the log only: what happened at the SOR is not theirs to know.
@@ -616,14 +658,14 @@ function loopView(k,now,who){
   const tasks=currentTasks(k);
   /** @param {import("../lib/care-loop.mjs").Task} t @param {boolean} withText */
   const taskOut=(t,withText)=>{const st=taskStatus(t,c);return {id:t.id,kind:t.kind,title:TASK_TITLES[t.kind],role:t.role,to:t.to,toName:t.toName,sent:t.sent,attempt:t.attempt,linkDown:t.linkDown,taken:t.taken,done:t.done,declined:t.declined,withdrawn:t.withdrawn,
-    status:st,statusText:TASK_STATUS_TEXT[st],text:withText?(t.kind==="training"?TASK_TEXT.training[k.scenario]:TASK_TEXT[t.kind]):null};};
+    status:st,statusText:TASK_STATUS_TEXT[st],text:withText?(t.kind==="training"?variant.training??TASK_TEXT.training[k.scenario]:TASK_TEXT[t.kind]):null};};
   // Everyone in the case sees where each task stands (to draw the network); the text of a task only its addressee,
   // the clinic and the supervisor. The SOR, Q, Z, W never see the clinic plan; W never anything clinical.
   out.net={dispatched:k.net.dispatched,confirmed:k.net.confirmed,all:k.net.tasks.map(t=>taskOut(t,false)),
     mine:["Q","Z","W"].includes(who)?tasks.filter(t=>t.role===who).map(t=>taskOut(t,true)):["K","N"].includes(who)?tasks.map(t=>taskOut(t,true)):[]};
   if(!["K","E"].includes(who)){
     out.patient=who==="W"?{name:patient.name}:{name:patient.name,age:patient.age};
-    delete out.scenario;
+    delete out.scenario;delete out.variant;delete out.variantLabel;
     // The volunteer is not told about the hospital stay: only the network's own milestones.
     if(who==="W"){const pr=/** @type {ReturnType<typeof progress>} */ (out.progress);out.progress={...pr,milestones:pr.milestones.filter(m=>m.id==="network"||m.id==="closed")};}
     out.msgs=[];
@@ -634,10 +676,12 @@ function loopView(k,now,who){
     recs.forEach(r=>ids.push(...r.evidence));
     const opened=ds==="read"||ds==="accepted";
     if(opened&&classification)ids.push(...classification.evidence);
-    out.clinic={metrics:brief(metrics),
-      plan:{version:handedBack?2:1,recs,basis:handedBack?"Przeliczony po przejęciu karty z SOR: raport CGM i epizod.":"Na podstawie raportu CGM z 14 dni."},
+    out.clinic={metrics:variant.newOnset?null:brief(metrics),
+      plan:{version:handedBack?2:1,recs,basis:variant.newOnset?(handedBack?"Nowy pacjent poradni: plan po rozpoznaniu, bez raportu CGM.":"Pacjent nie jest jeszcze w poradni: brak raportu CGM i planu."):handedBack?"Przeliczony po przejęciu karty z SOR: raport CGM i epizod.":"Na podstawie raportu CGM z 14 dni."},
       dischargeStatus:ds?STATUS_TEXT[ds]:null,
-      discharge:opened&&classification?{story:patient.story,discharged:k.sor.discharged,classification}:null,
+      discharge:opened&&classification?{story:patient.story,discharged:k.sor.discharged,classification,from:d&&d.kind==="zrm"?"ZRM":"SOR",
+        decision:d&&d.kind==="zrm"?DECISION_TEXT.stay:k.sor.decision?DECISION_TEXT[k.sor.decision]:null,
+        zrm:k.zrm&&k.zrm.findings?criteriaOf("zrm",k.zrm.findings,k):null}:null,
       contact:k.poz.contact};
     // The sensor reaches the clinic system only: the SOR, the network and the volunteer never get the raw stream.
     const st=sensorState(k,c),sev=k.scenario==="dka"?["attd-2019-ranges","ispad-2022-dka"]:["attd-2019-ranges"];ids.push(...sev);
@@ -647,23 +691,37 @@ function loopView(k,now,who){
     out.entries=(k.entries??[]).map(e=>{const r=/** @type {{evidence:string[]}} */ (entryResult(e.type,e.input,e.at));ids.push(...r.evidence);
       return {id:e.id,at:e.at,type:e.type,title:ENTRY_TITLES[e.type],input:e.input,result:r};}).reverse();
     out.entryFresh=ENTRY_FRESH_MIN;
-    out.scene={at:DISTRICT.trips[k.scenario].at,by:DISTRICT.trips[k.scenario].by,detected:st.detected?st.detected.at:null,arrived:k.sor.arrived};
+    out.scene={at:trip.at,by:trip.by,dest:trip.dest,route:trip.route,atName:DISTRICT.places.find(p=>p.id===trip.at)?.name??trip.at,detected:st.detected?st.detected.at:null,arrived:k.sor.arrived};
+    out.location=locationOf(k,st);
+    out.circumstances=contextOf(k);
     // Rescue supplies near the patient (lib/rescue.mjs): places and expiry dates only, never a dose. Clinic only.
-    const rescue=rescueView(now,DISTRICT.trips[k.scenario].at,DISTRICT.places);out.rescue=rescue;ids.push(...rescue.evidence);
+    const rescue=rescueView(now,trip.at,DISTRICT.places);out.rescue=rescue;ids.push(...rescue.evidence);
   }else{
     const arrived=ss==="delivered"||ss==="read"||ss==="accepted";
     const signals=arrived?triageSignals(metrics):[];
     signals.forEach(x=>ids.push(...x.evidence));
     if(classification)ids.push(...classification.evidence);
-    out.sor={arrived:k.sor.arrived,triaged:k.sor.triaged,triageWithClinicData:k.sor.triageWithClinicData,discharged:k.sor.discharged,
+    const sorOut={arrived:k.sor.arrived,triaged:k.sor.triaged,triageWithClinicData:k.sor.triageWithClinicData,discharged:k.sor.discharged,
       packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,
-      package:arrived?{metrics:brief(metrics),signals,planVersion:1}:null,classification};
+      package:arrived?{metrics:brief(metrics),signals,planVersion:1}:null,classification,
+      decision:k.sor.decision??null,decided:k.sor.decided??null,decisionText:k.sor.decision?DECISION_TEXT[k.sor.decision]:null,
+      criteria:k.sor.assessed!=null?criteriaOf("sor",k.sor.findings??null,k):null,
+      // The crew's card comes with the child: what it found on the scene and why it brought the child in.
+      zrm:k.sor.arrived!=null&&k.zrm&&k.zrm.findings?{criteria:criteriaOf("zrm",k.zrm.findings,k),decision:k.zrm.decision,decisionText:k.zrm.decision?DECISION_TEXT[k.zrm.decision]:null}:null};
+    if(sorOut.criteria)ids.push(...sorOut.criteria.evidence);
+    if(sorOut.zrm&&sorOut.zrm.criteria)ids.push(...sorOut.zrm.criteria.evidence);
+    out.sor=sorOut;
   }
-  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,evidence:evidenceBrief([...new Set(ids)])};
+  if(who==="K"&&episode.length)episode.forEach(r=>ids.push(...r.evidence));
+  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,evidence:evidenceBrief([...new Set(ids)])};
 }
 const STAGE_TEXT={
-  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a poradnia wysłała kartę do szpitala.",
-    hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
+  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a opiekun pomaga Ci według planu.",
+    scene:"Ratownicy są przy Tobie. Sprawdzają glikemię, przytomność i parametry, a potem zdecydują, czy jedziesz do szpitala.",
+    transport:"Jedziesz karetką do szpitala. Ratownicy przekażą SOR, co zbadali.",
+    hospital:"Jesteś pod opieką SOR. Lekarz zdecyduje, czy wracasz do domu, czy zostajesz w szpitalu.",admitted:"Zostajesz w szpitalu na obserwacji i leczeniu. Poradnia dostanie kartę ze szpitala.",
+    stay:"Zostajesz na miejscu z dorosłym, który Cię obserwuje. Poradnia dostanie kartę od ratowników.",
+    home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
   dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia wysłała tam kartę.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."}};
 /**
@@ -671,15 +729,23 @@ const STAGE_TEXT={
  * @param {LoopCase} k @param {ReturnType<typeof loopClock>} c @param {"M"|"C"} who @param {{name:string, age:number, story:string}} patient
  */
 function readerView(k,c,who,patient){
-  const st=sensorState(k,c),trip=DISTRICT.trips[k.scenario];
-  const stage=!st.detected?"watch":k.sor.arrived==null?"onway":k.poz.closed!=null?"closed":k.sor.discharged!=null?"home":"hospital";
+  const st=sensorState(k,c),trip=tripOf(k),variant=variantOf(k);
+  const z=k.zrm;
+  // The steps of the case in order: the child's screen never runs ahead of what was recorded.
+  const stage=k.poz.closed!=null?"closed":!st.detected&&!(z&&z.arrived!=null)?"watch":z&&z.decision==="stay"?"home":k.sor.discharged!=null?"home":k.sor.arrived!=null?"hospital":
+    z&&z.decision==="transport"?"transport":z&&z.arrived!=null?"scene":"onway";
+  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
   const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
   const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
-  if(who==="C")return {...common,patient:{name:patient.name},stageText:STAGE_TEXT[k.scenario][stage]};
+  if(who==="C")return {...common,patient:{name:patient.name},stageText:((textKey==="onway"||(variant.newOnset&&textKey==="watch"))&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])};
   const place=DISTRICT.places.find(p=>p.id===trip.at);
-  return {...common,patient:{name:patient.name,age:patient.age,story:patient.story},involved:k.scenario==="hypo",by:trip.by,at:trip.at,atName:place?place.name:trip.at,
-    detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:SITES.E,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
-    arrival:{medianMin:8,maxMin:15,source:"art. 24 ustawy o Państwowym Ratownictwie Medycznym (miasto powyżej 10 tys. mieszkańców), parametr odniesienia"}};
+  return {...common,patient:{name:patient.name,age:patient.age,story:patient.story},involved:k.scenario==="hypo",variantLabel:variant.label,location:locationOf(k,st),by:trip.by,at:trip.at,atName:place?place.name:trip.at,
+    detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:variant.siteE??SITES.E,dest:trip.dest,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
+    arrival:{medianMin:8,maxMin:15,source:"art. 24 ustawy o Państwowym Ratownictwie Medycznym (miasto powyżej 10 tys. mieszkańców), parametr odniesienia",blocked:variant.arrival??null},
+    // The crew's own part: arrival on the scene, its findings against the criteria for transport, and its decision.
+    zrm:z?{arrived:z.arrived,assessed:z.assessed,decided:z.decided,decision:z.decision,decisionText:z.decision?DECISION_TEXT[z.decision]:null,findings:z.findings,
+      criteria:criteriaOf("zrm",z.findings,k),card:(()=>{const m=k.msgs.filter(x=>x.kind==="zrm").at(-1);if(!m)return null;const ms=msgStatus(m,c);return {status:ms,statusText:STATUS_TEXT[ms]};})()}:null,
+    next:nextSteps(k,c,"M"),avpu:AVPU,causes:EPISODE_CAUSES,demoFindings:z?demoFindingsOf(k,"zrm"):null};
 }
 // AI summaries already written, per account, case and case version: pressing the button again does not pay for a second
 // call. Lost with the isolate, which only means one more call.
@@ -704,7 +770,8 @@ async function careLoop(request,u,view,db,owner,now,env){
   const step=u.pathname==="/api/loop/start"?"start":u.pathname==="/api/loop/step"?"step":null;
   if(!step)return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
-  if(who==="M"||who==="C")return error("Widok ZRM i widok pacjenta tylko odczytują sprawę.",403);
+  if(who==="C")return error("Widok pacjenta tylko odczytuje sprawę.",403);
+  if(who==="M"&&step==="start")return error("Zespół ZRM nie rozpoczyna sprawy; zapisuje tylko swoje kroki na miejscu.",403);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
     return error("Niedozwolone źródło żądania.",403);
   const body=await request.text();
@@ -714,8 +781,8 @@ async function careLoop(request,u,view,db,owner,now,env){
   if(!args||typeof args!=="object"||Array.isArray(args))return error("Nieprawidłowe żądanie.",400);
   if(args.role!==who)return error("Rola w żądaniu nie zgadza się z widokiem.",403);
   const {raw,kase}=await read();
-  const next=step==="start"?newCase(crypto.randomUUID(),args.scenario,now):
-    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down,task:args.task,entry:args.entry,points:loopPoints(now)},assessLabs,entryResult);
+  const next=step==="start"?newCase(crypto.randomUUID(),args.scenario,now,args.variant):
+    act(kase,c,{who,step:String(args.step),version:args.version,labs:args.labs,result:args.result,down:args.down,task:args.task,entry:args.entry,findings:args.findings,points:loopPoints(now)},assessLabs,entryResult,checkFindings);
   if(next===kase)return json(loopView(kase,now,who));
   await db.prepare("INSERT INTO loop(owner,state) VALUES(?,?) ON CONFLICT(owner) DO NOTHING").bind(owner,"null").run();
   const done=await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(next),owner,raw).run();
@@ -741,9 +808,9 @@ async function sorSummaryRoute(request,u,who,read,c,owner,env){
   if(hit)return json(hit);
   const s=k.msgs.filter(m=>m.kind==="summary").at(-1),ss=s?msgStatus(s,c):null;
   const d=k.msgs.filter(m=>m.kind==="discharge").at(-1),ds=d?msgStatus(d,c):null;
-  const facts=summaryFacts({k,sensor:sensorState(k,c),patient:PATIENTS[k.scenario],packageArrived:ss==="delivered"||ss==="read"||ss==="accepted",
+  const facts=summaryFacts({k,sensor:sensorState(k,c),patient:patientOf(k),packageArrived:ss==="delivered"||ss==="read"||ss==="accepted",
     packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,classification:k.sor.labs?assessLabs(k.sor.labs,k.scenario):null,
-    trip:DISTRICT.trips[k.scenario],dischargeStatus:ds?STATUS_TEXT[ds]:null});
+    trip:tripOf(k),dischargeStatus:ds?STATUS_TEXT[ds]:null});
   const out={...await sorSummary(facts,env,/** @type {import("../lib/sor-summary.mjs").FetchFn} */ (/** @type {unknown} */ (fetch))),caseVersion:k.version,generatedAt:c.now};
   if(out.source==="ai"){if(SUMMARIES.size>200)SUMMARIES.clear();SUMMARIES.set(key,out);}
   return json(out);
