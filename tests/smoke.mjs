@@ -1123,10 +1123,12 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.equal((await call('/razem',{who:null})).status,401);
  assert.equal((await call('/razem',{method:'POST',body:{}})).status,405);
  const html=(await call('/')).payload;
- assert.match(html,/<p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="\/razem">Wszystkie role na jednym ekranie<\/a>/);
+ // The shared top bar (lib/site-nav.mjs) leads to /razem from the "Więcej" menu; nothing else on the page lists pages.
+ assert.match(html,/<a id="navAll" href="\/razem"><b>Wszystkie role naraz<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
+ assert.doesNotMatch(html,/class="allroles"|id="allRoles"/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');
- assert.deepEqual(rule[1].split(','),['header','.intro','.tabs','.allroles','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer']);
+ assert.deepEqual(rule[1].split(','),['.gcn','header','.intro','.tabs','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer']);
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const run=async href=>{
   const root={dataset:{}};const urls=[];

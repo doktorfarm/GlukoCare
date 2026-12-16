@@ -137,8 +137,8 @@
     document.readyState === "loading" ? addEventListener("DOMContentLoaded", put) : put();
   }
 
-  // razem.html (all roles at once) exists on GitHub Pages, not in the Claude artifact, which serves one page.
-  if (window.claude) addEventListener("DOMContentLoaded", () => { document.getElementById("allRolesNote")?.remove(); document.getElementById("twoSystemsNote")?.remove(); });
+  // The top bar leads to other pages of GitHub Pages; the Claude artifact serves one page, so the bar goes there.
+  if (window.claude) addEventListener("DOMContentLoaded", () => { document.querySelector(".gcn")?.remove(); });
   // A shared room joins accounts of one server; here the server runs in this page for one viewer, so there is none.
   addEventListener("DOMContentLoaded", () => document.getElementById("roomCard")?.remove());
 

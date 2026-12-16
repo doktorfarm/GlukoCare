@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -96,10 +96,9 @@ const SCENARIOS={
   // column, A takes it there, and every other column shows the same owner; framed pages have no header or tabs.
   async 'wszystkie role na jednym ekranie: alert z kolumny pacjenta do A'({open}){
     const p=await open();
-    assert.equal(await p.isVisible('#allRoles'),false,'no link on a phone');
     await p.setViewportSize({width:1440,height:900});
-    assert.equal(await p.isVisible('#allRoles'),true,'the link shows on a wide screen');
-    await p.click('#allRoles');await p.waitForURL(/\/razem$/);
+    assert.equal(await p.isVisible('#navAll'),false,'the page is under "Więcej" in the top bar');
+    await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/\/razem$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=i=>p.frames().find(f=>f.url().includes(['widok=pacjent','widok=opiekun','widok=rezerwowy','widok=dyzur'][i]));
     for(let i=0;i<4;i++)await col(i).waitForSelector('#statusCard');
@@ -209,8 +208,8 @@ const SCENARIOS={
     // A desktop window, not the phone of the other scenarios: this page is for wide screens. (In WebKit with the iPhone
     // profile stretched to 1440 px, a click inside these frames did not reach the button; cause not established.)
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
-    const p=watch(await desk.newPage(),'razem');await p.goto(base+'/');
-    await p.click('#allRoles');await p.waitForURL(/razem\.html$/);
+    const p=watch(await desk.newPage(),'razem');await p.goto(base+'/telefon.html');
+    await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/razem\.html$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=v=>p.frames().find(f=>f.url().endsWith('#'+v));
     for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector('#statusCard');
@@ -267,7 +266,7 @@ const SCENARIOS={
     assert.equal(await K.textContent('#who b'),'SOR','the lead is the SOR\'s after admission, on the other device too');
     await K.click('#link');await E.waitForFunction(()=>document.getElementById('link').textContent==='Symuluj awarię łącza');
     await E.waitForSelector('#actsE button[data-step="resend"]:not([disabled])');await E.click('#actsE button[data-step="resend"]');
-    await E.waitForFunction(()=>/Karta przekazania z przychodni/.test(document.getElementById('bodyE').textContent),null,{timeout:10000});
+    await E.waitForFunction(()=>/Karta przekazania z poradni/.test(document.getElementById('bodyE').textContent),null,{timeout:10000});
     for(const st of ['triage','assess','discharge']){await E.waitForSelector('#actsE button[data-step="'+st+'"]:not([disabled])',{timeout:10000});
      // A value typed by the SOR survives the polls (the panel is not rebuilt while nothing changed) and is what gets assessed.
      if(st==='assess'){await E.fill('#labs input[data-k="glucoseMgdl"]','450');await E.locator('#labs input[data-k="glucoseMgdl"]').blur();await E.waitForTimeout(2500);assert.equal(await E.inputValue('#labs input[data-k="glucoseMgdl"]'),'450','typed lab value kept across polls');}
@@ -276,7 +275,7 @@ const SCENARIOS={
     await K.waitForSelector('#actsK button[data-step="read"]:not([disabled])',{timeout:10000});
     assert.equal(await K.textContent('#who b'),'SOR','delivered is not taken over');
     await K.click('#actsK button[data-step="read"]');await K.waitForSelector('#actsK button[data-step="accept"]:not([disabled])');await K.click('#actsK button[data-step="accept"]');
-    await E.waitForFunction(()=>document.querySelector('#who b')?.textContent==='Przychodnia',null,{timeout:10000});
+    await E.waitForFunction(()=>document.querySelector('#who b')?.textContent==='Poradnia',null,{timeout:10000});
     await K.waitForFunction(()=>/NOWE po epizodzie/.test(document.getElementById('bodyK').textContent));
     await K.waitForSelector('#actsK button[data-step="contact-none"]:not([disabled])');await K.click('#actsK button[data-step="contact-none"]');
     await K.waitForFunction(()=>/Sprawa otwarta/.test(document.getElementById('bodyK').textContent));
@@ -296,7 +295,7 @@ const SCENARIOS={
     assert.equal(await p.getAttribute('#mStep','aria-pressed'),'true');
     await p.click('#newHypo');await p.click('#auto');
     await p.waitForSelector('#nNext:not([hidden])',{timeout:20000});
-    assert.match(await p.textContent('#nNextText'),/Następny krok: Przychodnia: wpis pomiaru z glukometru/);assert.equal(await p.getAttribute('#fGlu','data-next'),'1');
+    assert.match(await p.textContent('#nNextText'),/Następny krok: Poradnia: wpis pomiaru z glukometru/);assert.equal(await p.getAttribute('#fGlu','data-next'),'1');
     assert.equal(await p.textContent('#nStep'),'Krok 2 z 9');await p.waitForTimeout(1500);assert.match(await p.textContent('#elist'),/Brak wpisów/,'nothing sent while waiting');
     await p.click('#nNext');await p.waitForFunction(()=>/Glukometr: 48/.test(document.getElementById('elist').textContent),null,{timeout:10000});
     await p.waitForFunction(()=>/SOR: przyjmuje pacjenta/.test(document.getElementById('nNextText').textContent),null,{timeout:20000});
@@ -304,27 +303,20 @@ const SCENARIOS={
     await p.click('#nNext');await p.waitForFunction(()=>document.getElementById('nStep').textContent==='Krok 3 z 9',null,{timeout:10000});
     await p.click('#mLive');await p.click('#auto');assert.match(await p.textContent('#nLat'),/serwer odpowiada w \d+ ms/);
   },
-  // The story before the system: one screen at a time (buttons, keys, swipe, #ekran-N), the system one tap away, and
-  // the last screen starts the autopilot in the working system (?start=1).
-  async 'jak to działa: ekrany po kolei, potem działający system'({ctx,watch,base}){
-    const p=watch(await ctx.newPage(),'opowieść');await p.goto(base+'/jak-to-dziala');
-    const on=()=>p.evaluate(()=>[...document.querySelectorAll('.slide')].filter(s=>s.dataset.on==='1').map(s=>s.getAttribute('aria-label')));
-    assert.deepEqual(await on(),['Jak działa GlukoCare']);assert.equal(await p.textContent('#count'),'1 / 12');assert.equal(await p.isDisabled('#prev'),true);
-    assert.equal(await p.locator('.slide[data-on="1"] h2').isVisible(),true);assert.equal(await p.locator('.slide[data-on="0"] h2').first().isVisible(),false,'one screen at a time');
-    await p.click('#next');assert.deepEqual(await on(),['Czujnik na ramieniu']);
-    await p.waitForFunction(()=>/hipoglikemia/.test(document.getElementById('s1t').textContent),null,{timeout:20000});
-    await p.keyboard.press('ArrowRight');assert.deepEqual(await on(),['Telefon przekazuje odczyt']);await p.keyboard.press('ArrowLeft');assert.equal(await p.textContent('#count'),'2 / 12');
-    // A swipe to the left: the next screen.
-    const box=await p.locator('#deck').boundingBox();const y=box.y+box.height/2;
-    await p.mouse.move(box.x+box.width*0.8,y);await p.mouse.down();await p.mouse.move(box.x+box.width*0.2,y,{steps:5});await p.mouse.up();
-    assert.equal(await p.textContent('#count'),'3 / 12');assert.match(p.url(),/#ekran-3$/);
-    await p.goto(base+'/jak-to-dziala#ekran-5');assert.deepEqual(await on(),['Rozpoznanie: hipo czy hiper']);
-    await p.waitForFunction(()=>/48 mg\/dl · hipoglikemia 2/.test(document.getElementById('gText').textContent),null,{timeout:20000});
-    await p.locator('#dots button').last().click();assert.equal(await p.textContent('#next'),'Otwórz system ▶');
-    await p.click('#goLive');await p.waitForURL(/przychodnia-sor\?start=1$/);
-    await p.waitForFunction(()=>/Zatrzymaj odtwarzanie/.test(document.getElementById('auto').textContent),null,{timeout:20000});
-    await p.waitForFunction(()=>/Rozpoznanie systemu/.test(document.getElementById('sDet').textContent),null,{timeout:30000});
-    await p.click('#auto');await p.click('#story');await p.waitForURL(/jak-to-dziala$/);assert.equal(await p.textContent('#count'),'1 / 12');
+  // "Krok po kroku" replaced the slide story: the old address opens the dashboards in that mode; the autopilot waits for
+  // "Dalej" after each step and a narrator line says which stage the case is in; "Na żywo" lets it run on by itself.
+  async 'pokaz krok po kroku: stary adres opowieści, Dalej, potem na żywo'({ctx,watch,base}){
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'krok po kroku');await p.goto(base+'/jak-to-dziala');await p.waitForURL(/\/pulpit\?.*tempo=krok/);
+    assert.equal(await p.getAttribute('#tempoStep','aria-pressed'),'true');assert.equal(await p.isVisible('#narr'),true);
+    await p.waitForFunction(()=>!document.getElementById('next').hidden&&!document.getElementById('next').disabled,null,{timeout:30000});
+    const done=()=>p.locator('#steps li[data-done="1"]').count();const before=await done();const narr=await p.textContent('#narr');
+    assert.match(narr,/^Etap \d z 7: /,'the narrator names the stage');
+    await p.waitForTimeout(2500);assert.equal(await done(),before,'nothing moves while it waits for Dalej');assert.equal(await p.textContent('#narr'),narr);
+    await p.click('#next');await p.waitForFunction(()=>!document.getElementById('next').disabled,null,{timeout:30000});
+    await p.click('#tempoLive');assert.equal(await p.isVisible('#narr'),false);assert.equal(await p.isVisible('#next'),false);assert.doesNotMatch(p.url(),/tempo=/);
+    await p.waitForFunction(n=>document.querySelectorAll('#steps li[data-done="1"]').length>n,before,{timeout:60000});
+    await p.click('#auto');await desk.close();
   },
   // The desktop dashboards: four roles on one case, each with its own view; the crew and the child only read.
   async 'pulpity: poradnia, SOR, ZRM i pacjent na jednej sprawie'({ctx,watch,base}){
@@ -337,12 +329,12 @@ const SCENARIOS={
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
     assert.equal(await p.textContent('#mP'),'Szkoła');assert.match(await p.textContent('#mR'),/zespołu|Zespół/i);assert.match(await p.textContent('#mRs'),/przeterminowany/);
     assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#mMap .mart').count(),1,'the night map is under the markers');assert.match(await p.textContent('#mSub'),/dyspozytor/,'the subtitle says what is true now');assert.equal(await p.locator('#aM button, #dM button').count(),0,'the crew has no buttons');
-    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Pomoc już wie');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
+    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
     // The school example: the case is with the ambulance; the school's expired kit is flagged, the nearest valid one is offered.
-    await p.click('#tX');assert.equal(await p.getAttribute('#xn4','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv4'),'w drodze');
-    assert.equal(await p.textContent('#xv2'),'po terminie');assert.match(await p.textContent('#xv3'),/Zespół/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
+    await p.click('#tS');assert.equal(await p.getAttribute('#xn3','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv3'),'w drodze');
+    assert.equal(await p.textContent('#xv2'),'po terminie');assert.match(await p.textContent('#xs2'),/najbliższy ważny: Zespół/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
+    assert.equal(await p.locator('#xPipe .pn').count(),7,'seven stations, as on the landing page');assert.equal(await p.isVisible('#sFlow'),false,'details stay folded');
     assert.ok(await p.locator('#xC .comet').count()>=1,'a light pulse runs into the current card');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
-    assert.equal(await p.locator('#dX button').count(),1,'the school view has only the start button');
     await p.click('#tE');await p.waitForSelector('#aE button');assert.equal(await p.textContent('#aE button'),'Przyjmij pacjenta');
     await p.click('#tS');assert.match(await p.textContent('#sCore'),/alarm: hipoglikemia/);assert.equal(await p.getAttribute('#fs_sensor','data-on'),'1');assert.equal(await p.getAttribute('#fo_M','data-on'),'1');
     await p.click('#auto');
@@ -351,8 +343,8 @@ const SCENARIOS={
     assert.match(await p.textContent('#sHist'),/Nadzór|zamkn/);
     await p.click('#tK');assert.equal(await p.textContent('#kGl'),'Ostatni odczyt z epizodu','after discharge the last value is not shown as today\'s');assert.doesNotMatch(await p.textContent('#kGs'),/świeży/);assert.doesNotMatch(await p.textContent('#kSub'),/w drodze/);
     await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Jesteś w domu');assert.equal(await p.textContent('#rdS'),'zapis z epizodu');assert.match(await p.textContent('#cU'),/zapis z epizodu/,'an episode reading is not shown as today\'s');
-    await p.click('#tX');for(const i of [4,5,6])assert.equal(await p.getAttribute('#xn'+i,'data-s'),'done','card '+(i+1)+' done at the end');assert.match(await p.textContent('#xv6'),/^plan w\. \d+$/);
-    await p.click('#tS');await p.waitForTimeout(300);assert.ok(await p.evaluate(()=>{const c=document.getElementById('chaos'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i])n++;return n;})>1000,'the chaos-to-system picture is drawn');
+    await p.click('#tS');for(const i of [3,4,5])assert.equal(await p.getAttribute('#xn'+i,'data-s'),'done','card '+(i+1)+' done at the end');assert.match(await p.textContent('#xv5'),/^plan w\. \d+$/);
+    await p.click('#tS');await p.click('#sMore summary');await p.waitForTimeout(400);assert.ok(await p.evaluate(()=>{const c=document.getElementById('chaos'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i])n++;return n;})>1000,'the chaos-to-system picture is drawn');
     await p.click('#tE');assert.match(await p.textContent('#eC'),/poziom 3/);assert.equal(await p.locator('#eCr .crit li').count(),3);
     // The SOR summary: no key on the test server, so the template; the card keeps its size when the text arrives.
     const hgt=()=>p.evaluate(()=>document.getElementById('eSum').offsetHeight);const box0=await hgt();
@@ -368,8 +360,7 @@ const SCENARIOS={
     const base=hosted();
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'przychodnia-sor');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
-    await p.click('#twoSystems');await p.waitForURL(/jak-to-dziala\.html$/);
-    await p.click('#skip');await p.waitForURL(/przychodnia-sor\.html$/);
+    await p.click('#navMore summary');await p.click('#navTech');await p.waitForURL(/przychodnia-sor\.html$/);
     await p.click('#auto');
     await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
@@ -386,11 +377,11 @@ const SCENARIOS={
     const base=hosted();
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'pulpit.html');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
-    await p.click('#pulpity');await p.waitForURL(/pulpit\.html$/);assert.equal(await p.getAttribute('#tS','aria-selected'),'true','the centre opens first');
+    assert.equal(await p.getAttribute('#navShow','href'),'pulpit.html?start=1');await p.goto(base+'/pulpit.html');assert.equal(await p.getAttribute('#tS','aria-selected'),'true','the centre opens first');
     await p.click('#newDka');await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
     await p.click('#tM');await p.waitForFunction(()=>!document.getElementById('mBan').hidden,null,{timeout:10000});
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
-    assert.equal(await p.getAttribute('#story','href'),'jak-to-dziala.html');assert.equal(await p.getAttribute('#classic','href'),'przychodnia-sor.html');
+    assert.equal(await p.getAttribute('#navStart','href'),'./');assert.equal(await p.getAttribute('#navTech','href'),'przychodnia-sor.html');assert.equal(await p.getAttribute('#navPhone','href'),'telefon.html');
     await p.waitForTimeout(3000);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');
     // After the scroll check: clicking the summary button scrolls it into view, which is the test's own scroll.
     await p.click('#tE');await p.waitForFunction(()=>!document.getElementById('eSumBtn').disabled,null,{timeout:10000});await p.click('#eSumBtn');
@@ -401,8 +392,11 @@ const SCENARIOS={
   async 'wersja hostowana (Pages): strona startowa prowadzi do pulpitów'({ctx,watch}){
     const base=hosted();
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
-    const p=watch(await desk.newPage(),'start.html');await p.goto(base+'/');
-    await p.click('#landing');await p.waitForURL(/start\.html$/);
+    // The address in every e-mail opens the landing page; old links (start.html, the phone app by #hash) still work.
+    const p=watch(await desk.newPage(),'index.html');await p.goto(base+'/start.html');await p.waitForURL(base+'/');
+    const old=watch(await desk.newPage(),'stary link');await old.goto(base+'/#opiekun');await old.waitForURL(/telefon\.html#opiekun$/);await old.waitForSelector('#statusCard');await old.close();
+    await p.goto(base+'/jak-to-dziala.html');await p.waitForURL(/pulpit\.html\?.*tempo=krok/);
+    await p.goto(base+'/');assert.match(await p.locator('h1').first().textContent(),/Nowa era\s*szybkiej pomocy\./);
     await p.waitForTimeout(1500);
     // With WebGL the Three.js scene draws the devices; without it the HTML devices turn instead.
     const gl=await p.evaluate(()=>!!(window.__landing&&window.__landing.gl));
@@ -417,8 +411,8 @@ const SCENARIOS={
     await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(600);
     await p.click('#enter');await p.waitForURL(/pulpit\.html\?start=1$/);
     await p.waitForFunction(()=>document.getElementById('auto').dataset.on==='1',null,{timeout:15000});
-    assert.equal(await p.getAttribute('#home','href'),'start.html','the dashboards lead back');
-    await p.goto(base+'/start.html');await p.click('a[href="pulpit.html?rola=zrm&start=1"]');await p.waitForURL(/rola=zrm/);
+    assert.equal(await p.getAttribute('#navStart','href'),'./','the dashboards lead back');
+    await p.goto(base+'/');await p.click('a[href="pulpit.html?rola=zrm&start=1"]');await p.waitForURL(/rola=zrm/);
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true','the crew card opens the ZRM dashboard');
     await desk.close();
   },
@@ -447,7 +441,7 @@ for(const engine of wanted){
     // A fresh server per scenario: the demo state is one account, so scenarios must not inherit each other's state.
     const child=await server(port++);ran++;
     try{await scenario(engine,'http://127.0.0.1:'+(port-1),title,run,child);}
-    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,4).join(' / ')+(process.env.DEBUG?e.stack:''));}
+    catch(e){failed++;console.log('  FAIL '+e.message.split('\n').slice(0,14).join(' / ')+(process.env.DEBUG?e.stack:''));}
     finally{if(child.exitCode===null&&child.signalCode===null)child.kill();}
   }
 }

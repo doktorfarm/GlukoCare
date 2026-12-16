@@ -17,22 +17,30 @@ Dokument dla osoby, która chce pokazać system albo go wdrożyć, bez znajomoś
 
 Wersja pokazowa działa już teraz na GitHub Pages, bez logowania. Każdy, kto zna adres, może ją otworzyć (dane są fikcyjne).
 
+Jedna główna ścieżka: **Start → Pokaz → zakładki ról**. Ten adres wysyłaj w mailu:
+
 | Co | Adres |
 |---|---|
-| Strona startowa | https://doktorfarm.github.io/GlukoCare/start.html |
-| Pulpity ról (ekran komputera) | https://doktorfarm.github.io/GlukoCare/pulpit.html |
-| Pulpity z automatycznym odtworzeniem sprawy | https://doktorfarm.github.io/GlukoCare/pulpit.html?start=1 |
+| Strona startowa (adres do maila) | https://doktorfarm.github.io/GlukoCare/ |
+| Pokaz: pulpity ról z automatycznym odtworzeniem sprawy | https://doktorfarm.github.io/GlukoCare/pulpit.html?start=1 |
+| Pokaz krok po kroku (sprawa czeka na „Dalej”) | https://doktorfarm.github.io/GlukoCare/pulpit.html?start=1&tempo=krok |
+
+Pozostałe strony są w menu **Więcej** na górnym pasku każdej strony:
+
+| Co | Adres |
+|---|---|
 | Widok techniczny: poradnia i SOR | https://doktorfarm.github.io/GlukoCare/przychodnia-sor.html |
-| Aplikacja telefonu: pacjent, opiekunowie, dyżur | https://doktorfarm.github.io/GlukoCare/index.html |
+| Aplikacja telefonu: pacjent, opiekunowie, dyżur | https://doktorfarm.github.io/GlukoCare/telefon.html |
 | Wszystkie role telefonu obok siebie | https://doktorfarm.github.io/GlukoCare/razem.html |
-| Opowieść w pojedynczych ekranach | https://doktorfarm.github.io/GlukoCare/jak-to-dziala.html |
+
+Stare adresy dalej działają: `start.html` prowadzi na stronę startową, `jak-to-dziala.html` na pokaz krok po kroku, a stary link do aplikacji z `#opiekun` (albo innym widokiem) na `telefon.html`.
 
 Najlepiej działa w Chrome, Edge albo Safari na komputerze z ekranem od 1280 px szerokości. Na GitHub Pages stan sprawy jest zapisany w pamięci przeglądarki: widzą go inne karty tej samej przeglądarki, ale nie inne urządzenia. Wspólny stan na kilku telefonach daje dopiero wdrożenie na Cloudflare (część 2).
 
 ### Strona startowa
 
 1. Otwórz stronę startową i przewijaj w dół. Kamera przelatuje przez czytnik CGM oraz monitory poradni i SOR. Wszystkie trzy ekrany pokazują tę samą sprawę w tej samej chwili.
-2. Dalej są kolejno: zegar „Każda minuta się liczy”, droga sprawy (czujnik, rodzic i opiekun, glukagon, 112 i karetka, SOR, poradnia, szkoła), role i wyniki modelu badawczego z zastrzeżeniami.
+2. Dalej są kolejno: zegar „Każda minuta się liczy”, siedem stacji sprawy (czujnik, rodzic i opiekun, glukagon, 112 i karetka, SOR, poradnia, szkoła), pięć pulpitów ról i wyniki modelu badawczego z zastrzeżeniami.
 3. Na dole wybierz:
    - **Wejdź do systemu i odtwórz sprawę**: otwiera pulpity i sam odtwarza sprawę od alarmu do zamknięcia;
    - **Wejdź do systemu**: otwiera pulpity bez odtwarzania;
@@ -46,22 +54,20 @@ Na górze pulpitu są zakładki. Każda rola widzi tę samą sprawę, ale tylko 
 
 | Zakładka | Co pokazuje |
 |---|---|
-| **Centrum systemu** | Przepływ: źródła danych, rdzeń systemu, role. Graf powiązań i historia sprawy. Dobry początek pokazu. |
+| **Centrum systemu** | Siedem stacji sprawy ze szkoły we Wrzeszczu (czujnik, alarm, glukagon, 112 i karetka, SOR, poradnia, szkoła) i cztery liczniki. Przepływ danych, graf powiązań, progi i historia są zwinięte pod „Szczegóły systemu”. Dobry początek pokazu. |
 | **Poradnia** | Monitor poradni diabetologicznej: odczyty czujnika, wykres glikemii, rozpoznanie (hipoglikemia poziomu 1 lub 2, glikemia powyżej zakresu), karta przekazania do SOR. Tylko poradnia widzi surowe odczyty. |
 | **SOR** | Monitor SOR: przyjęcie, prośba o kartę z poradni, triaż z danymi poradni albo bez nich, wypis. |
 | **ZRM** | Nocna mapa schematu dzielnicy z trasą karetki. To schemat, nie GPS. Karetkę wysyła dyspozytor 112, poza systemem. |
 | **Pacjent** | Czytnik CGM: aktualna glikemia, trend, informacja, czy odczyt jest świeży czy stary. |
-| **Szkoła** | Droga sprawy przez placówki: szkoła, poradnia, glukagon, ZRM, SOR, szpital i szkolenie w szkole. |
 
 Przyciski na pulpicie:
 
 - **▶ Odtwórz przebieg**: system sam naciska kolejne kroki sprawy, tak jak zrobiłby to człowiek. Można w tym czasie przełączać zakładki.
 - **Nowa sprawa: hipoglikemia** albo **Nowa sprawa: kwasica**: zaczyna nową sprawę od zera.
-- **Rozpocznij sprawę w szkole** (zakładka Szkoła): sprawa zaczyna się od zdarzenia w szkole.
-- **Widok techniczny**: przechodzi do widoku technicznego tej samej sprawy.
-- **Start**: wraca na stronę startową. **Jak to działa**: opowieść w pojedynczych ekranach.
+- **Na żywo / Krok po kroku**: w trybie „Krok po kroku” odtwarzanie czeka po każdym kroku na przycisk **Dalej ▶**, a linia pod etapami mówi, na którym etapie jest sprawa. To zastępuje dawną opowieść w pojedynczych ekranach.
+- Górny pasek: **Start** wraca na stronę startową, **Więcej** otwiera widok techniczny, aplikację na telefon i wszystkie role naraz.
 
-Konkretną zakładkę można otworzyć adresem, na przykład `pulpit.html?rola=sor`. Dostępne nazwy: `centrum`, `poradnia`, `sor`, `zrm`, `pacjent`, `szkola`. Dopisek `&start=1` od razu odtwarza sprawę.
+Konkretną zakładkę można otworzyć adresem, na przykład `pulpit.html?rola=sor`. Dostępne nazwy: `centrum`, `poradnia`, `sor`, `zrm`, `pacjent` (stara nazwa `szkola` otwiera Centrum). Dopisek `&start=1` od razu odtwarza sprawę, a `&tempo=krok` włącza tryb krok po kroku.
 
 ### Jak czytać stany sprawy
 
@@ -88,14 +94,14 @@ Jeden system na jednym urządzeniu: `?system=przychodnia` albo `?system=sor`.
 
 ### Aplikacja telefonu (pacjent, opiekun A, opiekun B, dyżur demo)
 
-Strona `index.html` to widok telefonu. Zakładki u góry przełączają rolę: Pacjent, Opiekun A, Opiekun B, Dyżur demo (i Badacz, który nie widzi odczytów).
+Strona `telefon.html` (menu **Więcej → Aplikacja na telefon**) to widok telefonu. Zakładki u góry przełączają rolę: Pacjent, Opiekun A, Opiekun B, Dyżur demo (i Badacz, który nie widzi odczytów).
 
 1. W widoku pacjenta kliknij **Uruchom symulację** albo w **Trybie pokazu** wybierz gotowy scenariusz, na przykład „Eskalacja do dyżuru” albo „Dyżur bez kontaktu”.
 2. Przełącz się na opiekuna A, B albo dyżur i reaguj na alert.
 3. Pod alertem karta **Przebieg sprawy** pokazuje kroki z godzinami. Przycisk „Drukuj albo zapisz jako PDF” drukuje tylko tę kartę.
 4. Przyciski **Symuluj utratę sensora** i **Symuluj brak serwera (8 s)** pokazują różnicę między utratą danych z czujnika a chwilowym brakiem połączenia.
 
-Strona `razem.html` pokazuje wszystkie cztery role obok siebie, na jednej symulacji. Scenariusz uruchamia się w kolumnie „Pacjent”.
+Strona `razem.html` (menu **Więcej → Wszystkie role naraz**) pokazuje wszystkie cztery role obok siebie, na jednej symulacji. Scenariusz uruchamia się w kolumnie „Pacjent”.
 
 ## Część 2. Wdrożenie na Cloudflare krok po kroku
 
@@ -189,7 +195,7 @@ Uruchomienie z czerwonym wynikiem na kroku sprawdzania ustawień niczego nie zmi
 2. Cloudflare poprosi o adres e-mail i wyśle kod. Po wpisaniu kodu otworzy się strona startowa.
 3. Wejście z adresu spoza listy z kroku 4 kończy się odmową. Tak ma być.
 
-Te same strony co na GitHub Pages, ale bez `.html`: `/start`, `/pulpit`, `/przychodnia-sor`, `/razem`, `/` (aplikacja telefonu). Wylogowanie: `/cdn-cgi/access/logout`.
+Te same strony co na GitHub Pages, ale bez `.html`: `/start`, `/pulpit`, `/przychodnia-sor`, `/razem`, `/` (aplikacja telefonu). Stary adres `/jak-to-dziala` prowadzi na `/pulpit?start=1&tempo=krok`. Wylogowanie: `/cdn-cgi/access/logout`.
 
 ### Ważne po wdrożeniu
 

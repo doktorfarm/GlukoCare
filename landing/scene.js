@@ -7,7 +7,7 @@
 //   state forward. All three screens are painted from that one state in the same frame, so they never disagree: the
 //   same rule the dashboards follow with the server's case version.
 // - "Każda minuta się liczy": a watch dial (10 minutes) whose hand, ticks and digital counter follow the scroll.
-// - One sentence lights word by word; sections, figures and the model bars come in with GSAP.
+// - Sections, figures and the model bars come in with GSAP.
 // - No WebGL, or prefers-reduced-motion: the HTML devices stay (html.nogl), the clock and texts are static.
 // Fictional data only; no network, no storage.
 
@@ -238,19 +238,9 @@ function reveals() {
   gsap.utils.toArray(".role").forEach((el, i) => gsap.from(el, { y: 50, opacity: 0, rotateX: -14, duration: 1.1, ease: "expo.out", delay: (i % 3) * .08, scrollTrigger: { trigger: el, start: "top 92%", once: true } }));
   gsap.utils.toArray("b[data-to]").forEach((b) => { const o = { v: 0 }, to = +b.getAttribute("data-to"); gsap.to(o, { v: to, duration: 1.6, ease: "power3.out", onUpdate() { b.textContent = String(Math.round(o.v)); }, scrollTrigger: { trigger: b, start: "top 92%", once: true } }); });
   gsap.utils.toArray(".bar .fi").forEach((f, i) => gsap.from(f, { scaleX: 0, transformOrigin: "left", duration: 1.6, ease: "expo.out", delay: .2 + i * .2, scrollTrigger: { trigger: f, start: "top 92%", once: true } }));
-  gsap.from(".agel .a1", { scaleX: 0, transformOrigin: "left", duration: 1.6, ease: "expo.out", scrollTrigger: { trigger: ".agel", start: "top 88%", once: true } });
-  gsap.from(".agel .a2", { scaleX: 0, transformOrigin: "left", duration: 1.8, delay: .8, ease: "expo.out", scrollTrigger: { trigger: ".agel", start: "top 88%", once: true } });
   gsap.from(".hero .w", { yPercent: 60, opacity: 0, filter: "blur(12px)", duration: 1.3, ease: "expo.out", stagger: .12, delay: .1 });
   gsap.from(".hero .fade", { y: 24, opacity: 0, duration: 1.2, ease: "expo.out", stagger: .12, delay: .7 });
 }
-function sentence() {
-  const big = $("big"), sec = $("zdanie"); if (!big) return;
-  const t = big.textContent; big.textContent = ""; const words = [];
-  t.split(" ").forEach((w) => { const s = document.createElement("span"); s.textContent = w; if (/^(od|razu|potwierdzi|pomocy\.)$/.test(w)) s.className = "hl"; big.append(s, document.createTextNode(" ")); words.push(s); });
-  if (reduced) { words.forEach((w) => w.classList.add("lit")); return; }
-  ScrollTrigger.create({ trigger: sec, start: "top top", end: "bottom bottom", scrub: true, onUpdate(self) { const n = Math.round(Math.min(1, self.progress * 1.2) * words.length); words.forEach((w, i) => w.classList.toggle("lit", i < n)); } });
-}
-
 // ---------------------------------------------------------------- the case line (seven stations, a moving pulse)
 function caseLine() {
   const ST = [["Czujnik i model", "okno 30 min", "Czujnik CGM mierzy stężenie glukozy co 5 minut. Model wypatruje spadku w najbliższych 30 minutach."],
@@ -296,6 +286,6 @@ if (three) {
     opening();
   }
 } else { root.classList.add("nogl"); fallbackReader(); }
-watch(); sentence(); caseLine(); reveals();
+watch(); caseLine(); reveals();
 addEventListener("load", () => ScrollTrigger.refresh());
 window.__landing = { gl: !!three, state: S };
