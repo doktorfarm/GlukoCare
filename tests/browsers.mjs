@@ -373,7 +373,18 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'start.html');await p.goto(base+'/');
     await p.click('#landing');await p.waitForURL(/start\.html$/);
-    await p.waitForTimeout(1500);assert.ok(await p.evaluate(()=>document.querySelector('.rig')&&getComputedStyle(document.querySelector('.rig')).transform!=='none'),'the 3D stage turns');
+    await p.waitForTimeout(1500);
+    // With WebGL the Three.js scene draws the devices; without it the HTML devices turn instead.
+    const gl=await p.evaluate(()=>!!(window.__landing&&window.__landing.gl));
+    if(gl){assert.equal(await p.evaluate(()=>getComputedStyle(document.getElementById('gl')).display),'block');
+      await p.evaluate(()=>scrollTo(0,document.getElementById('top').offsetHeight*.42));await p.waitForFunction(()=>window.__landing.state.phase>=2,null,{timeout:15000});
+      assert.match(await p.textContent('#chap li.on'),/Poradnia widzi to samo|SOR dostaje/,'the caption follows the one case state');
+      await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(800);}
+    else assert.ok(await p.evaluate(()=>getComputedStyle(document.querySelector('.rig')).transform!=='none'),'the HTML devices turn');
+    const W=await p.evaluate(()=>{const t=document.getElementById('czas');scrollTo(0,t.offsetTop+(t.offsetHeight-innerHeight)*.5);return 0;});
+    await p.waitForFunction(()=>document.getElementById('clock').textContent!=='0:00',null,{timeout:10000});
+    assert.match(await p.textContent('#steps li.on b'),/min/,'the watch lights the step it has reached');
+    await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(600);
     await p.click('#enter');await p.waitForURL(/pulpit\.html\?start=1$/);
     await p.waitForFunction(()=>document.getElementById('auto').dataset.on==='1',null,{timeout:15000});
     assert.equal(await p.getAttribute('#home','href'),'start.html','the dashboards lead back');

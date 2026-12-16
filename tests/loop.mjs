@@ -16,6 +16,7 @@ import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
 import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
 import {LANDING_PAGE} from '../lib/landing.mjs';
+import {LANDING_SCENE} from '../lib/landing-scene.mjs';
 import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
@@ -357,7 +358,7 @@ assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:
 // and it says the model is a retrospective test, not a clinical tool.
 const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
-const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);
+const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
 assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
 for(const r of ['centrum','poradnia','sor','zrm','pacjent','szkola'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
