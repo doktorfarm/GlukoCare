@@ -271,7 +271,7 @@ W demo moderację robią jawne reguły (`lib/chat.mjs`, `moderate`), bez modelu 
 - dane kontaktowe (telefon, e-mail, link, adres) są blokowane i nie wychodzą;
 - porady o leczeniu, propozycje spotkań, możliwe nękanie i sygnały złego nastroju czekają na decyzję moderatora z zespołu.
 
-Model (F2) można później dodać przed regułami, nigdy zamiast nich. Rodzice widzą w kanale „Ola i zespół” i w grupie tylko liczbę wiadomości, nie treść; to ustawienie domyślne do decyzji (rozdział 9, punkt 6).
+Model (F2) można później dodać przed regułami, nigdy zamiast nich. Rodzice widzą w kanale „Pacjent i zespół” i w grupie tylko liczbę wiadomości, nie treść; to ustawienie domyślne do decyzji (rozdział 9, punkt 6).
 
 Kanały i kto może pisać:
 

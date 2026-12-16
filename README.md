@@ -6,6 +6,22 @@ Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
 - rozdzielone dostarczenie, przejęcie, próba kontaktu oraz wynik;
 - testy automatyczne i migracje SQLite.
 
+### Strona startowa i pulpity (nowy wygląd)
+- **Strona startowa** (`/start`): przelot kamery 3D przez czytnik CGM i dwa monitory LCD (poradnia, SOR), sterowany przewijaniem (Three.js i GSAP, dołączone do strony, bez zewnętrznych skryptów). Wszystkie trzy ekrany rysuje jeden stan sprawy w tej samej klatce. Dalej zegar „Każda minuta się liczy”, droga sprawy, role i wyniki modelu z zastrzeżeniami.
+
+  ![Strona startowa 3D](docs/media/start-3d.gif)
+- **Pulpity ról** (`/pulpit`, `?rola=centrum|poradnia|sor|zrm|pacjent|szkola`, `?start=1` odtwarza sprawę): każda rola widzi tę samą sprawę przez własny widok serwera. Poradnia i SOR na monitorach LCD, ZRM z nocną mapą schematu dzielnicy (bez GPS), pacjent z czytnikiem, szkoła jako droga sprawy przez placówki. Dane fikcyjne: „Osoba, 12 lat”.
+
+  ![Pulpity: poradnia, SOR, ZRM, pacjent, szkoła](docs/media/pulpity.gif)
+
+  | Centrum | Poradnia | SOR |
+  |---|---|---|
+  | ![Centrum](docs/media/pulpit-centrum.jpg) | ![Poradnia](docs/media/pulpit-poradnia.jpg) | ![SOR](docs/media/pulpit-sor.jpg) |
+  | **ZRM** | **Pacjent** | **Szkoła** |
+  | ![ZRM](docs/media/pulpit-zrm.jpg) | ![Pacjent](docs/media/pulpit-pacjent.jpg) | ![Szkoła](docs/media/pulpit-szkola.jpg) |
+
+Zrzuty poniżej, w opisie strony `/przychodnia-sor`, to **widok techniczny** (link „Widok techniczny” na pulpicie): ten sam serwer i ta sama sprawa, bez grafiki pulpitów.
+
 ### Co można pokazać
 - **Tryb pokazu** (widok pacjenta): gotowe scenariusze odtwarzane jednym kliknięciem, w tym „Eskalacja do dyżuru” — A i B nie nawiązują kontaktu, dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt (co nie jest potwierdzeniem udzielenia pomocy) — oraz „Dyżur bez kontaktu”, po którym sprawa zostaje otwarta i dyżur może przygotować symulowane zgłoszenie do ZRM.
 - **Tryb ręczny**: „Uruchom symulację” i reagowanie z widoków A, B oraz dyżuru demo.
@@ -18,22 +34,20 @@ Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
   - Wysłanie ≠ dostarczenie ≠ odczyt ≠ przejęcie; brak kontaktu zostawia sprawę otwartą, a kontakt nie jest dowodem udzielenia pomocy. Krok wysłany na starszej wersji sprawy dostaje 409, więc spóźnione kliknięcie nie cofnie prowadzenia. Awaria łącza: wiadomość po czasie oczekiwania jest „nie dostarczona”, przywrócenie łącza jej nie dostarcza, trzeba wysłać ponownie. Czasy (1,8 s dostarczenie, 5 s oczekiwanie) to parametry pokazu.
   - **Ilustracja „Jak to działa”** na górze strony: narysowany czujnik na ramieniu, telefon, system przychodni i ikony SOR, przychodni, sieci opieki, ZRM, domu i wolontariuszy. Połączenia płyną i zapalają się według stanu bieżącej sprawy; pod ilustracją jest działający system.
 
-  ![Ilustracja przepływu](docs/media/ilustracja.gif)
   - **Narrator „co się teraz dzieje” i tempo „dwa w jednym”**: przyklejony pasek nad ilustracją mówi prostym językiem, który z 9 kroków trwa (czujnik → rozpoznanie → SOR → triaż → ocena → wypis → przejęcie przez przychodnię → sieć opieki → zamknięcie), a ilustracja obrysowuje bieżące miejsce („TERAZ”). *Czas rzeczywisty* pokazuje zegar sprawy i zmierzone w przeglądarce czasy odpowiedzi serwera i zapisu kroku (ms); 1,8 s przesyłki między systemami jest nazwane wprost parametrem pokazu. *Krok po kroku* (`?tempo=krok`): autopilot przed każdym krokiem pisze, co zrobi, obrysowuje przycisk albo formularz i czeka na „Dalej”; po kliknięciu czyta stan ponownie i wysyła krok tylko, jeśli nadal pasuje.
   - **Wpisy ręczne w systemie przychodni** (widok `K`): glikemia z glukometru (kategoria według progów `lib/cgm-metrics.mjs`; pomiar sprzed ponad 15 minut, parametr pokazu, oznaczony jako stary odczyt), rozpoznanie do sprawdzenia (hipoglikemia: poziomy ATTD/ISPAD, poziom 3 to zdarzenie wymagające pomocy; kwasica: kryteria i postać ISPAD 2022 z `lib/ebm.mjs`), posiłek w WW i WBT (`mealExchanges` z `lib/diabetes-calc.mjs`, gotowe posiłki z wartościami przykładowymi). Każdy wynik ma źródło. Żaden wpis nie daje dawki insuliny. Wartości widzi tylko przychodnia; wspólny przebieg mówi tylko, że wpis powstał. Autopilot potwierdza alarm glukometrem i po powrocie do domu wpisuje obiad.
 
-  ![Krok po kroku z objaśnieniem](docs/media/krok-po-kroku.png)
-  ![Wpisy ręczne](docs/media/wpisy.png)
+  ![Krok po kroku z objaśnieniem (widok techniczny)](docs/media/krok-po-kroku.png)
+  ![Wpisy ręczne (widok techniczny)](docs/media/wpisy.png)
   - **Czujnik → system → rozpoznanie** (początek każdej sprawy): fikcyjny czujnik CGM wysyła odczyt co 5 minut (w pokazie co 0,7 s) przez telefon pacjenta do systemu przychodni. System rozpoznaje kategorię według progów z `lib/cgm-metrics.mjs` (ATTD 2019 / ISPAD 2022): hipoglikemia poziomu 1 (<70) i 2 (<54), powyżej zakresu (>180) i bardzo wysoka (>250, „sprawdź ketony”). Poziomu 3 i kwasicy czujnik nie rozpoznaje; mówi to wprost. Rozpoznanie powstaje tylko ze świeżego odczytu; „Symuluj utratę sygnału czujnika” zostawia ostatni odczyt, który po chwili jest oznaczony jako nieaktualny, a przerwa nie jest dopisywana. To nie jest awaria serwera. Surowe odczyty dostaje tylko system przychodni; SOR, sieć opieki i wolontariusz ich nie widzą.
   - **Mapa dzielnicy** (`lib/district.mjs`): schemat wzorowany na Gdańsku-Wrzeszczu (aleja, linia SKM, park) z fikcyjnymi placówkami: dom, szkoła, poradnia, SOR, stacja ZRM, punkty POZ, zespoły, wolontariusze, nadzór. Na mapie płyną odczyty czujnika do poradni, jedzie karetka (decyzja dyspozytora, poza systemem) albo rodzice, krążą wiadomości poradnia ⇄ SOR i zadania sieci opieki. Bez GPS i prawdziwych adresów.
 
-  ![Czujnik, rozpoznanie i mapa dzielnicy](docs/media/czujnik-mapa.gif)
+  ![Mapa dzielnicy na pulpicie ZRM](docs/media/pulpit-zrm.jpg)
   - **Sieć opieki przychodni**: po przejęciu wypisu przychodnia wysyła zadania: wizyta kontrolna do najbliższego otwartego punktu POZ fikcyjnego miasta (te same punkty i godziny co mapa ZRM w `lib/zrm.mjs`), ćwiczenie dla zespołu przeszkolonych opiekunów (po ciężkiej hipoglikemii: glukagon w szkole; po DKA: dni choroby i ketony) i wsparcie organizacyjne dla wolontariusza. Zadanie ma osobne stany: wysłane, dostarczone, przyjęte, wykonane albo odrzucone. Gdy nikt go nie przyjmie w czasie (7 s, parametr pokazu), czeka na nadzór; tylko nadzór przekazuje je dalej, a spóźniona odpowiedź poprzedniego wykonawcy jest odrzucana. Wolontariusz nie dostaje danych medycznych ani informacji o SOR. Pętlę zamyka przychodnia po kontakcie z rodziną i po potwierdzeniu nadzoru. Każda rola ma swój widok (`?system=punkt`, `zespol`, `wolontariusz`, `nadzor`). Mapa powiązań pokazuje poradnię w środku, w pierwszym kręgu nadzór i zespoły opiekunów, w drugim punkty POZ i wolontariuszy; filtr „tylko aktywne” przygasza uczestników bez zadania, a „Historia połączeń” odtwarza mapę z wybranej chwili na podstawie zapisanych czasów zadań (podgląd, przyciski działają na stanie bieżącym).
 
-  ![Mapa powiązań sieci opieki](docs/media/siec-opieki.png)
+  ![Mapa powiązań sieci opieki (widok techniczny)](docs/media/siec-opieki.png)
   - **EBM** (`lib/ebm.mjs`): rekomendacje z raportu CGM względem celów ISPAD 2022, sygnały dla triażu, klasyfikacja DKA według kryteriów ISPAD 2022 (pełny tekst, stopień C przy kryteriach) i poziomów hipoglikemii, zalecenia po epizodzie. Każda pozycja ma rozwijane źródło z rejestru (`lib/evidence.mjs`): cytowanie, DOI, rodzaj dowodu, stopień (tylko gdy widziany w źródle) i pewność odczytu. Bez dawek, płynów, zleceń i kategorii triażu; decyzja należy do człowieka.
 
-![Przychodnia i SOR: cały przebieg](docs/media/przychodnia-sor.gif)
 - **Wynik dyżuru po terminie**: po zapisanej próbie kontaktu dyżur może podać wynik także po upływie czasu; taki wynik jest zawsze oznaczony „po terminie”, a w historii zostaje wiersz o braku wyniku w terminie.
 
 Czasy w demo (np. 10 s na reakcję A, 20 s na krok dyżuru) są wyłącznie parametrami pokazu, nie zasadami klinicznymi.

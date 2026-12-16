@@ -14,6 +14,9 @@ import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {STORY_PAGE,STORY_SCRIPT_MARK,STORY_SCREENS} from '../lib/story.mjs';
+import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
+import {LANDING_PAGE} from '../lib/landing.mjs';
+import {LANDING_SCENE} from '../lib/landing-scene.mjs';
 import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
 const known=new Set(EVIDENCE.map(e=>e.id));
@@ -293,6 +296,22 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   for(const v of ['E','Q','Z','W','N']){const x=await call('/api/loop',{view:v,who});assert.equal(x.j.case.rescue,undefined,v+' does not see the stock');}
   const log=(await call('/api/loop',{view:'E',who})).j.case.log.filter(l=>/wpis ręczny/.test(l.what));
   assert.equal(log.length,kinds.length+5);assert.ok(log.every(l=>!/\d/.test(l.what)),'the shared log names the entry, not its values');
+  // The ambulance crew (M) and the child (C) only read, each the little that is theirs (desktop dashboards, lib/desk.mjs).
+  const m=(await call('/api/loop',{view:'M',who})).j;assert.equal(m.network,null);
+  for(const f of ['msgs','log','clinic','sor','entries','next','net','progress','owner'])assert.equal(m.case[f],undefined,'M does not see '+f);
+  assert.equal(m.case.involved,true,'the hypo case is brought by the ambulance');assert.equal(m.case.atName,'Szkoła');assert.equal(m.case.arrival.medianMin,8);assert.equal(m.case.arrival.maxMin,15);
+  assert.match(m.case.arrival.source,/art\. 24/);assert.equal(m.case.rescue.items.length,SUPPLIES.length);assert.notEqual(m.case.rescue.nearest.status,'expired','an expired kit is never offered to the crew');
+  assert.doesNotMatch(JSON.stringify(m.case),/dawk[ai] (?!insuliny\. Kto)|\b\d+\s?(j\.|jednost|units)\b|bolus/i,'no dose for the crew');
+  const ks=rk.case.sensor;assert.ok(ks.readings.length>0,'the sensor has readings by now');
+  assert.ok(ks.readings.every(r=>['hypo2','hypo1','range','hyper1','hyper2'].includes(r.kind)),'each reading carries its ATTD band from the server');
+  if(ks.detected)assert.equal(ks.readings.find(r=>r.at===ks.detected.at).kind,'hypo2','the detected reading is the level-2 low');else assert.ok(ks.readings.every(r=>r.kind!=='hypo2'),'no level-2 low before detection');
+  const ch=(await call('/api/loop',{view:'C',who})).j;assert.equal(ch.network,null);
+  assert.deepEqual(Object.keys(ch.case).sort(),['id','open','patient','reading','scenario','stage','stageText','version'],'the child sees only its own state');
+  assert.deepEqual(Object.keys(ch.case.patient),['name']);assert.ok(['watch','onway'].includes(ch.case.stage));assert.match(ch.case.stageText,/poradni|Karetka/);
+  for(const v of ['M','C']){
+    assert.equal((await call('/api/loop/step',{view:v,who,body:{step:'arrive',version:ev,role:v}})).status,403,v+' cannot change the case');
+    assert.equal((await call('/api/loop/start',{view:v,who,body:{scenario:'hypo',role:v}})).status,403,v+' cannot start a case');}
+  assert.equal((await call('/api/loop',{view:'K',who})).j.case.version,ev,'their refused steps changed nothing');
 }
 Date.now=real;
 
@@ -321,6 +340,30 @@ assert.match(storyHtml,/id="goLive" href="\/przychodnia-sor\?start=1"/);assert.d
 assert.match(storyHtml,/bez dawek insuliny/);assert.match(storyHtml,/Kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(storyHtml,/Serwer chwilowo nie odpowiada ≠ czujnik zgubił sygnał/);
 assert.match(storyHtml,/spóźniona odpowiedź A nie zabiera sprawy B/);assert.match(html,/href="\/jak-to-dziala" id="story"/,'and back from the system to the story');
 assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
+// The desktop dashboards (lib/desk.mjs): same CSP as the system page, linked first from the main page, nothing external,
+// each dashboard asks with its own view, and the crew and the child only ever read.
+const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticated-user-id':'loop'}}),env);
+assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
+const deskHtml=await desk.text();assert.equal(deskHtml,DESK_PAGE);assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
+assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
+for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent','Szkoła, Wrzeszcz'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+assert.match(deskHtml,/<canvas id="chaos"/);assert.match(deskHtml,/id="rdV"/,'the CGM reader is drawn');assert.match(deskHtml,/class="mart"/,'the district base map is drawn');assert.doesNotMatch(deskHtml,/Dexcom|Libre|Medtronic|Abbott/i,'the reader carries no brand');assert.match(deskHtml,/id="xPipe"/);assert.match(deskHtml,/szkola:"X"/,'?rola=szkola opens the school example');assert.match(deskHtml,/system nie podaje dawek/);
+assert.match(deskHtml,/READ=\["K","E","M","C"\]/,'each dashboard asks with its own view');
+assert.match(deskHtml,/if\(k>1&&\(n\|\|0\)<3\)return fetchSet/,'views from two versions of the case are fetched again, never painted together');assert.doesNotMatch(deskHtml,/Promise\.all\((ALL|READ|\(auto)[^)]*\.map\(fetchView\)\)\.then\(paint/,'no paint straight from an unchecked set');
+assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start",\{scenario:sc,role:"K"\}|api\(pick\[0\],"\/api\/loop\/step"/g,''),/\/api\/loop\/(step|start)/,'only the three known writers');
+assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
+assert.match(main,/<a class="lablink" id="pulpity" href="\/pulpit">/,'the dashboards are linked from the main page');
+assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
+// The landing page /start: static (no API calls, no connect-src), nothing external, every button leads into /pulpit,
+// and it says the model is a retrospective test, not a clinical tool.
+const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
+assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
+assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
+assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
+for(const r of ['centrum','poradnia','sor','zrm','pacjent','szkola'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
+assert.match(main,/id="landing" href="\/start"/,'the landing page is linked from the main page');assert.match(deskHtml,/href="\/start" id="home"/,'the dashboards link back to the landing page');
+assert.equal((await worker.fetch(new Request(O+'/start',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els=new Map();
 const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:'',classList:{add(){}},append(...n){this.kids.push(...n);},replaceChildren(...n){this.kids=n;},

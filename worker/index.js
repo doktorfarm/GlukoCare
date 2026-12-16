@@ -14,6 +14,8 @@ import {LoopError,SYSTEMS,SITES,PATIENTS,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,M
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {STORY_PAGE} from "../lib/story.mjs";
+import {DESK_PAGE} from "../lib/desk.mjs";
+import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
@@ -25,6 +27,7 @@ import {caseReport} from "../lib/case-report.mjs";
 /** @typedef {import("../lib/chat.mjs").Message} Message */
 /** @typedef {import("../lib/care-loop.mjs").LoopCase} LoopCase */
 /** @typedef {import("../lib/care-loop.mjs").System} System */
+/** @typedef {System|"M"|"C"} LoopViewer  M: ambulance crew, C: the child of the case (patient); both only read */
 const headers = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 /** @param {unknown} body @param {number} [status] */
 const json = (body,status=200)=>Response.json(body,{status,headers});
@@ -289,9 +292,9 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 /** @type {Record<string, View>} */
-const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E",punkt:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
+const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E",karetka:"M",dziecko:"C",punkt:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
 /** @type {Record<"live"|"zrm"|"research"|"calc"|"chat"|"loop", View[]>} */
-const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E","Q","Z","W","N"]};
+const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E","M","C","Q","Z","W","N"]};
 /** @param {Request} request @param {URL} u @returns {View|null} */
 function viewOf(request,u){
   const header=request.headers.get("X-GlukoCare-View");
@@ -570,7 +573,7 @@ const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmi
 /**
  * What one system sees of the case. The envelope of every message and the shared log are common; contents are not:
  * the SOR sees the clinic's package only once it arrived, the clinic sees the discharge only once it opened it.
- * @param {LoopCase|null} k @param {number} now @param {System} who
+ * @param {LoopCase|null} k @param {number} now @param {LoopViewer} who
  */
 function loopView(k,now,who){
   const c=loopClock(now);
@@ -579,6 +582,9 @@ function loopView(k,now,who){
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
   if(!k)return {...base,case:null,evidence:{}};
   const patient=PATIENTS[k.scenario], metrics=loopMetrics(patient.profile);
+  // The ambulance crew (M) and the child of the case (C) only read the case, each the little that is theirs: the crew where the
+  // child is, the last reading and the nearest rescue kit in date; the patient their own reading and plain words.
+  if(who==="M"||who==="C")return {...base,network:null,case:readerView(k,c,who,patient)};
   const last=(/** @type {string} */ kind)=>k.msgs.filter(m=>m.kind===kind).at(-1)??null;
   const classification=k.sor.labs?assessLabs(k.sor.labs,k.scenario):null;
   const d=last("discharge"), ds=d?msgStatus(d,c):null, s=last("summary"), ss=s?msgStatus(s,c):null;
@@ -621,7 +627,8 @@ function loopView(k,now,who){
       contact:k.poz.contact};
     // The sensor reaches the clinic system only: the SOR, the network and the volunteer never get the raw stream.
     const st=sensorState(k,c),sev=k.scenario==="dka"?["attd-2019-ranges","ispad-2022-dka"]:["attd-2019-ranges"];ids.push(...sev);
-    out.sensor={...st,total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
+    // Each reading carries its band (the same ATTD thresholds as the detection), so the page draws it without its own rules.
+    out.sensor={...st,readings:st.readings.map(r=>({...r,kind:c.glucose?glucoseKind(r.mgdl,c.glucose):null})),total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
       lostSince:st.lost&&k.sensor?k.sensor.gaps.at(-1)?.from??null:null};
     out.entries=(k.entries??[]).map(e=>{const r=/** @type {{evidence:string[]}} */ (entryResult(e.type,e.input,e.at));ids.push(...r.evidence);
       return {id:e.id,at:e.at,type:e.type,title:ENTRY_TITLES[e.type],input:e.input,result:r};}).reverse();
@@ -640,10 +647,30 @@ function loopView(k,now,who){
   }
   return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,evidence:evidenceBrief([...new Set(ids)])};
 }
+const STAGE_TEXT={
+  hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a poradnia uprzedziła szpital.",
+    hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
+  dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia go uprzedziła.",
+    hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."}};
+/**
+ * What the ambulance crew (M) or the child of the case (C) sees: read-only, without messages, plan, labs or the shared log.
+ * @param {LoopCase} k @param {ReturnType<typeof loopClock>} c @param {"M"|"C"} who @param {{name:string, age:number, story:string}} patient
+ */
+function readerView(k,c,who,patient){
+  const st=sensorState(k,c),trip=DISTRICT.trips[k.scenario];
+  const stage=!st.detected?"watch":k.sor.arrived==null?"onway":k.poz.closed!=null?"closed":k.sor.discharged!=null?"home":"hospital";
+  const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
+  const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
+  if(who==="C")return {...common,patient:{name:patient.name},stageText:STAGE_TEXT[k.scenario][stage]};
+  const place=DISTRICT.places.find(p=>p.id===trip.at);
+  return {...common,patient:{name:patient.name,age:patient.age,story:patient.story},involved:k.scenario==="hypo",by:trip.by,at:trip.at,atName:place?place.name:trip.at,
+    detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:SITES.E,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
+    arrival:{medianMin:8,maxMin:15,source:"art. 24 ustawy o Państwowym Ratownictwie Medycznym (miasto powyżej 10 tys. mieszkańców), parametr odniesienia"}};
+}
 /** @param {Request} request @param {URL} u @param {View|null} view @param {D1Database} db @param {string} owner @param {number} now */
 async function careLoop(request,u,view,db,owner,now){
   const no=denied(view,"loop");if(no)return no;
-  const who=/** @type {System} */ (view);
+  const who=/** @type {LoopViewer} */ (view);
   const c=loopClock(now);
   const read=async()=>{const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM loop WHERE owner=?").bind(owner).first());
     return {raw:row?row.state:"null",kase:/** @type {LoopCase|null} */ (row?JSON.parse(row.state):null)};};
@@ -658,6 +685,7 @@ async function careLoop(request,u,view,db,owner,now){
   const step=u.pathname==="/api/loop/start"?"start":u.pathname==="/api/loop/step"?"step":null;
   if(!step)return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
+  if(who==="M"||who==="C")return error("Widok ZRM i widok pacjenta tylko odczytują sprawę.",403);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
     return error("Niedozwolone źródło żądania.",403);
   const body=await request.text();
@@ -720,6 +748,18 @@ async function handle(request,env){
   if(u.pathname==="/jak-to-dziala"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(STORY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // The same case as four desktop dashboards, one per role (lib/desk.mjs); each asks the server with its own view.
+  if(u.pathname==="/pulpit"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(DESK_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
+  // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls.
+  if(u.pathname==="/start"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(LANDING_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/przychodnia-sor"){
@@ -1030,6 +1070,8 @@ html[data-embedded] :is(header,.intro,.tabs,.allroles,#roomCard,#calcCard,#evCar
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <p class="allroles" id="allRolesNote"><a class="lablink" id="allRoles" href="/razem">Wszystkie role na jednym ekranie</a> · pacjent, opiekunowie A i B oraz dyżur demo obok siebie, na tej samej symulacji.</p>
+<p class="allroles twosys" id="startNote"><a class="lablink" id="landing" href="/start"><b>Prezentacja: GlukoCare w 3 minuty</b></a> · strona startowa z przyciskiem „Wejdź do systemu”.</p>
+<p class="allroles twosys" id="deskNote"><a class="lablink" id="pulpity" href="/pulpit"><b>Pulpity na ekran komputera: poradnia, SOR, ZRM i pacjent</b></a> · ta sama fikcyjna sprawa, każdy pulpit pod swoją rolę.</p>
 <p class="allroles twosys" id="twoSystemsNote"><a class="lablink" id="twoSystems" href="/jak-to-dziala">Przychodnia ⇄ SOR: jak to działa, ekran po ekranie</a> · najpierw krótka opowieść obrazkami, potem <a id="twoSystemsDirect" href="/przychodnia-sor"><b>wejdź do systemu i zobacz, co się dzieje pod spodem</b></a>: sprawa fikcyjnego pacjenta przechodzi między poradnią a SOR, z rekomendacjami opartymi na wytycznych.</p>
 <section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
 <div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
