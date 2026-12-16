@@ -65,4 +65,5 @@ jobs:
       - run: node tests/loop.mjs
       - run: node tests/sor-summary.mjs
       - run: node tests/safety-loop.mjs
+      - run: node tests/city.mjs
       - run: node hosted/build.mjs

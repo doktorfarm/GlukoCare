@@ -10,6 +10,7 @@ import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
+import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -95,5 +96,7 @@ writeFileSync(new URL("razem.html", out), razem);
 writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
 writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&tempo=krok", "GlukoCare: pokaz krok po kroku"));
 writeFileSync(new URL("pulpit.html", out), desk);
+// Glucagon in the city needs no server: the page computes it, so only the top bar changes.
+writeFileSync(new URL("glukagon.html", out), nav(CITY_PAGE, "city"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
