@@ -36,6 +36,7 @@ interface DemoRow {
   timed_a: number | null; timed_b: number | null;
   desk_taken: number | null; desk_attempt: number | null; desk_result: string | null; desk_ended: number | null;
   sensor_lost: number | null;
+  safety_confirmed?: number | null; safety_by?: string | null;  // drizzle/0011
 }
 /** One row of `research` (drizzle/0006): pseudonym and the append-only access log as JSON. */
 interface ResearchRow { owner: string; pseudonym: string; created: number; audit: string }
@@ -60,6 +61,8 @@ type LiveState = {
   sensorLost?: number | null; sensorStale?: boolean;
   deskPhase?: DeskPhase | null; deskStart?: number | null; deskTaken?: number | null; deskAttempt?: number | null;
   deskEnded?: number | null; deskLate?: boolean; deskMissed?: number | null; deskSeconds?: number | null;
+  deskDeadline?: number | null; safetyConfirmed?: number | null; safetyBy?: string | null;
+  safety?: import("../lib/safety-loop.mjs").SafetyLoop & { text: string };
   timeline?: { at: number; offset: number; actor: string; label: string }[]; scenarioComplete?: boolean;
   summary?: ReturnType<typeof import("../lib/cgm-metrics.mjs").cgmMetrics>;
 };

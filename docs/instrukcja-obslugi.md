@@ -194,7 +194,7 @@ Te same strony co na GitHub Pages, ale bez `.html`: `/start`, `/pulpit`, `/przyc
 ### Ważne po wdrożeniu
 
 - **Jedno logowanie to jedna symulacja.** Każdy zaproszony adres e-mail ma własną, osobną sprawę. Żeby pokazać jedną sprawę na kilku telefonach, użyj **Pokoju pokazu** w aplikacji telefonu: jedna osoba klika **Utwórz pokój**, pozostałe wpisują **Kod pokoju** (8 znaków) i klikają **Dołącz**. Druga możliwość: zaloguj wszystkie telefony tym samym adresem.
-- **Czas płynie tylko przy otwartej stronie.** Bez otwartej karty nikt nie „budzi” eskalacji.
+- **Eskalacja biegnie też przy zamkniętej stronie, ale niczego nie wysyła.** Serwer liczy kolejne kroki i rundy pętli bezpieczeństwa z zapisanych czasów, więc po ponownym otwarciu widać wszystko, co w tym czasie minęło. Nikt nie dostaje jednak SMS ani powiadomienia na telefon.
 - **Wygaśnięcie logowania** przy otwartej karcie może wyglądać jak brak połączenia z serwerem. Odśwież stronę i zaloguj się ponownie (tego nie sprawdzono na prawdziwym koncie).
 - **Nowa wersja.** Po każdej zmianie w kodzie uruchom krok 7 ponownie. Ustawień z kroków 1–6 nie trzeba powtarzać.
 - **Nie wprowadzaj danych prawdziwych pacjentów.** To nadal symulacja.

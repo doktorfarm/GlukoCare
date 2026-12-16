@@ -21,6 +21,7 @@ Spis:
 | `FAMILY_CONTACT_WINDOW` | 12 s | czas od przejęcia do zapisania wyniku kontaktu przez opiekuna |
 | `DESK_WINDOW` | 20 s | czas dyżuru na każdy krok: przejęcie, próbę kontaktu, wynik |
 | `STALE_AFTER` | 2 s | od ostatniej próbki do uznania odczytu za nieaktualny |
+| `SAFETY_REPEAT` | 15 s | odstęp między rundami pętli bezpieczeństwa (`lib/safety-loop.mjs`) |
 | `ZRM_WINDOW` | 15 s | od przekazania symulowanego zgłoszenia do zapisania braku potwierdzenia od dyspozytora |
 
 ## 1. Diagram stanów sprawy (tryb ręczny)
@@ -111,6 +112,12 @@ stateDiagram-v2
     end note
 ```
 
+### Pętla bezpieczeństwa
+
+Gdy sprawa zostaje otwarta i nikt nad nią nie pracuje (`unresolved`, `unattended`, `no_result`), zaczyna się pętla bezpieczeństwa: co `SAFETY_REPEAT` (15 s w demo) kolejna runda ponawia powiadomienie. Runda 1 obejmuje opiekuna A, opiekuna B i dyżur demo, od rundy 2 także fikcyjny nadzór dyżuru. Pętla trwa, aż opiekun A, B albo dyżur zapisze kontakt (`/api/safety-confirm`) albo dyżur wpisze spóźnione potwierdzenie. Sama nigdy nie zamyka sprawy.
+
+Rundy wynikają z zapisanych znaczników czasu, tak jak fazy, więc liczą się także wtedy, gdy żadna karta nie jest otwarta: następny odczyt stanu pokazuje wszystkie rundy, które minęły. W prototypie runda to tylko wpis w stanie i w przebiegu sprawy. Nie wysyła SMS, push ani zgłoszenia do służb. Prawdziwe wysyłanie wymaga osobnej decyzji właściciela, a w produkcji także budzika po stronie serwera (np. Cloudflare Durable Objects alarm), który wyśle powiadomienie bez czekania na odczyt. Potwierdzony kontakt nie jest dowodem udzielenia pomocy.
+
 Po przejęciu sprawy przez dyżur opiekunowie A i B nie mogą już jej przejąć. `no_result` po przejęciu bez próby kontaktu jest stanem końcowym, bo bez zapisanej próby nie da się wpisać wyniku.
 
 ## 3. Diagram sekwencji: odtwarzany scenariusz „Alert nie dotarł”
@@ -200,6 +207,7 @@ flowchart LR
         UC8(["Przejmij sprawę: /api/desk-accept"])
         UC9(["Zapisz próbę kontaktu: /api/desk-attempt"])
         UC10(["Zapisz wynik: /api/desk-confirm, /api/desk-fail"])
+        UC21(["Kontakt w pętli bezpieczeństwa: /api/safety-confirm"])
     end
     subgraph research["Dane badawcze: tylko R"]
         UC11(["Wczytaj zestaw syntetyczny i AGP"])
@@ -224,6 +232,7 @@ flowchart LR
     A --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     B --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     D --- UC1 & UC2 & UC3 & UC8 & UC9 & UC10
+    A & B & D --- UC21
     R --- UC11 & UC12 & UC13
     P & A & B & D --- UC14
     P & A & B & D --- UC15
