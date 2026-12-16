@@ -8,6 +8,7 @@ Dokument dla osoby, która chce pokazać system albo go wdrożyć, bez znajomoś
 
 - **Model przewidywania hipoglikemii** (trening badawczy na danych PEDAP i DCLP5) nie jest podłączony do aplikacji. Strona startowa pokazuje tylko jego wyniki jako liczby z zastrzeżeniami (93 i 85 spadków na 100). Alarmy w symulacji wynikają ze stałych progów glikemii (ATTD 2019, ISPAD 2022), nie z modelu.
 - **Wiadomości** w aplikacji to zwykły czat między rolami, bez automatycznych odpowiedzi.
+- **Wyjątek opcjonalny: „Podsumowanie sprawy dla SOR”** (karta na pulpicie SOR, zmiana w przygotowaniu). Bez klucza karta składa podsumowanie z zapisów sprawy według szablonu, oznaczone „szablon, bez AI”, i niczego nie wysyła na zewnątrz. Dopiero gdy na Cloudflare dodasz sekret `OPENAI_API_KEY` albo `ANTHROPIC_API_KEY`, tekst pisze model językowy, oznaczony „wygenerowane przez AI, do weryfikacji przez lekarza”. Każde takie wywołanie jest płatne. Do pokazu nie jest to potrzebne.
 - Do pokazu na GitHub Pages nie trzeba żadnych kluczy. Do wdrożenia na Cloudflare potrzebny jest tylko token Cloudflare (część 2), nie klucz modelu językowego.
 
 ## Część 1. Jak używać systemu
@@ -202,6 +203,6 @@ Szczegóły techniczne tego samego wdrożenia: [docs/cloudflare.md](cloudflare.m
 
 ## Co sprawdzono, a czego nie
 
-Sprawdzono w kodzie: brak połączeń z usługami modeli językowych, lista adresów stron, nazwy przycisków, pięć ustawień wymaganych przez automat wdrożenia i komunikaty jego błędów. Testy `node tests/smoke.mjs` przechodzą (16 grudnia 2026).
+Sprawdzono w kodzie: brak połączeń z usługami modeli językowych w `main` (jedyny wyjątek to opcjonalna karta podsumowania dla SOR, opisana wyżej), lista adresów stron, nazwy przycisków, pięć ustawień wymaganych przez automat wdrożenia i komunikaty jego błędów. Testy `node tests/smoke.mjs` przechodzą (16 grudnia 2026).
 
 Nie sprawdzono na prawdziwym koncie Cloudflare: dokładnych nazw przycisków w panelu, wymogu karty płatniczej, minimalnego zestawu uprawnień tokenu ani zachowania strony po wygaśnięciu logowania. Wdrożenie na Cloudflare nie zostało jeszcze nigdy uruchomione z kompletnymi ustawieniami.
