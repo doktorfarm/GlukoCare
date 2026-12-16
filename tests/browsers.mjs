@@ -335,6 +335,13 @@ const SCENARIOS={
     await p.click('#tX');for(const i of [4,5,6])assert.equal(await p.getAttribute('#xn'+i,'data-s'),'done','card '+(i+1)+' done at the end');assert.match(await p.textContent('#xv6'),/^plan w\. \d+$/);
     await p.click('#tS');await p.waitForTimeout(300);assert.ok(await p.evaluate(()=>{const c=document.getElementById('chaos'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i])n++;return n;})>1000,'the chaos-to-system picture is drawn');
     await p.click('#tE');assert.match(await p.textContent('#eC'),/poziom 3/);assert.equal(await p.locator('#eCr .crit li').count(),3);
+    // The SOR summary: no key on the test server, so the template; the card keeps its size when the text arrives.
+    const hgt=()=>p.evaluate(()=>document.getElementById('eSum').offsetHeight);const box0=await hgt();
+    await p.click('#eSumBtn');await p.waitForFunction(()=>document.getElementById('eSumSrc').textContent==='szablon, bez AI',null,{timeout:10000});
+    const sum=await p.textContent('#eSumTxt');assert.match(sum,/^Osoba, 12 lat\./);assert.match(sum,/Trend przed rozpoznaniem: .*mg\/dl/);assert.match(sum,/glukagonu lub glukozy przed przyjęciem: brak wpisu/);
+    assert.match(sum,/To nie jest dowód udzielenia pomocy/);assert.doesNotMatch(sum,/cukier|cukru|dawk/i);
+    assert.match(await p.textContent('#eSumNote'),/Brak klucza AI.*Dane fikcyjne/);
+    assert.equal(await hgt(),box0,'the summary card does not change size (layout height, without the entry animation)');
     await desk.close();
   },
   // The hosted copy: the autopilot drives both systems through the whole loop in the page's own server.
@@ -366,6 +373,10 @@ const SCENARIOS={
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
     assert.equal(await p.getAttribute('#story','href'),'jak-to-dziala.html');assert.equal(await p.getAttribute('#classic','href'),'przychodnia-sor.html');
     await p.waitForTimeout(3000);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');
+    // After the scroll check: clicking the summary button scrolls it into view, which is the test's own scroll.
+    await p.click('#tE');await p.waitForFunction(()=>!document.getElementById('eSumBtn').disabled,null,{timeout:10000});await p.click('#eSumBtn');
+    await p.waitForFunction(()=>document.getElementById('eSumSrc').textContent==='szablon, bez AI',null,{timeout:10000});
+    assert.match(await p.textContent('#eSumTxt'),/^Osoba, 14 lat\..*SOR nie ma danych z czujnika/s,'on Pages, without a key, the template; no card yet, no sensor values');
     await desk.close();
   },
   async 'wersja hostowana (Pages): strona startowa prowadzi do pulpitów'({ctx,watch}){

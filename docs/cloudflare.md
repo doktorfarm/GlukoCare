@@ -55,6 +55,16 @@ W zakładce *Actions → Cloudflare (wdrożenie) → Run workflow* workflow wyko
 
 Narzędzie Cloudflare `wrangler` jest pobierane w przypiętej wersji tylko w tym workflow. Nie jest zależnością projektu.
 
+## Klucz AI do podsumowania sprawy dla SOR (opcjonalnie)
+
+Pulpit SOR (`/pulpit?rola=sor`) ma przycisk „Przygotuj podsumowanie”. Bez klucza pokazuje szablon złożony z zapisów sprawy (tak działa też GitHub Pages i `node local.mjs`). Żeby tekst pisał model AI:
+
+1. Załóż klucz API u dostawcy: OpenAI (platform.openai.com → *API keys*) albo Anthropic (console.anthropic.com → *API keys*). Ustaw tam limit wydatków.
+2. W panelu Cloudflare: *Workers & Pages → glukocare → Settings → Variables and Secrets → Add*, typ **Secret**, nazwa `OPENAI_API_KEY` (albo `ANTHROPIC_API_KEY`), wartość: klucz. Klucz nie trafia do repozytorium ani do GitHuba.
+3. *(Opcjonalnie)* zwykła zmienna `AI_MODEL` z nazwą modelu; domyślnie `gpt-6-luna` (OpenAI) albo `claude-opus-5-5` (Anthropic).
+
+Gdy ustawione są oba klucze, używany jest OpenAI. Do modelu trafiają tylko fikcyjne fakty sprawy (bez imion: „Osoba, 12 lat”). Tekst AI jest oznaczony „wygenerowane przez AI, do weryfikacji przez lekarza”; jeśli łamie sprawdzane zasady (potoczne słowo zamiast „glikemia”, dawka, zlecenie, brak „Osoba, N lat”, brak informacji o otwartej sprawie), serwer pokazuje szablon i podaje powód. Jedno wywołanie na wersję sprawy.
+
 ## Czego to nie zmienia
 
 - **Upływ czasu w demo.** Czas nadal przesuwa się przy odczycie. Bez otwartej karty nikt nie „budzi” eskalacji. Prawdziwy budzik po stronie serwera (`docs/plan-rozwoju.md`) to osobny krok.
