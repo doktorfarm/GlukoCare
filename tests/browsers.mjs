@@ -269,7 +269,7 @@ const SCENARIOS={
     assert.equal(await W.isVisible('#sysK'),false);assert.equal(await W.isVisible('#roleQ'),false);
     assert.doesNotMatch(await W.innerText('body'),/DKA|kwasic|keton|Karta informacyjna|Przyjęty/,'nothing clinical on the volunteer device');
     await W.click('#actsW button[data-step^="take:"]');
-    await K.waitForFunction(()=>/Wolontariuszka Ania \(fikcyjna\) przyjmuje zadanie/.test(document.getElementById('log').textContent),null,{timeout:10000});
+    await K.waitForFunction(()=>/Wolontariusz 1 \(fikcyjny\) przyjmuje zadanie/.test(document.getElementById('log').textContent),null,{timeout:10000});
   },
   // Step by step: the autopilot says what comes next, marks it, and waits for “Dalej”; nothing is sent before the click.
   async 'przychodnia ⇄ SOR: krok po kroku z objaśnieniem'({ctx,watch,base}){
