@@ -245,7 +245,7 @@ const SCENARIOS={
     // The sensor stage on the clinic device: readings arrive, a lost signal turns the last one old (not a server outage),
     // the map of the district is drawn; the SOR device shows neither.
     await K.waitForFunction(()=>/mg\/dl/.test(document.getElementById('sNow').textContent),null,{timeout:10000});
-    assert.equal(await K.locator('#mPlaces > g').count(),13);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
+    assert.equal(await K.locator('#mPlaces > g').count(),15);assert.equal(await E.isVisible('#flow'),false,'no sensor stream on the SOR device');
     await K.click('#sensorBtn');await K.waitForFunction(()=>/Odczyt nieaktualny.*nie awaria serwera/.test(document.getElementById('sDet').textContent),null,{timeout:10000});
     assert.equal(await K.isVisible('#offK'),false,'a lost sensor is not shown as a lost server');
     assert.equal(await K.getAttribute('#hl-sensor-phone','data-warn'),'1','the illustration shows the broken sensor link');
@@ -299,7 +299,7 @@ const SCENARIOS={
     assert.equal(await p.textContent('#nStep'),'Krok 2 z 7');await p.waitForTimeout(1500);assert.match(await p.textContent('#elist'),/Brak wpisów/,'nothing sent while waiting');
     await p.click('#nNext');await p.waitForFunction(()=>/Glukometr: 48/.test(document.getElementById('elist').textContent),null,{timeout:10000});
     // After glucagon: the crew arrives, records its findings, and decides; each of its steps waits for “Dalej” too.
-    for(const [said,then] of [[/ZRM: zespół dojeżdża/,/ZRM na miejscu/],[/ZRM: zapisuje glikemię kontrolną/,/Spełnione kryteria transportu/],[/ZRM: kierownik zespołu decyduje/,/ZRM wiezie dziecko na SOR/]]){
+    for(const [said,then] of [[/ZRM: zespół dojeżdża/,/ZRM na miejscu/],[/ZRM: zapisuje glikemię kontrolną/,/Spełnione kryteria transportu/],[/ZRM: kierownik zespołu decyduje/,/ZRM wiezie pacjenta na SOR/]]){
      await p.waitForFunction(re=>new RegExp(re).test(document.getElementById('nNextText').textContent),said.source,{timeout:20000});
      assert.equal(await p.textContent('#nStep'),'Krok 2 z 7','the crew is stage 2 of 7');await p.click('#nNext');
      await p.waitForFunction(re=>new RegExp(re).test(document.getElementById('nTitle').textContent+' '+document.getElementById('nText').textContent),then.source,{timeout:10000});}
@@ -322,6 +322,18 @@ const SCENARIOS={
     await p.click('#tempoLive');assert.equal(await p.isVisible('#narr'),false);assert.equal(await p.isVisible('#next'),false);assert.doesNotMatch(p.url(),/tempo=/);
     await p.waitForFunction(n=>document.querySelectorAll('#steps li[data-done="1"]').length>n,before,{timeout:60000});
     await p.click('#auto');await desk.close();
+  },
+  // Variants: the picker lists them from the server; alone in the park the crew sees the place (simulated, no GPS) after the
+  // alarm, fresh, and the story names no adult nearby.
+  async 'pulpity: wariant bez dorosłego i miejsce dla ZRM'({ctx,watch,base}){
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'wariant');await p.goto(base+'/pulpit?rola=zrm');
+    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===7,null,{timeout:15000});
+    await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
+    await p.waitForFunction(()=>/Miejsce pacjenta pojawi się po alarmie/.test(document.getElementById('mInfo').textContent),null,{timeout:15000});
+    await p.waitForFunction(()=>{const l=document.getElementById('mLoc');return l&&l.dataset.fresh==='1'&&/Park na wzgórzu/.test(l.textContent);},null,{timeout:20000});
+    assert.match(await p.textContent('#mLoc'),/symulacja, bez GPS/);assert.match(await p.textContent('#mLoc'),/tylko ZRM i poradnia/);
+    await desk.close();
   },
   // The desktop dashboards: four roles on one case, each with its own view; the crew and the child only read.
   async 'pulpity: poradnia, SOR, ZRM i pacjent na jednej sprawie'({ctx,watch,base}){
@@ -375,7 +387,7 @@ const SCENARIOS={
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');
     assert.match(await p.textContent('#rNear'),/Glukagon na miejscu \(Szkoła\) jest przeterminowany\. Najbliższy ważny glukagon: glukagon w torbie zespołu/,'the expired school kit is never offered');
-    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),13);
+    assert.equal(await p.locator('#rList li[data-s="expired"]').count(),1);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');assert.equal(await p.locator('#mPlaces > g').count(),15);
     assert.equal(await p.getAttribute('#hero [data-n="home"]','data-on'),'1','the illustration ends at home');assert.match(await p.textContent('#hpVal'),/^\d+$/);
     assert.equal(await p.locator('.ms li[data-done="1"]').count(),7,'all seven milestones, from the sensor detection to the closed loop');
     assert.match(await p.textContent('#elist'),/Glukometr: 48 mg\/dl.*Pomiar bieżący/s,'the autopilot confirms the alarm with a glucometer');assert.match(await p.textContent('#elist'),/5,4 WW · 2,4 WBT/);
