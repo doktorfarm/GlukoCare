@@ -85,7 +85,7 @@ try{
  const SE=r.j.demo.sensorEvery;now=T+12*SE;
  m=(await call('/api/loop',{view:'M'})).j.case;assert.equal(m.location.place,'park');assert.equal(m.location.fresh,true);assert.equal(m.location.ended,null);assert.match(m.location.source,/symulacja, bez GPS/);
  assert.match(m.location.who,/tylko ZRM i poradnia/);assert.deepEqual(m.demoFindings,demoFindingsOf({scenario:'hypo',variant:'alone'},'zrm'));
- let k=(await call('/api/loop',{view:'K'})).j.case;assert.equal(k.location.name,'Park na wzgórzu (alejka)');assert.deepEqual(k.circumstances,{cause:'insulin',glucagon:'none',adult:false,pump:false,flags:[],newOnset:false});
+ let k=(await call('/api/loop',{view:'K'})).j.case;assert.equal(k.location.name,'Park na wzgórzu (alejka)');assert.deepEqual(k.circumstances,{cause:'insulin',glucagon:'none',adult:false,pump:false,flags:[],newOnset:false,adultPatient:false,setting:'outdoors'});
  assert.equal((await call('/api/loop',{view:'E'})).j.case.location,undefined,'the SOR does not get the place');
  const cv=(await call('/api/loop',{view:'C'})).j.case;assert.equal(cv.location,undefined);assert.match(cv.stageText,/Ratownicy znają miejsce/);
  for(const v of ['Q','Z','W','N'])assert.equal(JSON.stringify((await call('/api/loop',{view:v})).j.case??{}).includes('"location"'),false,v+' does not get the place');

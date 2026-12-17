@@ -45,12 +45,12 @@ assert.ok(PATHS.length>=20,'twenty and more whole variants');assert.equal(new Se
 const runs=Object.fromEntries(PATHS.map(p=>[p.id,W(p)]));
 for(const p of PATHS){const r=runs[p.id];assert.equal(r.error,null,p.id+': '+r.error);assert.ok(r.end,p.id+' ends');assert.equal(r.steps.length,p.keys.length+1,p.id+' uses every key');}
 
-// 3. The variants differ: two starts per scenario, every disposition and both endings, returns, and no two alike.
-assert.deepEqual([...new Set(PATHS.filter(p=>p.scenario==='hypo').map(p=>p.start))].sort(),['h-alarm','h-scene']);
+// 3. The variants differ: the starts of each scenario (a child at home or away, an adult alone or with a carer, a plane), every disposition and both endings, returns, and no two alike.
+assert.deepEqual([...new Set(PATHS.filter(p=>p.scenario==='hypo').map(p=>p.start))].sort(),['a-alarm','a-carer','f-plane','h-alarm','h-scene']);
 assert.deepEqual([...new Set(PATHS.filter(p=>p.scenario==='dka').map(p=>p.start))].sort(),['d-new','d-start']);
 assert.deepEqual([...new Set(Object.values(runs).map(r=>r.disp))].sort(),[...DISPOSITION_ORDER].sort(),'every way a case ends up is shown');
 assert.deepEqual([...new Set(Object.values(runs).map(r=>r.end))].sort(),['closed','open']);
-const stays=Object.values(runs).filter(r=>r.disp==='home').length;assert.ok(stays<=4,'"stays at home" is not the usual ending ('+stays+')');
+const stays=Object.values(runs).filter(r=>r.disp==='home').length;assert.ok(stays<=PATHS.length/4,'"stays at home" is not the usual ending ('+stays+')');
 assert.ok(Object.values(runs).filter(r=>r.returns>0).length>=4,'several variants go back to an earlier step');
 const sig=r=>r.steps.map(s=>s.id+':'+(s.choice?.k||'')).join('>');assert.equal(new Set(Object.values(runs).map(sig)).size,PATHS.length,'no two variants are the same walk');
 const firstFork=p=>runs[p.id].steps.findIndex(s=>s.id==='h-glucagon');

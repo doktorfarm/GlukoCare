@@ -38,6 +38,20 @@ jobs:
         env:
           BROWSERS: chromium,webkit
 
+  variants:
+    # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
+    name: Spójność wariantów (Chromium, 18 wariantów)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/variant-pages.mjs
+
   smoke:
     name: Smoke tests (Node 24)
     runs-on: ubuntu-latest
@@ -69,4 +83,5 @@ jobs:
       - run: node tests/after-glucagon.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/consistency.mjs
       - run: node hosted/build.mjs
