@@ -108,7 +108,10 @@ assert.deepEqual(runs['kwasica-ciezka'].handovers.map(h=>h.to),['ZRM','SOR','OIT
  assert.match(TREES.dka.steps['d-triage'].note,/7,1.*7,0/,'child and adult severity thresholds are both named');
  assert.match(TREES.hypo.steps['h-zrm'].note,/Źródła się różnią/,'the adult and child sources on staying home disagree, and the page says so');
  assert.match(FLAGS.longInsulin.text,/16–20 godzin/);
- for(const id of ['mpHypo','mpDka','mpHhs','ercBls'])assert.ok(SOURCES[id]&&SOURCES[id].checked==='2026-12-17',id);}
+ assert.ok(TREES.hypo.steps['h-cpr'].src.includes('ercEpals'));assert.match(TREES.hypo.steps['h-cpr'].do.join(' '),/5 oddechów.*15 uciśnięć na 2/);
+ assert.match(TREES.hypo.steps['h-scene'].do.join(' '),/nie ma urazu: pozycja bezpieczna/,'no recovery position after a fall (ERC first aid)');
+ assert.match(TREES.hypo.steps['h-zrm'].do[0],/ABCDE.*glikemia/);
+ for(const id of ['mpHypo','mpDka','mpHhs','ercBls','ercFirstAid','ercEpals'])assert.ok(SOURCES[id]&&SOURCES[id].checked==='2026-12-17',id);}
 assert.deepEqual(runs['po-terminie-zamkniete'].handovers.map(h=>h.to),['ZRM','SOR','Pediatria','Diabetologia dziecięca','Poradnia'],'paediatrics while diabetology is full, then diabetology');
 assert.ok(runs['nawrot-w-nocy'].steps.some(s=>s.id==='h-handover'&&s.choice?.k==='czeka'),'the SOR is full: the crew keeps the patient meanwhile');
 {const h=TREES.hypo.steps['h-handover'];assert.match(h.do.join(' '),/Do chwili, gdy SOR potwierdzi przyjęcie, za pacjenta odpowiada ZRM/);assert.equal(h.owner,undefined,'the hand-over step itself does not move the lead');}
