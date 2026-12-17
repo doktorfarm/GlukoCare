@@ -11,6 +11,7 @@ import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
+import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -98,5 +99,7 @@ writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&t
 writeFileSync(new URL("pulpit.html", out), desk);
 // Glucagon in the city needs no server: the page computes it, so only the top bar changes.
 writeFileSync(new URL("glukagon.html", out), nav(CITY_PAGE, "city"));
+// The pathway too: the page walks the tree itself.
+writeFileSync(new URL("sciezka.html", out), nav(PATHWAY_PAGE, "path"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");

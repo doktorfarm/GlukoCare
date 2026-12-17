@@ -18,6 +18,8 @@ import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
+import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
+import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
@@ -629,7 +631,7 @@ const brief=m=>({sufficient:m.sufficient,percent:m.percent,gmi:Math.round((m.gmi
 function loopView(k,now,who){
   const c=loopClock(now);
   const base={now,goal:GOAL,systems:SYSTEMS,sites:/** @type {Readonly<Record<"K"|"E", string>>} */ (SITES),milestones:MILESTONES.map(m=>({...m,done:false})),demo:{delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE},district:DISTRICT,
-    variants:Object.fromEntries(Object.entries(VARIANTS).map(([sc,vs])=>[sc,Object.entries(vs).map(([id,v])=>({id,label:v.label}))])),
+    variants:Object.fromEntries(Object.entries(VARIANTS).map(([sc,vs])=>[sc,Object.entries(vs).map(([id,v])=>({id,label:v.label,path:/** @type {Record<string,string>} */ (PATH_OF_VARIANT[/** @type {"hypo"|"dka"} */ (sc)])[id]??null}))])),
     network:{points:loopPoints(now),teams:TEAMS,volunteers:VOLUNTEERS,supervisor:SUPERVISOR},
     note:"Symulacja na danych fikcyjnych. Wsparcie decyzji z cytowaniem źródeł; bez dawek, zleceń i kategorii triażu."};
   if(!k)return {...base,case:null,evidence:{}};
@@ -650,7 +652,7 @@ function loopView(k,now,who){
   /** @type {string[]} */
   const ids=[];
   /** @type {Record<string, unknown>} */
-  const out={id:k.id,version:k.version,scenario:k.scenario,variant:k.variant??Object.keys(VARIANTS[k.scenario])[0],variantLabel:variant.label,owner:k.owner,linkDown:k.linkDown,progress:progress(k,c),next:nextSteps(k,c,who),
+  const out={id:k.id,version:k.version,scenario:k.scenario,variant:k.variant??Object.keys(VARIANTS[k.scenario])[0],variantLabel:variant.label,pathway:["K","E"].includes(who)?/** @type {Record<string,string>} */ (PATH_OF_VARIANT[k.scenario])[k.variant??Object.keys(VARIANTS[k.scenario])[0]]??null:null,owner:k.owner,linkDown:k.linkDown,progress:progress(k,c),next:nextSteps(k,c,who),
     patient:{name:patient.name,age:patient.age,story:patient.story,profile:patient.profile},
     msgs:k.msgs.map(m=>{const st=msgStatus(m,c);return {id:m.id,kind:m.kind,title:MSG_TITLES[m.kind],from:m.from,to:m.to,sent:m.sent,linkDown:m.linkDown,attempt:m.attempt,status:st,statusText:m.kind==="request"&&st==="accepted"?"obsłużona: system przychodni odesłał kartę":m.kind==="summary"&&st==="accepted"?"włączona przez SOR do triażu":STATUS_TEXT[st]};}),
     // Network participants see the network part of the log only: what happened at the SOR is not theirs to know.
@@ -877,6 +879,12 @@ async function handle(request,env){
   if(u.pathname==="/glukagon"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(CITY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // The step-by-step pathway (lib/pathway-page.mjs): the decision tree behind the variants; computed in the page, no API.
+  if(u.pathname==="/sciezka"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(PATHWAY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/przychodnia-sor"){
