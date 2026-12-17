@@ -349,7 +349,8 @@ const SCENARIOS={
     await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
     // The school example: the case is with the ambulance; the school's expired kit is flagged, the nearest valid one is offered.
     await p.click('#tS');assert.equal(await p.getAttribute('#xn3','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv3'),'w drodze');
-    assert.equal(await p.textContent('#xv2'),'po terminie');assert.match(await p.textContent('#xs2'),/najbliższy ważny: Zespół/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
+    // The default variant (after PE) says the carer gave the child's own kit: the tile must not show the school's expired kit.
+    assert.equal(await p.textContent('#xv2'),'podany');assert.match(await p.textContent('#xs2'),/opiekun podał zestaw dziecka/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
     assert.equal(await p.locator('#xPipe .pn').count(),7,'seven stations, as on the landing page');assert.equal(await p.isVisible('#sFlow'),false,'details stay folded');
     assert.ok(await p.locator('#xC .comet').count()>=1,'a light pulse runs into the current card');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
     await p.click('#tE');assert.equal(await p.locator('#aE button').count(),0,'the SOR waits for the crew\'s decision');assert.match(await p.textContent('#eZ'),/Karta zespołu przyjdzie/);
@@ -403,29 +404,35 @@ const SCENARIOS={
     await p.tap('[data-spot="boisko"]');await p.tap('[data-time="noc"]');
     assert.match(await p.textContent('#skipped'),/Szkoła: portiernia.*zamknięte o tej porze/,'the school lodge is closed at night');
     assert.equal(await p.locator('.pt[data-s="near"]').count(),1,'one kit marked on the map');
-    const box=await p.locator('#map').boundingBox();await p.touchscreen.tap(box.x+box.width*0.12,box.y+box.height*0.72);
+    // The map is wider than a phone and scrolls sideways inside its own frame; tap inside the visible part.
+    await p.locator('#mapWrap').scrollIntoViewIfNeeded();const box=await p.locator('#mapWrap').boundingBox();await p.touchscreen.tap(box.x+box.width*0.2,box.y+box.height*0.72);
     assert.match(await p.textContent('#where'),/Wybrane miejsce na schemacie/);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
     assert.equal(await p.getAttribute('#navCity','href'),'glukagon.html');
     await phone.close();
   },
-  async 'ścieżka krok po kroku (Pages, telefon): wariant, inny wybór, zablokowany wypis'({ctx,watch}){
+  async 'ścieżka krok po kroku (Pages, telefon): wariant, przejęcia, inny wybór, zablokowany wypis'({ctx,watch}){
     const base=hosted();
     const phone=await ctx.browser().newContext({viewport:{width:390,height:844},hasTouch:true});
     const p=watch(await phone.newPage(),'sciezka.html');await p.goto(base+'/sciezka.html?wariant=brak-kontaktu-rodzina');
-    assert.match(await p.textContent('#disclaimer'),/nie jest porada medyczna/);assert.equal(await p.getAttribute('[data-path="brak-kontaktu-rodzina"]','aria-pressed'),'true');
-    assert.match(await p.textContent('#title'),/nie reaguje/);
-    for(let i=0;i<10;i++)await p.tap('#next');
+    assert.match(await p.textContent('#disclaimer'),/nie jest porada medyczna/);assert.equal(await p.inputValue('#pick'),'p:brak-kontaktu-rodzina');
+    assert.match(await p.textContent('#title'),/nie reaguje/);assert.match(await p.textContent('#status'),/Prowadzi: Osoba przy dziecku/);
+    const top=await p.evaluate(()=>document.getElementById('stepCard').getBoundingClientRect().top);assert.ok(top<844*0.75,'the step is on the first screen of a phone ('+top+')');
+    for(let i=0;i<8;i++)await p.tap('#next');
+    assert.match(await p.textContent('#title'),/Przekazanie pacjenta: ZRM → SOR/);assert.match(await p.textContent('#status'),/Prowadzi: ZRM/,'the crew leads until the SOR confirms');
+    await p.tap('#next');assert.match(await p.textContent('#status'),/Prowadzi: SOR/);assert.match(await p.textContent('#run'),/Przejęcie: ZRM → SOR \(potwierdzone\)/);
+    await p.tap('#next');await p.tap('#next');
     assert.match(await p.textContent('#title'),/SOR: decyzja lekarza/);
     assert.equal(await p.isDisabled('[data-k="wypis"]'),true,'discharge is shown but blocked');assert.match(await p.textContent('[data-k="wypis"]'),/Niemożliwe: .*nie ma komu przekazać/);
-    assert.match(await p.textContent('#run'),/↩|Brak kontaktu z rodziną/);
-    await p.tap('#next');await p.tap('#next');await p.tap('#next');
-    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);
-    await p.tap('#restart');await p.tap('[data-k="oddycha"]');assert.equal(await p.getAttribute('[data-path="brak-kontaktu-rodzina"]','aria-pressed'),'true','the same choice keeps the variant');
+    await p.tap('#next');assert.match(await p.textContent('#title'),/uzgadnia przyjęcie z oddziałem/);
+    for(let i=0;i<4;i++)await p.tap('#next');
+    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);assert.match(await p.textContent('#run'),/SOR → Diabetologia dziecięca/);
+    await p.tap('#restart');await p.tap('[data-k="oddycha"]');assert.equal(await p.inputValue('#pick'),'p:brak-kontaktu-rodzina','the same choice keeps the variant');
     await p.tap('[data-k="ok"]');await p.tap('[data-k="po-terminie"]');
-    assert.equal(await p.getAttribute('[data-path="brak-kontaktu-rodzina"]','aria-pressed'),'false','another choice starts a branch of its own');
+    assert.equal(await p.inputValue('#pick'),'own','another choice starts a branch of its own');
     assert.match(await p.textContent('#title'),/po terminie/);await p.tap('[data-k="szukamy"]');assert.match(await p.textContent('#run'),/↩ powrót/);
-    await p.tap('[data-scen="dka"]');await p.tap('[data-path="kwasica-oddzial"]');for(let i=0;i<3;i++)await p.tap('#next');
+    assert.equal(await p.getAttribute('#go a','href'),'glukagon.html','the city kit step opens the map');
+    await p.tap('[data-scen="dka"]');await p.selectOption('#pick','p:kwasica-oddzial');for(let i=0;i<3;i++)await p.tap('#next');
     assert.equal(await p.isDisabled('[data-k="wypis"]'),true);assert.match(await p.textContent('[data-k="wypis"]'),/kwasica ketonowa wymaga leczenia dożylnego/);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
     assert.equal(await p.getAttribute('#navPath','href'),'sciezka.html');
