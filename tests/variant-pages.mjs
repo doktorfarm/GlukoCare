@@ -67,7 +67,8 @@ async function audit(v,port,browser){
 const browser=await chromium.launch();
 const results=[];let next=0;
 await Promise.all(Array.from({length:Math.min(PARALLEL,all.length)},async(_,w)=>{
-  while(next<all.length){const i=next++,v=all[i];results.push({v,...await audit(v,Number(process.env.PORT_BASE||8900)+i,browser)});}}));
+  while(next<all.length){const i=next++,v=all[i],t0=Date.now();results.push({v,...await audit(v,Number(process.env.PORT_BASE||8900)+i,browser)});
+    console.log('  ok '+v.sc+':'+v.id+' ('+((Date.now()-t0)/1000).toFixed(1)+' s)');}}));
 await browser.close();
 const bad=[];
 for(const r of results){for(const x of r.problems)bad.push(r.v.sc+':'+r.v.id+' · '+x.rule+' · '+x.line);for(const e of r.errors)bad.push(r.v.sc+':'+r.v.id+' · błąd skryptu · '+e);}
