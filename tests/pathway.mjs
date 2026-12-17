@@ -98,6 +98,17 @@ for(const p of PATHS){const r=runs[p.id],ids=r.steps.map(s=>s.id);
  if(r.disp==='admit'||r.disp==='picu')assert.ok(ids.some(id=>/-(diab|ward|neuroward)$/.test(id)),p.id+' reaches a ward');
  assert.equal(r.owner,'Poradnia',p.id+': the clinic leads at the end');}
 assert.deepEqual(runs['kwasica-ciezka'].handovers.map(h=>h.to),['ZRM','SOR','OIT dziecięcy','Diabetologia dziecięca','Poradnia'],'PICU, then diabetology, then the clinic');
+// Guidelines the owner sent (MP Interna 2026, ERC 2025 BLS): the hyperosmolar state is not sent home; the unconscious
+// person is reported to 112 at once and breathing is judged while the call connects; adult and child sources that differ say so.
+{const r=runs['hiperosmolalny'],at=r.steps.find(s=>s.id==='d-hhs');const w=choicesAt(TREES.dka,'d-hhs',at.flags,FLAGS).find(c=>c.k==='wypis');
+ assert.ok(w.blocked);assert.match(w.reasons.map(x=>x.text).join(),/hiperosmolalny/);assert.deepEqual(w.reasons.find(x=>/hiperosmolalny/.test(x.text)).src,['mpHhs','ispadDka']);
+ assert.equal(r.disp,'admit');assert.deepEqual(r.handovers.map(h=>h.to),['SOR','Diabetologia dziecięca','Poradnia'],'parents bring the teenager; SOR, ward, clinic');
+ const scene=TREES.hypo.steps['h-scene'];assert.ok(scene.src.includes('ercBls'));assert.match(scene.do.join(' '),/od razu dzwoń pod 112.*nie dłużej niż 10 sekund/i);
+ assert.ok(TREES.hypo.steps['h-nosignal'].src.length>0,'losing the line now rests on ERC 2025');
+ assert.match(TREES.dka.steps['d-triage'].note,/7,1.*7,0/,'child and adult severity thresholds are both named');
+ assert.match(TREES.hypo.steps['h-zrm'].note,/Źródła się różnią/,'the adult and child sources on staying home disagree, and the page says so');
+ assert.match(FLAGS.longInsulin.text,/16–20 godzin/);
+ for(const id of ['mpHypo','mpDka','mpHhs','ercBls'])assert.ok(SOURCES[id]&&SOURCES[id].checked==='2026-12-17',id);}
 assert.deepEqual(runs['po-terminie-zamkniete'].handovers.map(h=>h.to),['ZRM','SOR','Pediatria','Diabetologia dziecięca','Poradnia'],'paediatrics while diabetology is full, then diabetology');
 assert.ok(runs['nawrot-w-nocy'].steps.some(s=>s.id==='h-handover'&&s.choice?.k==='czeka'),'the SOR is full: the crew keeps the patient meanwhile');
 {const h=TREES.hypo.steps['h-handover'];assert.match(h.do.join(' '),/Do chwili, gdy SOR potwierdzi przyjęcie, za pacjenta odpowiada ZRM/);assert.equal(h.owner,undefined,'the hand-over step itself does not move the lead');}
