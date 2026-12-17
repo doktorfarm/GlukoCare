@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -407,6 +407,28 @@ const SCENARIOS={
     assert.match(await p.textContent('#where'),/Wybrane miejsce na schemacie/);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
     assert.equal(await p.getAttribute('#navCity','href'),'glukagon.html');
+    await phone.close();
+  },
+  async 'ścieżka krok po kroku (Pages, telefon): wariant, inny wybór, zablokowany wypis'({ctx,watch}){
+    const base=hosted();
+    const phone=await ctx.browser().newContext({viewport:{width:390,height:844},hasTouch:true});
+    const p=watch(await phone.newPage(),'sciezka.html');await p.goto(base+'/sciezka.html?wariant=brak-kontaktu-rodzina');
+    assert.match(await p.textContent('#disclaimer'),/nie jest porada medyczna/);assert.equal(await p.getAttribute('[data-path="brak-kontaktu-rodzina"]','aria-pressed'),'true');
+    assert.match(await p.textContent('#title'),/nie reaguje/);
+    for(let i=0;i<10;i++)await p.tap('#next');
+    assert.match(await p.textContent('#title'),/SOR: decyzja lekarza/);
+    assert.equal(await p.isDisabled('[data-k="wypis"]'),true,'discharge is shown but blocked');assert.match(await p.textContent('[data-k="wypis"]'),/Niemożliwe: .*nie ma komu przekazać/);
+    assert.match(await p.textContent('#run'),/↩|Brak kontaktu z rodziną/);
+    await p.tap('#next');await p.tap('#next');await p.tap('#next');
+    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);
+    await p.tap('#restart');await p.tap('[data-k="oddycha"]');assert.equal(await p.getAttribute('[data-path="brak-kontaktu-rodzina"]','aria-pressed'),'true','the same choice keeps the variant');
+    await p.tap('[data-k="ok"]');await p.tap('[data-k="po-terminie"]');
+    assert.equal(await p.getAttribute('[data-path="brak-kontaktu-rodzina"]','aria-pressed'),'false','another choice starts a branch of its own');
+    assert.match(await p.textContent('#title'),/po terminie/);await p.tap('[data-k="szukamy"]');assert.match(await p.textContent('#run'),/↩ powrót/);
+    await p.tap('[data-scen="dka"]');await p.tap('[data-path="kwasica-oddzial"]');for(let i=0;i<3;i++)await p.tap('#next');
+    assert.equal(await p.isDisabled('[data-k="wypis"]'),true);assert.match(await p.textContent('[data-k="wypis"]'),/kwasica ketonowa wymaga leczenia dożylnego/);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
+    assert.equal(await p.getAttribute('#navPath','href'),'sciezka.html');
     await phone.close();
   },
   async 'wersja hostowana (Pages): pulpity ze strony głównej'({ctx,watch}){
