@@ -26,7 +26,7 @@ jobs:
     # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
     name: Przeglądarki (Chromium i WebKit)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +37,7 @@ jobs:
       - run: node tests/browsers.mjs
         env:
           BROWSERS: chromium,webkit
+      - run: node tests/variant-pages.mjs
 
   smoke:
     name: Smoke tests (Node 24)
@@ -69,4 +70,5 @@ jobs:
       - run: node tests/after-glucagon.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/consistency.mjs
       - run: node hosted/build.mjs
