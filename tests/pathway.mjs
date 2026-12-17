@@ -86,6 +86,36 @@ assert.ok(PATHS.filter(p=>p.scenario==='hypo').some(p=>firstFork(p)<0),'some hyp
 {assert.equal(runs['szkola-dom'].disp,'home');for(const id of ['po-wf-wymioty','sama-w-parku','drgawki-pomylka','uraz-brak-reakcji']){
  const r=runs[id],z=r.steps.find(s=>s.id==='h-zrm');assert.ok(choicesAt(TREES.hypo,'h-zrm',z.flags,FLAGS).find(c=>c.k==='zostaje').blocked,id);}}
 
+// 4b. Who leads the case: it passes only when the next team confirms, every hand-over is recorded, and the hospital
+// stay ends with a discharge letter to the clinic (no jump from a ward straight to the clinic's own step).
+for(const p of PATHS){const r=runs[p.id],ids=r.steps.map(s=>s.id);
+ for(let i=1;i<r.steps.length;i++){const s=r.steps[i],prev=r.steps[i-1];
+  if(s.owner==='SOR'&&prev.owner==='ZRM')assert.match(prev.id,/-handover$/,p.id+': the SOR leads only after the hand-over');
+  if(/Diabetologia|Pediatria|Neurologia|OIT/.test(s.owner)&&prev.owner==='SOR')assert.match(prev.id,/consult|transfer|triage|edema/,p.id+': a ward leads only after the SOR arranged it');
+  if(s.owner==='Poradnia'&&/Diabetologia|Pediatria|Neurologia/.test(prev.owner))assert.match(r.steps[i-1].id,/-out$/,p.id+': the ward discharges to the clinic');}
+ assert.equal(r.handovers.length,new Set(r.steps.map((s,i)=>i&&s.owner!==r.steps[i-1].owner?i:null).filter(x=>x!==null)).size,p.id+': every change of lead is a hand-over');
+ if(ids.includes('h-zrm')&&ids.includes('h-triage'))assert.ok(r.handovers.some(h=>h.from==='ZRM'&&h.to==='SOR'),p.id);
+ if(r.disp==='admit'||r.disp==='picu')assert.ok(ids.some(id=>/-(diab|ward|neuroward)$/.test(id)),p.id+' reaches a ward');
+ assert.equal(r.owner,'Poradnia',p.id+': the clinic leads at the end');}
+assert.deepEqual(runs['kwasica-ciezka'].handovers.map(h=>h.to),['ZRM','SOR','OIT dziecięcy','Diabetologia dziecięca','Poradnia'],'PICU, then diabetology, then the clinic');
+// Guidelines the owner sent (MP Interna 2026, ERC 2025 BLS): the hyperosmolar state is not sent home; the unconscious
+// person is reported to 112 at once and breathing is judged while the call connects; adult and child sources that differ say so.
+{const r=runs['hiperosmolalny'],at=r.steps.find(s=>s.id==='d-hhs');const w=choicesAt(TREES.dka,'d-hhs',at.flags,FLAGS).find(c=>c.k==='wypis');
+ assert.ok(w.blocked);assert.match(w.reasons.map(x=>x.text).join(),/hiperosmolalny/);assert.deepEqual(w.reasons.find(x=>/hiperosmolalny/.test(x.text)).src,['mpHhs','ispadDka']);
+ assert.equal(r.disp,'admit');assert.deepEqual(r.handovers.map(h=>h.to),['SOR','Diabetologia dziecięca','Poradnia'],'parents bring the teenager; SOR, ward, clinic');
+ const scene=TREES.hypo.steps['h-scene'];assert.ok(scene.src.includes('ercBls'));assert.match(scene.do.join(' '),/od razu dzwoń pod 112.*nie dłużej niż 10 sekund/i);
+ assert.ok(TREES.hypo.steps['h-nosignal'].src.length>0,'losing the line now rests on ERC 2025');
+ assert.match(TREES.dka.steps['d-triage'].note,/7,1.*7,0/,'child and adult severity thresholds are both named');
+ assert.match(TREES.hypo.steps['h-zrm'].note,/Źródła się różnią/,'the adult and child sources on staying home disagree, and the page says so');
+ assert.match(FLAGS.longInsulin.text,/16–20 godzin/);
+ assert.ok(TREES.hypo.steps['h-cpr'].src.includes('ercEpals'));assert.match(TREES.hypo.steps['h-cpr'].do.join(' '),/5 oddechów.*15 uciśnięć na 2/);
+ assert.match(TREES.hypo.steps['h-scene'].do.join(' '),/nie ma urazu: pozycja bezpieczna/,'no recovery position after a fall (ERC first aid)');
+ assert.match(TREES.hypo.steps['h-zrm'].do[0],/ABCDE.*glikemia/);
+ for(const id of ['mpHypo','mpDka','mpHhs','ercBls','ercFirstAid','ercEpals'])assert.ok(SOURCES[id]&&SOURCES[id].checked==='2026-12-17',id);}
+assert.deepEqual(runs['po-terminie-zamkniete'].handovers.map(h=>h.to),['ZRM','SOR','Pediatria','Diabetologia dziecięca','Poradnia'],'paediatrics while diabetology is full, then diabetology');
+assert.ok(runs['nawrot-w-nocy'].steps.some(s=>s.id==='h-handover'&&s.choice?.k==='czeka'),'the SOR is full: the crew keeps the patient meanwhile');
+{const h=TREES.hypo.steps['h-handover'];assert.match(h.do.join(' '),/Do chwili, gdy SOR potwierdzi przyjęcie, za pacjenta odpowiada ZRM/);assert.equal(h.owner,undefined,'the hand-over step itself does not move the lead');}
+
 // 5. Times: the crew's drive and the SOR categories come from their sources; totals add up; marks are in order.
 {const w=TREES.hypo.steps['h-wait'].choices;assert.deepEqual(w.find(c=>c.k==='miasto').time,[8,15]);assert.deepEqual(w.find(c=>c.k==='poza').time,[15,20]);assert.equal(w.find(c=>c.k==='lpr').time,null);
  for(const c of w.filter(c=>c.time))assert.deepEqual(c.timeSrc,['prm24']);assert.match(SOURCES.prm24.says,/mediana do 8 minut, maksymalnie 15/);
