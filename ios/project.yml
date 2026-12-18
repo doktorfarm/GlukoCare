@@ -1,0 +1,40 @@
+# XcodeGen spec for the native iOS app (https://github.com/yonaskolb/XcodeGen).
+# `xcodegen generate` in this folder creates GlukoCare.xcodeproj. Fictional data only; no network, push, GPS or keys.
+name: GlukoCare
+options:
+  bundleIdPrefix: demo.glukocare
+  deploymentTarget:
+    iOS: "17.0"
+  developmentLanguage: pl
+packages:
+  GlukoCareCore:
+    path: .
+targets:
+  GlukoCare:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: GlukoCareCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: demo.glukocare.app
+        PRODUCT_NAME: GlukoCare
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: GlukoCare demo
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        DEVELOPMENT_LANGUAGE: pl
+schemes:
+  GlukoCare:
+    build:
+      targets:
+        GlukoCare: all
+    test:
+      targets: []
