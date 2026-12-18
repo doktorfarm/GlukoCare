@@ -65,7 +65,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -480,6 +480,31 @@ const SCENARIOS={
     await p.goto(base+'/');await p.click('a[href="pulpit.html?rola=zrm&start=1"]');await p.waitForURL(/rola=zrm/);
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true','the crew card opens the ZRM dashboard');
     await desk.close();
+  },
+  // The mock-up sign-in: a level, then a person or device, then that role's own view. Phone: the page is the phone.
+  async 'logowanie (makieta): poziom → osoba → własny widok'({ctx,watch,base}){
+    const p=watch(await ctx.newPage(),'logowanie');await p.goto(base+'/logowanie');
+    assert.equal(await p.isVisible('#lv-sor'),true);assert.equal(await p.isVisible('#det-sor'),false);
+    await p.click('#lv-opiekunowie');assert.equal(await p.isVisible('#levels'),false);assert.match(p.url(),/poziom=opiekunowie/);
+    await p.click('#en-opiekunowie-b');assert.equal(await p.getAttribute('#en-opiekunowie-b','aria-checked'),'true');assert.equal(await p.getAttribute('#en-opiekunowie-a','aria-checked'),'false');
+    assert.equal(await p.textContent('#det-opiekunowie .go'),'Zaloguj jako: Opiekun B (zastępczy)');
+    await p.click('#det-opiekunowie .back');assert.equal(await p.isVisible('#levels'),true);assert.ok(!/poziom=/.test(p.url()));
+    // The band says it has no real GPS before anyone signs in with it.
+    await p.goto(base+'/logowanie?poziom=pacjent');assert.equal(await p.isVisible('#det-pacjent'),true,'?poziom= opens the level');
+    assert.equal(await p.isVisible('#det-pacjent .note'),false);await p.click('#en-pacjent-opaska');assert.match(await p.textContent('#det-pacjent .note'),/Bez rzeczywistego GPS/);
+    await p.click('#en-pacjent-telefon');await p.click('#det-pacjent .go');await p.waitForURL(/\/\?widok=pacjent$/);await p.waitForSelector('#statusCard');
+    const d=await ctx.browser().newContext({viewport:{width:1440,height:900}});const q=watch(await d.newPage(),'logowanie laptop');
+    await q.goto(base+'/logowanie');await q.click('#lv-sor');assert.equal(await q.getAttribute('#mp-sor','class'),'on','the map beside the phone marks the level');
+    await q.click('#det-sor .go');await q.waitForURL(/\/pulpit\?rola=sor$/);assert.equal(await q.getAttribute('#tE','aria-selected'),'true','SOR lands on its dashboard');
+    await q.goto(base+'/start');await q.click('#navLogin');await q.waitForURL(/\/logowanie$/);
+    await d.close();
+  },
+  async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
+    const base=hosted();const p=watch(await ctx.newPage(),'logowanie.html');
+    await p.goto(base+'/logowanie.html');await p.click('#lv-opiekunowie');await p.click('#det-opiekunowie .go');
+    await p.waitForURL(/telefon\.html#opiekun$/);await p.waitForSelector('#statusCard');
+    await p.goto(base+'/logowanie.html?poziom=zrm');await p.click('#det-zrm .go');await p.waitForURL(/pulpit\.html\?rola=zrm$/);
+    assert.equal(await p.getAttribute('#tM','aria-selected'),'true');assert.equal(await p.getAttribute('#navLogin','href'),'logowanie.html');
   },
   // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never
   // answered from a cache. The server is stopped for real, the same way in every engine.

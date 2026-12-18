@@ -22,6 +22,10 @@ Kod demonstracyjnego prototypu GlukoCare, wersja z 5 grudnia 2026:
   | **ZRM** | **Pacjent** | **Szkoła** |
   | ![ZRM](docs/media/pulpit-zrm.jpg) | ![Pacjent](docs/media/pulpit-pacjent.jpg) | ![Szkoła](docs/media/pulpit-szkola.jpg) |
 
+- **Logowanie (makieta)** (`/logowanie`, na Pages `logowanie.html`, link „Zaloguj” w górnym pasku): sześć poziomów dostępu: przychodnia (POZ), SOR, poradnia diabetologiczna, ZRM, pacjent (czujnik CGM, telefon, opaska) i opiekunowie (A, B i dyżur demo, na telefonie). Po wyborze osoby albo urządzenia każda rola trafia do swojego, już istniejącego widoku (pulpit, widok techniczny albo aplikacja na telefon), a karta mówi, co ta rola widzi, a czego nie. Nie ma kont ani haseł, strona niczego nie wysyła ani nie zapisuje; prawdziwe logowanie (np. Cloudflare Access) to osobny krok wdrożenia. Opaska nie używa rzeczywistego GPS: miejsce jest tylko punktem na fikcyjnym schemacie, a osobnego widoku opaski jeszcze nie ma. `?poziom=sor` otwiera od razu dany poziom. Na laptopie logowanie jest w makiecie telefonu, na telefonie strona jest ekranem.
+
+  ![Logowanie z poziomami ról](docs/media/logowanie.jpg)
+
 Każda strona ma ten sam górny pasek (`lib/site-nav.mjs`): Start, Pokaz i menu „Więcej” ze stronami dla ekspertów. Zrzuty poniżej, w opisie strony `/przychodnia-sor`, to **widok techniczny** (Więcej → Widok techniczny): ten sam serwer i ta sama sprawa, bez grafiki pulpitów.
 
 ### Co można pokazać
