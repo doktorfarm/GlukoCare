@@ -1,0 +1,41 @@
+name: iOS
+
+# The native app in ios/. Runs only when ios/ or this file changes. The core logic is tested on Linux; the app itself
+# is compiled for the iOS simulator on macOS, without signing (no Apple account, no keys).
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Logika sprawy (Swift, Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: ios
+
+  app:
+    name: Aplikacja iOS (symulator, bez podpisu)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: ios
+      - name: Build
+        working-directory: ios
+        run: |
+          xcodebuild -project GlukoCare.xcodeproj -scheme GlukoCare \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          test "${PIPESTATUS[0]}" -eq 0
