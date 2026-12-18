@@ -19,7 +19,7 @@ final class SimulationStore: ObservableObject {
 
     private var timer: Timer?
 
-    static func clock() -> Millis { Int(Date().timeIntervalSince1970 * 1000) }
+    nonisolated static func clock() -> Millis { Int(Date().timeIntervalSince1970 * 1000) }
 
     init() {
         refresh()
@@ -102,7 +102,7 @@ final class SimulationStore: ObservableObject {
     }
 }
 
-enum Clock {
+enum TimeText {
     static let formatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "pl_PL")

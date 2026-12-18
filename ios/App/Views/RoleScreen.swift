@@ -57,7 +57,7 @@ struct OfflineCard: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Brak łączności", systemImage: "wifi.slash").font(.headline).foregroundStyle(.orange)
             Text(note)
-            Text("Ostatnia odpowiedź serwera: \(Clock.time(lastAnswerAt))").font(.subheadline).foregroundStyle(.secondary)
+            Text("Ostatnia odpowiedź serwera: \(TimeText.time(lastAnswerAt))").font(.subheadline).foregroundStyle(.secondary)
             Button("Przywróć połączenie z serwerem") { store.restoreServer(for: role) }
                 .buttonStyle(.bordered)
         }
@@ -82,7 +82,7 @@ struct ReadingCard: View {
                             .background(Capsule().fill(Color.gray.opacity(0.2)))
                     }
                 }
-                Text("Pomiar: \(Clock.time(s.sampleObservedAt))").font(.caption).foregroundStyle(.secondary)
+                Text("Pomiar: \(TimeText.time(s.sampleObservedAt))").font(.caption).foregroundStyle(.secondary)
                 TrendChart(samples: s.samples, stale: view.offline || s.readingIsStale)
                     .frame(height: 140)
             } else {
@@ -157,7 +157,7 @@ struct CaseHistoryCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(report.rows.enumerated()), id: \.offset) { _, row in
                     HStack(alignment: .top) {
-                        Text(Clock.time(row.at)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(TimeText.time(row.at)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         VStack(alignment: .leading) {
                             Text(row.actor).font(.caption.weight(.semibold))
                             Text(row.text).font(.callout)
@@ -179,7 +179,7 @@ struct CaseHistoryCard: View {
     }
 
     private var plainText: String {
-        (["Przebieg sprawy (dane fikcyjne)", report.status] + report.rows.map { "\(Clock.time($0.at))  \($0.actor): \($0.text)" } + report.notes)
+        (["Przebieg sprawy (dane fikcyjne)", report.status] + report.rows.map { "\(TimeText.time($0.at))  \($0.actor): \($0.text)" } + report.notes)
             .joined(separator: "\n")
     }
 }

@@ -34,8 +34,10 @@ jobs:
         working-directory: ios
       - name: Build
         working-directory: ios
+        shell: bash
         run: |
+          set -o pipefail
+          # -quiet prints only warnings and errors, so a failure shows its cause in the log.
           xcodebuild -project GlukoCare.xcodeproj -scheme GlukoCare \
             -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 40
-          test "${PIPESTATUS[0]}" -eq 0
+            CODE_SIGNING_ALLOWED=NO -quiet build
