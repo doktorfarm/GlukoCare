@@ -83,5 +83,6 @@ jobs:
       - run: node tests/after-glucagon.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/login.mjs
       - run: node tests/consistency.mjs
       - run: node hosted/build.mjs

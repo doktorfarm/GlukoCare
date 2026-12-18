@@ -12,6 +12,7 @@ import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
+import { loginPage } from "../lib/login.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -101,5 +102,7 @@ writeFileSync(new URL("pulpit.html", out), desk);
 writeFileSync(new URL("glukagon.html", out), nav(CITY_PAGE, "city"));
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), nav(PATHWAY_PAGE, "path"));
+// The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
+writeFileSync(new URL("logowanie.html", out), nav(loginPage("pages"), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
