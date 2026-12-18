@@ -58,9 +58,10 @@ final class SimulationStore: ObservableObject {
 
     func isOffline(_ role: Role) -> Bool { links[role]?.isOffline(now: now) ?? false }
 
-    func start(_ scenario: Scenario) {
+    /// Starts a run. `offsetSeconds` starts it that long ago (used only by the launch arguments for screenshots).
+    func start(_ scenario: Scenario, offsetSeconds: Double = 0) {
         now = Self.clock()
-        record = CaseEngine.start(scenario, now: now)
+        record = CaseEngine.start(scenario, now: now - Int(offsetSeconds * 1000))
         notice = [:]
         links = Dictionary(uniqueKeysWithValues: Role.allCases.map { ($0, DeviceLink()) })
         refresh()

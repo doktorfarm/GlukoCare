@@ -18,6 +18,27 @@ struct RootView: View {
                 .tabItem { Label("Razem", systemImage: "square.grid.2x2") }
                 .tag("razem")
         }
+        .task { await applyLaunchArguments() }
+    }
+
+    /// Launch arguments for screenshots and the recorded tour (CI only, see .github/workflows/ios.yml):
+    /// `-scenario desk -offset 19 -tab D` opens a fixed moment; `-showcase YES` plays the desk scenario across the tabs.
+    private func applyLaunchArguments() async {
+        let d = UserDefaults.standard
+        if let name = d.string(forKey: "scenario"), let scenario = Scenario(rawValue: name) {
+            store.start(scenario, offsetSeconds: d.double(forKey: "offset"))
+        }
+        if let t = d.string(forKey: "tab") { tab = t }
+        guard d.bool(forKey: "showcase") else { return }
+        store.start(.desk)
+        // Seconds after the start and the tab to show, following the scripted desk scenario.
+        let tour: [(Double, String)] = [(0, "P"), (7.2, "A"), (12, "B"), (16.6, "D"), (25.5, "razem"), (29, "P")]
+        var elapsed = 0.0
+        for (at, next) in tour {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, at - elapsed) * 1_000_000_000))
+            elapsed = at
+            withAnimation { tab = next }
+        }
     }
 }
 
