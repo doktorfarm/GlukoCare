@@ -81,6 +81,7 @@ jobs:
       - run: node tests/sor-summary.mjs
       - run: node tests/safety-loop.mjs
       - run: node tests/after-glucagon.mjs
+      - run: node tests/school-guardian.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
       - run: node tests/consistency.mjs

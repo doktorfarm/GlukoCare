@@ -425,8 +425,10 @@ const SCENARIOS={
     assert.match(await p.textContent('#title'),/SOR: decyzja lekarza/);
     assert.equal(await p.isDisabled('[data-k="wypis"]'),true,'discharge is shown but blocked');assert.match(await p.textContent('[data-k="wypis"]'),/Niemożliwe: .*nie ma komu przekazać/);
     await p.tap('#next');assert.match(await p.textContent('#title'),/uzgadnia przyjęcie z oddziałem/);
-    for(let i=0;i<4;i++)await p.tap('#next');
-    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);assert.match(await p.textContent('#run'),/SOR → Diabetologia dziecięca/);
+    await p.tap('#next');assert.match(await p.textContent('#title'),/Oddział diabetologii dziecięcej/);
+    assert.equal(await p.isDisabled('[data-k="wypis"]'),true,'the ward cannot discharge to nobody either');assert.equal(await p.isVisible('[data-k="brak-rodziny"]'),true);
+    await p.tap('#next');
+    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);assert.match(await p.textContent('#run'),/SOR → Diabetologia dziecięca/);assert.doesNotMatch(await p.textContent('#run'),/Wypis ze szpitala/,'no discharge on the way');
     await p.tap('#restart');await p.tap('[data-k="oddycha"]');assert.equal(await p.inputValue('#pick'),'p:brak-kontaktu-rodzina','the same choice keeps the variant');
     await p.tap('[data-k="ok"]');await p.tap('[data-k="po-terminie"]');
     assert.equal(await p.inputValue('#pick'),'own','another choice starts a branch of its own');
