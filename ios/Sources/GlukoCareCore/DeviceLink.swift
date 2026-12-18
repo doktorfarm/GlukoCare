@@ -49,6 +49,12 @@ public struct DeviceView: Equatable, Sendable {
     public let offline: Bool
     public let lastAnswerAt: Millis?
 
+    public init(state: CaseState, offline: Bool, lastAnswerAt: Millis?) {
+        self.state = state
+        self.offline = offline
+        self.lastAnswerAt = lastAnswerAt
+    }
+
     /// The label of the reading on this device.
     public var readingLabel: String {
         if offline { return "Ostatni odczyt z serwera (może być nieaktualny)" }
