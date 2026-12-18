@@ -10,7 +10,7 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf} from "../lib/care-loop.mjs";
+import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf,needsGuardian,lastGuardian} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations,zrmCriteria,sorCriteria,contextRecommendations,AVPU,EPISODE_CAUSES} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {siteNav,NAV_WORKER,SITE_NAV_CSS} from "../lib/site-nav.mjs";
@@ -709,6 +709,8 @@ function loopView(k,now,who){
       packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,
       package:arrived?{metrics:brief(metrics),signals,planVersion:1}:null,classification,
       decision:k.sor.decision??null,decided:k.sor.decided??null,decisionText:k.sor.decision?DECISION_TEXT[k.sor.decision]:null,
+      // Nobody safe at home: the discharge waits for a contact with the family; "none" keeps the patient and the case open.
+      guardian:needsGuardian(k)?{needed:true,last:lastGuardian(k)}:null,
       criteria:k.sor.assessed!=null?criteriaOf("sor",k.sor.findings??null,k):null,
       // The crew's card comes with the child: what it found on the scene and why it brought the child in.
       zrm:k.sor.arrived!=null&&k.zrm&&k.zrm.findings?{criteria:criteriaOf("zrm",k.zrm.findings,k),decision:k.zrm.decision,decisionText:k.zrm.decision?DECISION_TEXT[k.zrm.decision]:null}:null};
@@ -717,13 +719,14 @@ function loopView(k,now,who){
     out.sor=sorOut;
   }
   if(who==="K"&&episode.length)episode.forEach(r=>ids.push(...r.evidence));
-  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,evidence:evidenceBrief([...new Set(ids)])};
+  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,demoGuardian:who==="E"?variantOf(k).guardian??"ok":null,evidence:evidenceBrief([...new Set(ids)])};
 }
 const STAGE_TEXT={
   hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a opiekun pomaga Ci według planu.",
     scene:"Ratownicy są przy Tobie. Sprawdzają glikemię, przytomność i parametry, a potem zdecydują, czy jedziesz do szpitala.",
     transport:"Jedziesz karetką do szpitala. Ratownicy przekażą SOR, co zbadali.",
     hospital:"Jesteś pod opieką SOR. Lekarz zdecyduje, czy wracasz do domu, czy zostajesz w szpitalu.",admitted:"Zostajesz w szpitalu na obserwacji i leczeniu. Poradnia dostanie kartę ze szpitala.",
+    family:"Zostajesz w szpitalu pod opieką personelu. Szpital szuka kontaktu z Twoją rodziną; nie zostaniesz sam.",
     stay:"Zostajesz na miejscu z dorosłym, który Cię obserwuje. Poradnia dostanie kartę od ratowników.",
     home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
   dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia wysłała tam kartę.",
@@ -738,7 +741,7 @@ function readerView(k,c,who,patient){
   // The steps of the case in order: the child's screen never runs ahead of what was recorded.
   const stage=k.poz.closed!=null?"closed":!st.detected&&!(z&&z.arrived!=null)?"watch":z&&z.decision==="stay"?"home":k.sor.discharged!=null?"home":k.sor.arrived!=null?"hospital":
     z&&z.decision==="transport"?"transport":z&&z.arrived!=null?"scene":"onway";
-  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
+  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&needsGuardian(k)&&lastGuardian(k)?.result==="none"?"family":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
   const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
   const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
   // The stage texts speak of parents; an adult patient plans with their family (contextOfCase), never "z rodzicami".
