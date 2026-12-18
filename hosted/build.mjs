@@ -12,6 +12,7 @@ import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
+import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -101,5 +102,7 @@ writeFileSync(new URL("pulpit.html", out), desk);
 writeFileSync(new URL("glukagon.html", out), nav(CITY_PAGE, "city"));
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), nav(PATHWAY_PAGE, "path"));
+// The sphere reads the live case, so it gets the same worker and glue as the dashboards.
+writeFileSync(new URL("sfera.html", out), swap(nav(SPHERE_PAGE, "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
