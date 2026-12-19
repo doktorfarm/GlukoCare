@@ -632,7 +632,7 @@ console.log('PASS: researcher view: pseudonym, audit list, export output and dow
  const viewport=html.match(/<meta name="viewport" content="([^"]*)">/)[1];
  assert.equal(viewport,"width=device-width, initial-scale=1");assert.doesNotMatch(viewport,/user-scalable|maximum-scale/);
  assert.doesNotMatch(html,/<script[^>]+src=|<link[^>]+stylesheet|cdn\.|https?:\/\/[^"']*\.(js|css)\b/);
- assert.match(html,/<meta name="theme-color" content="#0b0a18">/);
+ assert.match(html,/<meta name="theme-color" content="#f5f8ff">/);
  assert.match(html,/<section class="card reading-card" id="readingCard"[^>]*data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"><\/canvas>/);
  assert.match(html,/\.reading-card>\.wave\{[^}]*pointer-events:none/);
  assert.doesNotMatch(html,/Live Touch|Audit Log|\bSLA\b|24\/7|SUKCES|Incydent zamknięty|wraca do normy/);
