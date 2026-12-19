@@ -84,4 +84,5 @@ jobs:
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
       - run: node tests/consistency.mjs
+      - run: node tests/pastel.mjs
       - run: node hosted/build.mjs
