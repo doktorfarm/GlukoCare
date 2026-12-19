@@ -37,6 +37,7 @@ jobs:
       - run: node tests/browsers.mjs
         env:
           BROWSERS: chromium,webkit
+      - run: node tests/desk-popups.mjs
 
   variants:
     # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
@@ -81,6 +82,7 @@ jobs:
       - run: node tests/sor-summary.mjs
       - run: node tests/safety-loop.mjs
       - run: node tests/after-glucagon.mjs
+      - run: node tests/school-guardian.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
       - run: node tests/consistency.mjs
