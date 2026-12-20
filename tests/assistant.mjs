@@ -84,6 +84,7 @@ if(existsSync(new URL('komunikator.html',dist))){
 assert.match(PASTEL_BASE,/body::before,body::after\{[^}]*pointer-events:none;z-index:-1\}/);
 assert.match(PASTEL_BASE,/@media\(prefers-reduced-motion:reduce\)\{body::before,body::after,\.card,main section\{animation:none\}/);
 assert.match(PASTEL_BASE,/animation:gcRise [^;]*backwards/,'card entry leaves no style behind when it ends');
+assert.match(PASTEL_BASE,/@keyframes gcRise\{from\{opacity:0\}\}/,'card entry only fades: layout stands still (presenter columns measured in the first frames)');
 for(const k of PASTEL_BASE.matchAll(/@keyframes \w+\{(.*?)\}\}/g))assert.doesNotMatch(k[1],/(width|height|top|left|margin|padding):/,'keyframes animate only cheap properties');
 
 console.log('PASS: komunikator: answers, no dose, emergency → 112 and nothing sent, page light and self-contained, bar link everywhere, motion switchable');
