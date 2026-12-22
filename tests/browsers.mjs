@@ -664,11 +664,11 @@ const SCENARIOS={
       for(const u of ['/start','/pulpit','/komunikator','/','/sciezka','/logowanie'])
         {await p.goto(base+u);await bar(p,u+' @'+width);}
       await p.goto(base+'/start');
-      for(const id of ['#navHome','#navShow','#navAi','#navLogin'])assert.equal(await p.isVisible(id),false,id+' moves into the menu on a phone');
+      for(const id of ['#navHome','#navShow','#navPhone','#navLogin'])assert.equal(await p.isVisible(id),false,id+' moves into the menu on a phone');
       assert.equal(await p.isVisible('#navEnter'),true,'the main button stays in the bar');
       await p.click('#navMore summary');assert.equal(await p.isVisible('#navTech'),true);
       assert.equal(await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).isVisible(),true,'Zaloguj is in the phone menu');
-      assert.equal(await p.locator('.gcn-mob a[aria-current="page"]').textContent(),'Start','the menu marks the page');
+      assert.equal(await p.locator('.gcn-mob a[aria-current="page"] b').textContent(),'Start','the menu marks the page');
       const box=await p.locator('.gcn-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.y+box.height<=740+1,'the menu fits the screen');
       await p.keyboard.press('Escape');assert.equal(await p.isVisible('#navTech'),false,'Escape closes the menu');
       assert.equal(await p.evaluate(()=>document.activeElement===document.querySelector('#navMore summary')),true,'focus goes back to "Menu"');
@@ -680,7 +680,7 @@ const SCENARIOS={
     const d=await ctx.browser().newContext({viewport:{width:1366,height:800}});const q=watch(await d.newPage(),'pasek laptop');
     for(const u of ['/start','/pulpit','/przychodnia-sor'])await (async()=>{await q.goto(base+u);await bar(q,u+' laptop');})();
     await q.goto(base+'/start');
-    for(const id of ['#navHome','#navShow','#navAi','#navLogin','#navEnter'])assert.equal(await q.isVisible(id),true,id+' in the bar on a laptop');
+    for(const id of ['#navHome','#navShow','#navPhone','#navLogin','#navEnter'])assert.equal(await q.isVisible(id),true,id+' in the bar on a laptop');
     await q.keyboard.press('Tab');for(let i=0;i<8&&!(await q.evaluate(()=>document.activeElement?.matches('#navMore summary')));i++)await q.keyboard.press('Tab');
     await q.keyboard.press('Enter');assert.equal(await q.isVisible('#navGdansk'),true,'the menu opens from the keyboard');
     assert.equal(await q.isVisible('.gcn-mob'),false,'no copies of the bar links on a laptop');

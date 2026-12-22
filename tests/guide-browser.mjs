@@ -21,16 +21,23 @@ function pages(port){execFileSync(process.execPath,['hosted/build.mjs'],{cwd:roo
 const browser=await chromium.launch(),errors=[];
 const st=p=>p.evaluate(()=>window.__guide.state());
 const ask=(p,t)=>p.evaluate(t=>window.__guide.ask(t),t);
+const chips=p=>p.locator('#gChips button:visible').allTextContents();
 async function flow(base,name,full){
   const p=await (await browser.newContext({viewport:{width:1440,height:900}})).newPage();
   p.on('pageerror',e=>errors.push(name+': '+e.message));
   await p.goto(base);
   assert.equal(await p.getAttribute('#gFrame','src'),null,name+': nothing loads before the visitor starts');
+  // Only the commands that fit the moment: before the case "Start", no "Pauza"/"Wznów"/"Dalej".
+  assert.deepEqual(await chips(p),['Start','Co się dzieje?','Glukagon w mieście'],name+': before the start only Start');
   await p.click('#toGuide');await p.click('#gGo');
   await p.waitForFunction(()=>{const d=window.__guide.state().desk;return d&&d.kase&&d.kase.open&&d.auto;},null,{timeout:30000});
+  await p.waitForFunction(()=>document.getElementById('gChips').dataset.s==='play',null,{timeout:10000});
+  {const c=await chips(p);assert.ok(c.includes('Pauza')&&!c.includes('Wznów')&&!c.includes('Start'),name+': playing: Pauza, no Wznów/Start: '+c);}
   assert.match(await p.getAttribute('#gFrame','src'),/wbudowany=1/);
   assert.equal(await p.frameLocator('#gFrame').locator('.gcn').isVisible(),false,name+': no top bar inside the frame');
   await ask(p,'pauza');await p.waitForFunction(()=>!window.__guide.state().desk.auto,null,{timeout:10000});
+  await p.waitForFunction(()=>document.getElementById('gChips').dataset.s==='pause',null,{timeout:10000});
+  {const c=await chips(p);assert.ok(c.includes('Wznów')&&!c.includes('Pauza'),name+': paused: Wznów, no Pauza: '+c);}
   const v1=(await st(p)).desk.kase.at;await p.waitForTimeout(3000);assert.equal((await st(p)).desk.kase.at,v1,name+': paused case does not move');
   await ask(p,'pokaż SOR');await p.waitForFunction(()=>window.__guide.state().desk.role==='E',null,{timeout:5000});
   assert.equal(await p.frameLocator('#gFrame').locator('#tE').getAttribute('aria-selected'),'true');
@@ -64,4 +71,4 @@ try{
   const wide=await m.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);assert.ok(wide<=0,'phone: no sideways scroll ('+wide+' px)');
 }finally{await browser.close();child.kill();hostedSrv.close();}
 assert.deepEqual(errors,[],'no script errors');
-console.log('PASS: live guide in Chromium (worker and Pages): start, pause holds the case, SOR, step mode, 112 without touching the case, resume to the closed loop, city programme, phone width');
+console.log('PASS: live guide in Chromium (worker and Pages): only the commands that fit the moment, start, pause holds the case, SOR, step mode, 112 without touching the case, resume to the closed loop, city programme, phone width');
