@@ -27,7 +27,7 @@ jobs:
     # One job per engine, side by side: both in one job took 14-15 of its 20 minutes, too close to the limit.
     name: Przeglądarki (${{ matrix.engine }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -44,14 +44,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ matrix.engine }}
-      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
-      # retried; with the browsers from the cache only the system packages are installed.
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
       - name: Install ${{ matrix.engine }}
-        timeout-minutes: 10
-        run: |
-          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
-          for try in 1 2 3; do timeout 180 npx playwright $what ${{ matrix.engine }} && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
-          exit 1
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh ${{ matrix.engine }}
       - run: node tests/browsers.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
@@ -73,14 +69,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
-      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
-      # retried; with the browsers from the cache only the system packages are installed.
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
       - name: Install chromium
-        timeout-minutes: 10
-        run: |
-          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
-          for try in 1 2 3; do timeout 180 npx playwright $what chromium && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
-          exit 1
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh chromium
       - run: node tests/desk-popups.mjs
       - run: node tests/assistant-browser.mjs
 
@@ -101,14 +93,10 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
-      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
-      # retried; with the browsers from the cache only the system packages are installed.
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
       - name: Install chromium
-        timeout-minutes: 10
-        run: |
-          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
-          for try in 1 2 3; do timeout 180 npx playwright $what chromium && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
-          exit 1
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh chromium
       - run: node tests/variant-pages.mjs
 
   smoke:
