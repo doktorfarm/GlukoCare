@@ -61,7 +61,7 @@ for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO
 
 // 4. Every page the worker serves is light, with the browser bar colour of the light look.
 const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'pastel-test'}}),{});assert.equal(r.status,200,path);return r.text();};
-for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/sciezka']){
+for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka']){
   const html=await get(path);
   assert.doesNotMatch(html,/color-scheme:\s*dark/,path+' is not dark');
   assert.match(html,/GlukoCare jasny pastel/,path+' carries the pastel layer');
