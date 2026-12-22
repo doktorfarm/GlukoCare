@@ -373,6 +373,43 @@ const SCENARIOS={
     assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');
     await p.click('#auto');await desk.close();
   },
+  // Poradnia "Dostosuj": hide, move and widen cards; kept after reload; safety cards locked; reset; the kit card returns on an alert.
+  async 'poradnia: tryb Dostosuj, karty bezpieczeństwa stałe'({ctx,watch,base}){
+    for(const vp of [{width:1440,height:900},{width:390,height:844}]){
+    const desk=await ctx.browser().newContext({viewport:vp});
+    const p=watch(await desk.newPage(),'dostosuj '+vp.width);await p.goto(base+'/pulpit?rola=poradnia');await p.waitForSelector('#kCust');
+    const order=()=>p.$$eval('#dK .card[data-w]',c=>c.filter(x=>getComputedStyle(x).display!=='none').sort((a,b)=>(+a.style.order)-(+b.style.order)).map(x=>x.dataset.w));
+    assert.equal(await p.isVisible('#kCustBar'),false);assert.equal(await p.isVisible('#dK .ctool'),false,'no edit controls until "Dostosuj"');
+    await p.click('#kCust');assert.equal(await p.getAttribute('#kCust','aria-pressed'),'true');assert.equal(await p.isVisible('#kCustBar'),true);
+    assert.equal(await p.isVisible('#dK [data-w="tir"] [data-act="hide"]'),true,'the grid shows while editing, even without a case');
+    for(const w of ['glu','alarm']){assert.match(await p.textContent('#dK [data-w="'+w+'"] .ctool'),/stała karta/);assert.equal(await p.$$eval('#dK [data-w="'+w+'"] .ctool button',b=>b.length),0,w+' cannot be hidden or moved');}
+    assert.equal(await p.$('#dK [data-w="msgs"] [data-act="hide"]'),null,'SOR messages cannot be hidden');
+    await p.click('#dK [data-w="tir"] [data-act="hide"]');await p.click('#dK [data-w="kit"] [data-act="hide"]');
+    await p.click('#dK [data-w="chart"] [data-act="down"]');await p.click('#dK [data-w="chart"] [data-act="wide"]');
+    assert.equal(await p.getAttribute('#dK [data-w="tir"]','data-hid'),'1');
+    await p.click('#kCust');assert.equal(await p.isVisible('#dK [data-w="tir"]'),false,'a hidden card is gone outside edit mode');
+    await p.reload();await p.waitForSelector('#kCust');
+    // The second screen size shares the server with the first one's case: the kit card's expiry alert then keeps it in view.
+    const live=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>!!j.case));
+    if(live)await p.waitForFunction(()=>document.getElementById('dK').dataset.empty==='0',null,{timeout:10000});
+    assert.deepEqual(await order(),live?['glu','alarm','kit','msgs','chart','more']:['glu','alarm','msgs','chart','more'],'order and hidden cards kept after reload; safety cards first');
+    assert.equal(await p.evaluate(()=>document.querySelector('#dK [data-w="chart"]').classList.contains('wide')),true);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll');
+    // A case: the fictional stock always has one item out of date, so the hidden kit card comes back by itself.
+    await p.click('#opts summary');await p.click('#newHypo');await p.waitForFunction(()=>document.getElementById('dK').dataset.empty==='0',null,{timeout:10000});
+    await p.waitForFunction(()=>/przeterminowany/.test(document.getElementById('kR').textContent),null,{timeout:10000});
+    assert.equal(await p.isVisible('#kR'),true,'the hidden kit card returns on an expiry alert');assert.equal(await p.isVisible('#kT'),false,'other hidden cards stay hidden');
+    assert.equal(await p.isVisible('#kG'),true);assert.equal(await p.isVisible('#kD'),true);
+    await p.click('#kCust');await p.click('#kReset');await p.click('#kCust');
+    assert.deepEqual(await order(),['glu','alarm','tir','kit','chart','msgs','more'],'"Przywróć domyślny" brings back the default layout');
+    assert.equal(await p.evaluate(()=>localStorage.getItem('glukocare.pulpit.poradnia.uklad')),null);
+    // A broken saved layout falls back to the default, and a saved "hidden alarm" is ignored.
+    await p.evaluate(()=>localStorage.setItem('glukocare.pulpit.poradnia.uklad','{"order":["x","more"],"hidden":["alarm","glu","msgs"],"wide":7}'));await p.reload();await p.waitForSelector('#kCust');
+    assert.deepEqual(await p.$$eval('#dK [data-hid]',c=>c.length),0,'safety cards and SOR messages never hidden');
+    await p.evaluate(()=>localStorage.setItem('glukocare.pulpit.poradnia.uklad','{oops'));await p.reload();await p.waitForSelector('#kCust');
+    assert.equal(await p.isVisible('#kG'),true);
+    await desk.close();}
+  },
   // The parent's phone screen: the alert first; calculators and help nearby folded; the demo room below the alert.
   async 'telefon rodzica: najpierw alert, narzędzia zwinięte'({ctx,watch,base}){
     const a=watch(await ctx.newPage(),'rodzic');await a.goto(base+'/?widok=opiekun');await a.waitForSelector('#headline');
