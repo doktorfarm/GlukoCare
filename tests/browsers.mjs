@@ -668,7 +668,7 @@ const SCENARIOS={
       assert.equal(await p.isVisible('#navEnter'),true,'the main button stays in the bar');
       await p.click('#navMore summary');assert.equal(await p.isVisible('#navTech'),true);
       assert.equal(await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).isVisible(),true,'Zaloguj is in the phone menu');
-      assert.equal(await p.locator('.gcn-mob a[aria-current="page"]').textContent(),'Start','the menu marks the page');
+      assert.equal(await p.locator('.gcn-mob a[aria-current="page"] b').textContent(),'Start','the menu marks the page');
       const box=await p.locator('.gcn-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.y+box.height<=740+1,'the menu fits the screen');
       await p.keyboard.press('Escape');assert.equal(await p.isVisible('#navTech'),false,'Escape closes the menu');
       assert.equal(await p.evaluate(()=>document.activeElement===document.querySelector('#navMore summary')),true,'focus goes back to "Menu"');
