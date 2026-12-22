@@ -20,6 +20,7 @@ import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
 import {GDANSK_PAGE} from "../lib/gdansk-page.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
+import {SPHERE_PAGE} from "../lib/sphere-page.mjs";
 import {LOGIN_PAGE} from "../lib/login.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
@@ -909,6 +910,12 @@ async function handle(request,env){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(themed("path",PATHWAY_PAGE,PASTEL_PAGES.path),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // "Sfera AI" (lib/sphere-page.mjs): the patient's phone with a sphere that switches the palette on alarm; reads /api/state.
+  if(u.pathname==="/sfera"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(SPHERE_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // Signing in with access levels, as a mock-up (lib/login.mjs): no accounts, no passwords; each level opens its own view.
   if(u.pathname==="/logowanie"){

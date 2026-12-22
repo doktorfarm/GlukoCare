@@ -14,6 +14,7 @@ import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
 import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
+import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
 import { loginPage } from "../lib/login.mjs";
 import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
 
@@ -115,6 +116,8 @@ writeFileSync(new URL("gdansk.html", out), pastelPage(swap(nav(GDANSK_PAGE, "gda
 writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path"), PASTEL_PAGES.path));
 // The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
 writeFileSync(new URL("komunikator.html", out), assistantPage(NAV_PAGES));
+// The sphere reads the live case, so it gets the same worker and glue as the dashboards.
+writeFileSync(new URL("sfera.html", out), swap(nav(SPHERE_PAGE, "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 // The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
 writeFileSync(new URL("logowanie.html", out), nav(loginPage("pages"), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
