@@ -36,7 +36,7 @@ const markUnderBar=()=>{
 const markOnScreen=()=>{const e=document.querySelector('[data-rot]');if(!e)return 'zgubiony';const r=e.getBoundingClientRect(),nav=document.querySelector('.gcn'),top=nav?nav.getBoundingClientRect().bottom:0;
   return r.bottom>top+4&&r.top<innerHeight-4?'ok':'poza ekranem: '+Math.round(r.top)+'..'+Math.round(r.bottom)+' przy oknie '+innerHeight;};
 
-async function turn(p,size){await p.setViewportSize(size);await p.waitForTimeout(1300);}
+async function turn(p,size){await p.setViewportSize(size);await p.waitForTimeout(1900);}
 
 for(const engine of wanted){
   const {type,device}=ENGINES[engine];
