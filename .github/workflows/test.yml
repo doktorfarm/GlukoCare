@@ -79,10 +79,11 @@ jobs:
       - run: node tests/alert-sound-browser.mjs
 
   variants:
-    # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
+    # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold
+    # each explanation until it can be read (lib/read-time.mjs, PR 69); before, about 13.
     name: Spójność wariantów (Chromium, 18 wariantów)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
