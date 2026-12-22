@@ -15,7 +15,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial,
   PlaneGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, BoxGeometry, CanvasTexture, SRGBColorSpace,
   ACESFilmicToneMapping, PMREMGenerator, Vector3, CatmullRomCurve3, TubeGeometry, Sprite, SpriteMaterial,
-  AdditiveBlending, PointLight, DirectionalLight, Color, MathUtils
+  PointLight, DirectionalLight, Color, MathUtils
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -41,58 +41,58 @@ const LOG = ["Pomiar co 5 minut, glikemia w zakresie.", "Alarm: hipoglikemia poz
 
 // ---------------------------------------------------------------- 2D painting of the three screens
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-function bg(c, w, h) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#071027"); g.addColorStop(1, "#03060f"); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+function bg(c, w, h) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#eef3ff"); c.fillStyle = g; c.fillRect(0, 0, w, h); }
 function txt(c, s, x, y, size, color, weight, align) { c.font = (weight || 600) + " " + size + "px " + FONT; c.fillStyle = color; c.textAlign = align || "left"; c.textBaseline = "alphabetic"; c.fillText(s, x, y); }
 function card(c, x, y, w, h, label, value, color) {
-  rr(c, x, y, w, h, 22); const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(44,66,130,.42)"); g.addColorStop(1, "rgba(14,22,46,.85)"); c.fillStyle = g; c.fill();
-  c.strokeStyle = "rgba(140,170,255,.2)"; c.lineWidth = 2; c.stroke(); txt(c, label, x + 26, y + 46, 26, "#8d9bbd", 600); txt(c, value, x + 26, y + h - 34, value.length > 9 ? 40 : 54, color, 700);
+  rr(c, x, y, w, h, 22); const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(238,244,255,.98)"); g.addColorStop(1, "rgba(224,233,252,.98)"); c.fillStyle = g; c.fill();
+  c.strokeStyle = "rgba(110,140,210,.22)"; c.lineWidth = 2; c.stroke(); txt(c, label, x + 26, y + 46, 26, "#5b6a8c", 600); txt(c, value, x + 26, y + h - 34, value.length > 9 ? 40 : 54, color, 700);
 }
 function header(c, color, title, sub) {
   c.fillStyle = color; c.beginPath(); c.arc(62, 70, 9, 0, 7); c.fill(); txt(c, title, 84, 80, 26, color, 700);
-  txt(c, "Osoba, 12 lat", 52, 150, 60, "#f5f5f7", 700); txt(c, sub, 52, 200, 28, "#8d9bbd", 500);
+  txt(c, "Osoba, 12 lat", 52, 150, 60, "#16264a", 700); txt(c, sub, 52, 200, 28, "#5b6a8c", 500);
 }
-const lowC = (g) => g < 70 ? "#ff6b81" : "#34d399";
+const lowC = (g) => g < 70 ? "#d93a5b" : "#0f9d6e";
 const arrow = (g) => S.g < 92 ? " ↘" : " →";
 function chart(c, x, y, w, h, vals) {
-  rr(c, x, y, w, h, 22); c.fillStyle = "rgba(16,26,52,.55)"; c.fill(); c.strokeStyle = "rgba(140,170,255,.16)"; c.lineWidth = 2; c.stroke();
-  txt(c, "Ostatnie 3 godziny", x + 26, y + 46, 26, "#8d9bbd", 600);
+  rr(c, x, y, w, h, 22); c.fillStyle = "rgba(255,255,255,.75)"; c.fill(); c.strokeStyle = "rgba(110,140,210,.2)"; c.lineWidth = 2; c.stroke();
+  txt(c, "Ostatnie 3 godziny", x + 26, y + 46, 26, "#5b6a8c", 600);
   const lo = 40, hi = 220, px = x + 26, pw = w - 52, py = y + 70, ph = h - 96, Y = (v) => py + ph * (hi - v) / (hi - lo);
   c.fillStyle = "rgba(52,211,153,.10)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
-  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#2997ff"; c.lineWidth = 6; c.lineJoin = "round"; c.stroke();
+  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#4f7cf5"; c.lineWidth = 6; c.lineJoin = "round"; c.stroke();
   const last = vals[vals.length - 1]; c.fillStyle = lowC(last); c.beginPath(); c.arc(px + pw, Y(last), 11, 0, 7); c.fill();
 }
 function paintClinic(c, w, h) {
-  bg(c, w, h); header(c, "#2dd4bf", "PORADNIA DIABETOLOGICZNA", "Szkoła we Wrzeszczu. Czujnik co 5 minut.");
+  bg(c, w, h); header(c, "#0f9488", "PORADNIA DIABETOLOGICZNA", "Szkoła we Wrzeszczu. Czujnik co 5 minut.");
   const cw = (w - 104 - 3 * 24) / 4, g = Math.round(S.g);
   card(c, 52, 240, cw, 170, "Glukoza", g + arrow(g), lowC(g));
-  card(c, 52 + (cw + 24), 240, cw, 170, "Alarm", S.phase >= 1 ? "poziom 2" : "brak", S.phase >= 1 ? "#ffd166" : "#8d9bbd");
-  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Ma sprawę", S.phase >= 2 ? "opiekun" : S.phase === 1 ? "czeka" : "—", S.phase >= 2 ? "#f5f5f7" : "#ffd166");
-  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Glukagon", S.phase >= 2 ? "ważny" : "—", "#34d399");
+  card(c, 52 + (cw + 24), 240, cw, 170, "Alarm", S.phase >= 1 ? "poziom 2" : "brak", S.phase >= 1 ? "#b7791f" : "#5b6a8c");
+  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Ma sprawę", S.phase >= 2 ? "opiekun" : S.phase === 1 ? "czeka" : "—", S.phase >= 2 ? "#16264a" : "#b7791f");
+  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Glukagon", S.phase >= 2 ? "ważny" : "—", "#0f9d6e");
   chart(c, 52, 436, w - 104, 380, hist());
-  txt(c, clockAt(S.min) + "  " + LOG[S.phase], 52, h - 52, 30, "#c9d3ea", 600);
+  txt(c, clockAt(S.min) + "  " + LOG[S.phase], 52, h - 52, 30, "#3c4a6b", 600);
 }
 function paintSor(c, w, h) {
-  bg(c, w, h); header(c, "#ff6b81", "SOR, SZPITAL DEMO", S.phase >= 3 ? "Przyjazd zapowiada zespół ZRM." : "Brak zgłoszenia.");
+  bg(c, w, h); header(c, "#d93a5b", "SOR, SZPITAL DEMO", S.phase >= 3 ? "Przyjazd zapowiada zespół ZRM." : "Brak zgłoszenia.");
   const cw = (w - 104 - 3 * 24) / 4, on = S.phase >= 3;
-  card(c, 52, 240, cw, 170, "Przyjęcie", on ? "w drodze" : "—", "#ffd166");
-  card(c, 52 + (cw + 24), 240, cw, 170, "Karta z poradni", on ? "jest" : "—", "#34d399");
-  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Triaż", on ? "z kartą" : "—", "#f5f5f7");
-  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Kryteria", "ISPAD", "#f5f5f7");
+  card(c, 52, 240, cw, 170, "Przyjęcie", on ? "w drodze" : "—", "#b7791f");
+  card(c, 52 + (cw + 24), 240, cw, 170, "Karta z poradni", on ? "jest" : "—", "#0f9d6e");
+  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Triaż", on ? "z kartą" : "—", "#16264a");
+  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Kryteria", "ISPAD", "#16264a");
   const rows = [["Ostatni odczyt", on ? Math.round(S.g) + " mg/dl, " + Math.max(1, Math.round(S.min - 5)) + " min temu" : "—"], ["Plan opieki", on ? "z karty poradni" : "—"], ["Decyzja", "lekarz SOR"]];
-  rows.forEach((r, i) => { const y = 448 + i * 112; rr(c, 52, y, w - 104, 88, 18); c.fillStyle = "rgba(255,255,255,.05)"; c.fill(); txt(c, r[0], 80, y + 56, 30, "#8d9bbd", 500); txt(c, r[1], w - 80, y + 56, 32, "#f5f5f7", 700, "right"); });
-  txt(c, clockAt(S.min) + "  " + (on ? "Karta przyszła z poradni. Decyzje podejmuje lekarz." : "SOR nie ma jeszcze tej sprawy."), 52, h - 52, 30, "#c9d3ea", 600);
+  rows.forEach((r, i) => { const y = 448 + i * 112; rr(c, 52, y, w - 104, 88, 18); c.fillStyle = "rgba(40,70,150,.05)"; c.fill(); txt(c, r[0], 80, y + 56, 30, "#5b6a8c", 500); txt(c, r[1], w - 80, y + 56, 32, "#16264a", 700, "right"); });
+  txt(c, clockAt(S.min) + "  " + (on ? "Karta przyszła z poradni. Decyzje podejmuje lekarz." : "SOR nie ma jeszcze tej sprawy."), 52, h - 52, 30, "#3c4a6b", 600);
 }
 function paintReader(c, w, h) {
   const g = Math.round(S.g), low = g < 70; bg(c, w, h);
-  c.fillStyle = low ? "#ff6b81" : "#34d399"; c.fillRect(0, 0, w, 14);
-  txt(c, clockAt(S.min), 30, 62, 28, "#cfd6e3", 600); txt(c, "●●●", w - 30, 62, 22, "#cfd6e3", 600, "right");
-  txt(c, String(g), w / 2 - 30, 300, 190, "#f5f5f7", 700, "center"); txt(c, "mg/dl", w / 2 - 30, 350, 30, "#9aa6ba", 500, "center");
-  c.save(); c.translate(w - 78, 232); c.rotate(S.g < 92 ? Math.PI / 4 : 0); c.fillStyle = "#f5f5f7"; c.beginPath(); c.arc(0, 0, 42, 0, 7); c.fillStyle = "rgba(255,255,255,.12)"; c.fill();
-  c.fillStyle = "#f5f5f7"; c.beginPath(); c.moveTo(26, 0); c.lineTo(-6, -20); c.lineTo(-6, -8); c.lineTo(-24, -8); c.lineTo(-24, 8); c.lineTo(-6, 8); c.lineTo(-6, 20); c.closePath(); c.fill(); c.restore();
-  txt(c, low ? "hipoglikemia" : "w zakresie", w / 2, 420, 40, low ? "#ff6b81" : "#34d399", 700, "center"); txt(c, "teraz", w / 2, 462, 28, "#8e9ab0", 500, "center");
+  c.fillStyle = low ? "#d93a5b" : "#0f9d6e"; c.fillRect(0, 0, w, 14);
+  txt(c, clockAt(S.min), 30, 62, 28, "#5b6a8c", 600); txt(c, "●●●", w - 30, 62, 22, "#5b6a8c", 600, "right");
+  txt(c, String(g), w / 2 - 30, 300, 190, "#16264a", 700, "center"); txt(c, "mg/dl", w / 2 - 30, 350, 30, "#5b6a8c", 500, "center");
+  c.save(); c.translate(w - 78, 232); c.rotate(S.g < 92 ? Math.PI / 4 : 0); c.fillStyle = "#16264a"; c.beginPath(); c.arc(0, 0, 42, 0, 7); c.fillStyle = "rgba(40,70,150,.08)"; c.fill();
+  c.fillStyle = "#16264a"; c.beginPath(); c.moveTo(26, 0); c.lineTo(-6, -20); c.lineTo(-6, -8); c.lineTo(-24, -8); c.lineTo(-24, 8); c.lineTo(-6, 8); c.lineTo(-6, 20); c.closePath(); c.fill(); c.restore();
+  txt(c, low ? "hipoglikemia" : "w zakresie", w / 2, 420, 40, low ? "#d93a5b" : "#0f9d6e", 700, "center"); txt(c, "teraz", w / 2, 462, 28, "#5b6a8c", 500, "center");
   const vals = hist(), px = 30, pw = w - 60, py = 510, ph = 160, lo = 40, hi = 220, Y = (v) => py + ph * (hi - v) / (hi - lo);
   c.fillStyle = "rgba(52,211,153,.10)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
-  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#eef3fb"; c.lineWidth = 5; c.stroke();
+  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#4f7cf5"; c.lineWidth = 5; c.stroke();
 }
 
 // ---------------------------------------------------------------- the 3D scene
@@ -135,37 +135,40 @@ function initScene() {
   const scene = new Scene(), pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture;
   const cam = new PerspectiveCamera(32, 1, .1, 100);
   const mats = {
-    metal: new MeshPhysicalMaterial({ color: 0x1c1f25, metalness: .75, roughness: .32, clearcoat: .6, clearcoatRoughness: .25 }),
-    graphite: new MeshPhysicalMaterial({ color: 0x2a2d33, metalness: .45, roughness: .38, clearcoat: 1, clearcoatRoughness: .15 }),
-    glass: new MeshPhysicalMaterial({ color: 0x000000, metalness: 0, roughness: .04, transparent: true, opacity: .14, clearcoat: 1, envMapIntensity: 1.6 })
+    metal: new MeshPhysicalMaterial({ color: 0xd6dbe5, metalness: .7, roughness: .26, clearcoat: .8, clearcoatRoughness: .2 }),
+    graphite: new MeshPhysicalMaterial({ color: 0xeef1f7, metalness: .35, roughness: .3, clearcoat: 1, clearcoatRoughness: .12 }),
+    glass: new MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: .04, transparent: true, opacity: .1, clearcoat: 1, envMapIntensity: 1.4 })
   };
   const scK = makeScreen(1600, 960, paintClinic), scE = makeScreen(1600, 960, paintSor), scR = makeScreen(540, 780, paintReader);
   const K = monitor(scK, mats), E = monitor(scE, mats), R = reader(scR, mats);
   K.position.set(-2.05, .55, 0); K.rotation.y = .38; E.position.set(2.05, .55, 0); E.rotation.y = -.38; R.position.set(0, .05, 1.5); R.rotation.set(-.08, 0, 0);
   scene.add(K, E, R);
-  const floor = new Mesh(new CircleGeometry(9, 96), new MeshStandardMaterial({ color: 0x000000, metalness: .2, roughness: .6, envMapIntensity: .04 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.2; scene.add(floor);
-  const halo = new Sprite(new SpriteMaterial({ map: glowTexture("rgba(41,151,255,.55)"), blending: AdditiveBlending, transparent: true, depthWrite: false, opacity: .55 })); halo.scale.set(9, 2.2, 1); halo.position.set(0, -1.15, .3); scene.add(halo);
+  const floor = new Mesh(new CircleGeometry(9, 96), new MeshStandardMaterial({ color: 0xeef3fd, metalness: 0, roughness: .95, envMapIntensity: .3, transparent: true, opacity: .55 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.2; scene.add(floor);
+  const halo = new Sprite(new SpriteMaterial({ map: glowTexture("rgba(160,190,255,.6)"), transparent: true, depthWrite: false, opacity: .5 })); halo.scale.set(9, 2.2, 1); halo.position.set(0, -1.15, .3); scene.add(halo);
   const key = new DirectionalLight(0xffffff, 1.4); key.position.set(3, 5, 6); scene.add(key);
-  const blue = new PointLight(0x2997ff, 18, 12); blue.position.set(-4, 2, 3); const pink = new PointLight(0xff7ad9, 14, 12); pink.position.set(4, 1.5, 3); scene.add(blue, pink);
+  const blue = new PointLight(0x9fc4ff, 10, 12); blue.position.set(-4, 2, 3); const pink = new PointLight(0xf3b5ea, 8, 12); pink.position.set(4, 1.5, 3); scene.add(blue, pink);
   // Wires: reader → clinic (the alarm), clinic → SOR (the card). A pink pulse travels along the active one.
   const wireA = new CatmullRomCurve3([new Vector3(0, .35, 1.42), new Vector3(-.9, 1.4, 1.1), new Vector3(-1.9, 1.2, .25)]);
   const wireB = new CatmullRomCurve3([new Vector3(-1.4, 1.45, .2), new Vector3(0, 2.25, .4), new Vector3(1.4, 1.45, .2)]);
-  const wireMat = () => new MeshBasicMaterial({ color: 0x9b7cff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false });
+  const wireMat = () => new MeshBasicMaterial({ color: 0x8f7cf7, transparent: true, opacity: 0, depthWrite: false });
   const tubeA = new Mesh(new TubeGeometry(wireA, 80, .006, 6), wireMat()), tubeB = new Mesh(new TubeGeometry(wireB, 80, .006, 6), wireMat()); scene.add(tubeA, tubeB);
   const pulseTex = glowTexture("rgba(255,122,217,.9)"), pulses = [];
-  for (let i = 0; i < 7; i++) { const s = new Sprite(new SpriteMaterial({ map: pulseTex, blending: AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 })); s.scale.setScalar(.22 - i * .025); scene.add(s); pulses.push(s); }
+  for (let i = 0; i < 7; i++) { const s = new Sprite(new SpriteMaterial({ map: pulseTex, transparent: true, depthWrite: false, opacity: 0 })); s.scale.setScalar(.22 - i * .025); scene.add(s); pulses.push(s); }
   return { renderer, scene, cam, K, E, R, scK, scE, scR, tubeA, tubeB, wireA, wireB, pulses, canvas };
 }
 
 // Camera stations: wide, reader, clinic, SOR, wide again (target, position).
 // The device being told about sits right of centre, so the caption (bottom left) never covers its screen.
-const CAM = { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.35, tz: 0 };
+// The close-ups stand back far enough that the whole device (frame, stand) is in the picture (2026-12-22: the monitors
+// were cut at the edges). On a portrait screen the caption sits under the picture: fx centres the device, pw steps back
+// further for the wide shots, where both monitors must fit the narrow width.
+const CAM = { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.6, tz: 0, fx: 0, pw: 1.2 };
 const ST_CAM = [
-  { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.35, tz: 0 },
-  { px: -.2, py: .55, pz: 4.4, tx: -.55, ty: -.05, tz: 1.5 },
-  { px: -2.2, py: .95, pz: 4.9, tx: -2.75, ty: .2, tz: 0 },
-  { px: 1.2, py: .95, pz: 4.9, tx: 1.45, ty: .2, tz: 0 },
-  { px: 0, py: 1.9, pz: 10.2, tx: 0, ty: .55, tz: 0 }
+  { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.6, tz: 0, fx: 0, pw: 1.2 },
+  { px: -.25, py: .6, pz: 5.2, tx: -.6, ty: -.05, tz: 1.5, fx: .6, pw: 0 },
+  { px: -2.0, py: 1.0, pz: 6.4, tx: -2.85, ty: .15, tz: 0, fx: .8, pw: .3 },
+  { px: 1.0, py: 1.0, pz: 6.4, tx: 1.25, ty: .15, tz: 0, fx: .8, pw: .3 },
+  { px: 0, py: 1.9, pz: 10.6, tx: 0, ty: .55, tz: 0, fx: 0, pw: 1.0 }
 ];
 let lastPaint = "";
 function repaint() {
@@ -179,8 +182,8 @@ function frame(t) {
   const { renderer, scene, cam, R, canvas, tubeA, tubeB, wireA, wireB, pulses } = three;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-  const far = cam.aspect < 1 ? 1.95 : cam.aspect < 1.4 ? 1.35 : 1;
-  cam.position.set(CAM.px * far, CAM.py, CAM.tz + (CAM.pz - CAM.tz) * far); cam.lookAt(CAM.tx, CAM.ty, CAM.tz);
+  const far = cam.aspect < 1 ? 1.95 + CAM.pw : cam.aspect < 1.4 ? 1.35 : 1, fx = cam.aspect < 1 ? CAM.fx : 0;
+  cam.position.set(CAM.px * far + fx, CAM.py, CAM.tz + (CAM.pz - CAM.tz) * far); cam.lookAt(CAM.tx + fx, CAM.ty + (cam.aspect < 1 ? CAM.pw * .35 : 0), CAM.tz);
   if (!reduced) { R.position.y = .05 + Math.sin(t * 1.3) * .03; R.rotation.y = Math.sin(t * .6) * .08; }
   tubeA.material.opacity = S.phase >= 1 ? .55 : 0; tubeB.material.opacity = S.phase >= 3 ? .55 : 0;
   const wire = S.phase >= 3 ? wireB : S.phase >= 1 ? wireA : null;
@@ -198,9 +201,9 @@ function opening() {
   tl.to(S, { g: 58, min: 2, duration: 1.2, ease: "none", onUpdate() { S.phase = S.g < 70 ? 1 : 0; repaint(); } }, .3);
   cam(2, 1.4);
   tl.to(S, { min: 4, duration: .6, ease: "none", onUpdate() { S.phase = S.min >= 3 ? 2 : 1; repaint(); } }, "-=.8");
-  cam(3, 1.4);
+  cam(3, 1.4); tl.to(three.R.position, { x: -1.7, z: .9, duration: 1.4 }, "<");
   tl.to(S, { min: 11, duration: .8, ease: "none", onUpdate() { S.phase = S.min >= 7 ? 3 : 2; repaint(); } }, "-=.9");
-  cam(4, 1.3);
+  cam(4, 1.3); tl.to(three.R.position, { x: 0, z: 1.5, duration: 1.3 }, "<");
   tl.to(S, { min: 12, duration: .4, ease: "none", onUpdate() { S.phase = S.min >= 11.5 ? 4 : 3; repaint(); } }, "-=.6");
   ScrollTrigger.create({ trigger: sec, start: "top top", end: "bottom bottom", scrub: .8, animation: tl });
 }
@@ -270,7 +273,7 @@ function caseLine() {
 // ---------------------------------------------------------------- the HTML devices (no WebGL): fill the reader
 function fallbackReader() {
   const set = (id, v) => { const n = $(id); if (n) n.textContent = v; }; set("rdV", "58"); set("rdT", "teraz"); set("rdS", "niski");
-  const ar = $("rdAr"); if (ar) ar.setAttribute("transform", "rotate(45)"); const bar = $("rdBar"); if (bar) bar.setAttribute("fill", "#ff6b81");
+  const ar = $("rdAr"); if (ar) ar.setAttribute("transform", "rotate(45)"); const bar = $("rdBar"); if (bar) bar.setAttribute("fill", "#d93a5b");
   const g = $("rdGraph"), pl = $("rdG"); if (g && pl) { const x = +g.getAttribute("data-x"), y = +g.getAttribute("data-y"), w = +g.getAttribute("data-w"), h = +g.getAttribute("data-h"), lo = +g.getAttribute("data-min"), hi = +g.getAttribute("data-max");
     const vs = [132, 130, 128, 131, 126, 122, 118, 110, 101, 92, 84, 76, 69, 63, 58]; pl.setAttribute("points", vs.map((v, i) => (x + w * i / (vs.length - 1)).toFixed(1) + "," + (y + h * (hi - v) / (hi - lo)).toFixed(1)).join(" ")); }
 }

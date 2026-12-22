@@ -16,6 +16,7 @@ import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {siteNav,NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
 import {LANDING_PAGE} from '../lib/landing.mjs';
+import {themed,PASTEL_PAGES} from '../lib/pastel.mjs';
 import {LANDING_SCENE} from '../lib/landing-scene.mjs';
 import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
@@ -339,7 +340,7 @@ assert.throws(()=>supplyStatus('x','2026-12-15'),RangeError);
 // a failed request shows a lost connection, not lost data.
 const page=await worker.fetch(new Request(O+'/przychodnia-sor',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'.*connect-src 'self'/);
-const html=await page.text();assert.equal(html,TWO_SYSTEMS_PAGE);assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
+const html=await page.text();assert.equal(html,themed('tech',TWO_SYSTEMS_PAGE,PASTEL_PAGES.tech),'the page as written, in the light pastel look');assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
 const main=await (await worker.fetch(new Request(O+'/',{headers:{'oai-authenticated-user-id':'loop'}}),env)).text();
 // One top bar on every page (lib/site-nav.mjs): Start, Pokaz, and the pages for experts under "Więcej". No other list of
 // pages on the main page; the technical view is reached from the bar only.
@@ -356,10 +357,34 @@ assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',h
 // each dashboard asks with its own view, and the crew and the child only ever read.
 const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
-const deskHtml=await desk.text();assert.equal(deskHtml,DESK_PAGE);assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
-assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
+const deskHtml=await desk.text();assert.equal(deskHtml,themed('desk',DESK_PAGE,PASTEL_PAGES.desk));assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
+assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/sendBeacon|XMLHttpRequest/);
+// "Dostosuj" on the Poradnia: glucose and the system's alarm are fixed, SOR messages cannot be hidden.
+assert.match(deskHtml,/FIXED=\{glu:1,alarm:1\},NOHIDE=\{msgs:1\}/);
+for(const w of ['glu','alarm'])assert.match(deskHtml,new RegExp('data-w="'+w+'" data-fix="1"'));
+assert.match(deskHtml,/id="kCust"[^>]*>Dostosuj</);assert.match(deskHtml,/id="kReset"[^>]*>Przywróć domyślny</);
+// The only browser storage is the Poradnia layout key: card ids, nothing from the case.
+{const uses=deskHtml.match(/localStorage\.\w+\([^)]*\)/g)||[];assert.ok(uses.length>=3,'layout is stored');
+ for(const u of uses)assert.match(u,/^localStorage\.(getItem|setItem|removeItem)\(KEY_LAYOUT(\)|,JSON\.stringify\(lay\))$/,'only the layout key: '+u);
+ assert.equal((deskHtml.match(/localStorage/g)||[]).length,uses.length,'no other storage use');}
 for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
 assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
+// Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
+{const o=deskHtml.indexOf('<details class="opts" id="opts">'),oe=deskHtml.indexOf('</details>',o);
+ for(const id of ['newHypo','newDka','newVariant','pathLink','variant']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
+ for(const id of ['vChips','auto','tempoStep'])assert.ok(deskHtml.indexOf('id="'+id+'"')<o,id+' in the one control row');
+ const fold=(box,ids)=>{const b=deskHtml.indexOf('id="'+box+'"'),e=deskHtml.indexOf('</details>',b);for(const id of ids){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
+ fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ']);
+ for(const id of ['kG','kChart','kMsgs','eD','eCr','eSum','eSumBtn','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');
+ for(const r of ['K','E','M'])assert.match(deskHtml,new RegExp('id="d'+r+'"[^>]*data-empty="1"'),r+': no case until the first answer');}
+// AI in view on every role screen (2026-12-22, "a gdzie AI"): the SOR summary marked AI stays unfolded; each role has a
+// link to the Komunikator AI with its own question, and that question gets a topic answer, not the fallback.
+{assert.match(deskHtml,/<span class="aitag">AI<\/span>Podsumowanie sprawy dla SOR/);
+ const asks=[...deskHtml.matchAll(/<a class="aiq" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
+ assert.equal(asks.length,4,'poradnia, SOR, ZRM and patient each ask the assistant');
+ const {answerFor,ASSISTANT_KB}=await import('../lib/assistant.mjs');
+ assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm','stale'],'each role question has its own answer');
+ assert.match(deskHtml,/function aiLinks\(\)\{[^}]*komunikator\.html/,'on Pages the links lead to komunikator.html');}
 // Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
 assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
 assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');
@@ -377,7 +402,7 @@ assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:
 // and it says the model is a retrospective test, not a clinical tool.
 const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
-const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
+const landHtml=await land.text();assert.equal(landHtml,themed('landing',LANDING_PAGE,PASTEL_PAGES.landing));assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
 assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
 for(const r of ['centrum','poradnia','sor','zrm','pacjent'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');

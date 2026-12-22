@@ -10,7 +10,7 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf} from "../lib/care-loop.mjs";
+import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf,needsGuardian,lastGuardian} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations,zrmCriteria,sorCriteria,contextRecommendations,AVPU,EPISODE_CAUSES} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {siteNav,NAV_WORKER,SITE_NAV_CSS} from "../lib/site-nav.mjs";
@@ -18,6 +18,7 @@ import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
+import {GDANSK_PAGE} from "../lib/gdansk-page.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
 import {SPHERE_PAGE} from "../lib/sphere-page.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
@@ -25,6 +26,9 @@ import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
+import {themed,PASTEL_PAGES} from "../lib/pastel.mjs";
+import {assistantPage} from "../lib/assistant-page.mjs";
+const ASSISTANT_PAGE=assistantPage(NAV_WORKER);
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -710,6 +714,8 @@ function loopView(k,now,who){
       packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,
       package:arrived?{metrics:brief(metrics),signals,planVersion:1}:null,classification,
       decision:k.sor.decision??null,decided:k.sor.decided??null,decisionText:k.sor.decision?DECISION_TEXT[k.sor.decision]:null,
+      // Nobody safe at home: the discharge waits for a contact with the family; "none" keeps the patient and the case open.
+      guardian:needsGuardian(k)?{needed:true,last:lastGuardian(k)}:null,
       criteria:k.sor.assessed!=null?criteriaOf("sor",k.sor.findings??null,k):null,
       // The crew's card comes with the child: what it found on the scene and why it brought the child in.
       zrm:k.sor.arrived!=null&&k.zrm&&k.zrm.findings?{criteria:criteriaOf("zrm",k.zrm.findings,k),decision:k.zrm.decision,decisionText:k.zrm.decision?DECISION_TEXT[k.zrm.decision]:null}:null};
@@ -718,13 +724,14 @@ function loopView(k,now,who){
     out.sor=sorOut;
   }
   if(who==="K"&&episode.length)episode.forEach(r=>ids.push(...r.evidence));
-  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,evidence:evidenceBrief([...new Set(ids)])};
+  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,demoGuardian:who==="E"?variantOf(k).guardian??"ok":null,evidence:evidenceBrief([...new Set(ids)])};
 }
 const STAGE_TEXT={
   hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a opiekun pomaga Ci według planu.",
     scene:"Ratownicy są przy Tobie. Sprawdzają glikemię, przytomność i parametry, a potem zdecydują, czy jedziesz do szpitala.",
     transport:"Jedziesz karetką do szpitala. Ratownicy przekażą SOR, co zbadali.",
     hospital:"Jesteś pod opieką SOR. Lekarz zdecyduje, czy wracasz do domu, czy zostajesz w szpitalu.",admitted:"Zostajesz w szpitalu na obserwacji i leczeniu. Poradnia dostanie kartę ze szpitala.",
+    family:"Zostajesz w szpitalu pod opieką personelu. Szpital szuka kontaktu z Twoją rodziną; nie zostaniesz sam.",
     stay:"Zostajesz na miejscu z dorosłym, który Cię obserwuje. Poradnia dostanie kartę od ratowników.",
     home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
   dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia wysłała tam kartę.",
@@ -739,7 +746,7 @@ function readerView(k,c,who,patient){
   // The steps of the case in order: the child's screen never runs ahead of what was recorded.
   const stage=k.poz.closed!=null?"closed":!st.detected&&!(z&&z.arrived!=null)?"watch":z&&z.decision==="stay"?"home":k.sor.discharged!=null?"home":k.sor.arrived!=null?"hospital":
     z&&z.decision==="transport"?"transport":z&&z.arrived!=null?"scene":"onway";
-  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
+  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&needsGuardian(k)&&lastGuardian(k)?.result==="none"?"family":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
   const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
   const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
   // The stage texts speak of parents; an adult patient plans with their family (contextOfCase), never "z rodzicami".
@@ -825,7 +832,7 @@ async function sorSummaryRoute(request,u,who,read,c,owner,env){
 // fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
 const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name:"GlukoCare",lang:"pl",dir:"ltr",
   description:"Demonstracja opieki przy cukrzycy na fikcyjnych danych. Nie jest wyrobem medycznym.",
-  start_url:"/",scope:"/",display:"standalone",background_color:"#0b0a18",theme_color:"#0b0a18",
+  start_url:"/",scope:"/",display:"standalone",background_color:"#f5f8ff",theme_color:"#f5f8ff",
   icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},
     {src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]});
 /** @param {string} b64 */
@@ -859,7 +866,7 @@ async function handle(request,env){
   // All four live views side by side for a presenter (lib/all-roles.mjs); the researcher stays apart, as everywhere.
   if(u.pathname==="/razem"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(ALL_ROLES_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("all",ALL_ROLES_PAGE,PASTEL_PAGES.all),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // The old slide story is now the dashboards' "Krok po kroku" mode: an old link lands there instead of on a 404.
@@ -870,25 +877,37 @@ async function handle(request,env){
   // The same case as four desktop dashboards, one per role (lib/desk.mjs); each asks the server with its own view.
   if(u.pathname==="/pulpit"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(DESK_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("desk",DESK_PAGE,PASTEL_PAGES.desk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls.
   if(u.pathname==="/start"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(LANDING_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("landing",LANDING_PAGE,PASTEL_PAGES.landing),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   // Glucagon in the city (lib/city-glucagon.mjs): public kits like an AED on the schematic; computed in the page, no API.
   if(u.pathname==="/glukagon"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(CITY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("city",CITY_PAGE,PASTEL_PAGES.city),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // Glucagon in Gdańsk (lib/gdansk-page.mjs): kit placement plan on the city map; computed in the page, no API, no GPS.
+  if(u.pathname==="/gdansk"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // "Komunikator AI" (lib/assistant-page.mjs): a rule-based guide to the show around a living sphere; no API, nothing sent.
+  if(u.pathname==="/komunikator"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(ASSISTANT_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   // The step-by-step pathway (lib/pathway-page.mjs): the decision tree behind the variants; computed in the page, no API.
   if(u.pathname==="/sciezka"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(PATHWAY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("path",PATHWAY_PAGE,PASTEL_PAGES.path),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   // "Sfera AI" (lib/sphere-page.mjs): the patient's phone with a sphere that switches the palette on alarm; reads /api/state.
@@ -899,12 +918,12 @@ async function handle(request,env){
   }
   if(u.pathname==="/przychodnia-sor"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(TWO_SYSTEMS_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("tech",TWO_SYSTEMS_PAGE,PASTEL_PAGES.tech),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("phone",page,PASTEL_PAGES.phone),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   const view=viewOf(request,u);
@@ -1080,7 +1099,7 @@ const page=String.raw`<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>GlukoCare • Na żywo</title>
 <style>
-:root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+/*pastel:keep*/:root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 
 .alertcard{transition:background-color .28s,border-color .28s}.lablink{color:#234da0;text-underline-offset:2px}.scanner{display:grid;align-items:center;margin:0 0 11px}.scanner strong,.scanner small{display:block}.scanner small{font-size:.875rem;line-height:1.28}
 @media(prefers-reduced-motion:reduce){.scanner:is([data-signal="scan"],[data-signal="alert"]) .equalizer i{transform:scaleY(var(--high))}.scanner *, .pipeline li, .alertcard, .value{transition:none!important}}
@@ -1101,10 +1120,10 @@ const page=String.raw`<!doctype html>
 @media(prefers-reduced-motion:reduce){.radial-bar,.node-body,.node-glow,.flow-line{transition:none!important}.flow-move{display:none}.scanner:is([data-signal="scan"],[data-signal="alert"]) .radial-bar{transform:scaleY(var(--hi))}}
 .chart{max-height:180px}.chart .axis{fill:#4c5c76;font:600 13px system-ui,sans-serif}.chart .trend-fill{fill:url(#trendArea);stroke:none}.chart .sample-marker{stroke-width:1.55}.trend-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:6px 0 0;color:var(--muted);font-size:.875rem;line-height:1.3}
 .alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
-.showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
+.aiask{display:flex;align-items:center;gap:12px;padding:12px 16px;margin:0 0 14px;border-radius:22px;border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--text);text-decoration:none}.aiask i{flex:0 0 34px;height:34px;border-radius:42% 58% 63% 37%/45% 41% 59% 55%;background:radial-gradient(circle at 34% 30%,#fff 0 12%,#c4f1e4 30%,#b4cfff 58%,#efb5ea);box-shadow:0 0 12px rgba(150,140,255,.45)}.aiask span{display:flex;flex-direction:column}.aiask small{color:var(--muted);font-size:.82rem}.tools{display:block}.tools>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:16px 18px;border-radius:22px;border:1px solid var(--line);background:rgba(255,255,255,.7);font-weight:750;margin:0 0 14px}.tools>summary::-webkit-details-marker{display:none}.tools>summary span::after{content:" ▾";color:var(--muted)}.tools[open]>summary span::after{content:" ▴"}.tools>summary small{font-weight:500;color:var(--muted);font-size:.85rem}.showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
 .research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 14px}.agp-figure{margin:8px 0 0}.agp{width:100%;height:auto;display:block;touch-action:pan-y}.agp-outer{fill:#6949d3;fill-opacity:.16;stroke:none}.agp-inner{fill:#6949d3;fill-opacity:.38;stroke:none}.agp-median{fill:none;stroke:#4a2fb8;stroke-width:2;stroke-linejoin:round}.agp-guide{stroke:#9aa6bd;stroke-width:1;stroke-dasharray:3 3}.agp-cursor{stroke:#33405e;stroke-width:1}.agp-axis{fill:#52647e;font:600 10px system-ui,sans-serif}.agp-key{margin:0 0 4px;font-size:.75rem;color:#52647e;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.agp-key .k{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:6px}.agp-key i{display:inline-block;width:14px;height:8px;border-radius:2px}.agp-grid{stroke:#e3e8f1;stroke-width:1}.k-guide{height:0!important;border-top:1px dashed #9aa6bd;border-radius:0!important}.k-outer{background:#6949d329}.k-inner{background:#6949d361}.k-median{height:2px!important;background:#4a2fb8}.agp-readout{margin:4px 0 0;font-size:.8125rem;color:#33405e;min-height:2.6em}.agp-table summary{font-size:.8125rem;color:#234da0;cursor:pointer}.agp-table table{width:100%;border-collapse:collapse;font-size:.75rem;margin-top:4px}.agp-table td,.agp-table th{padding:2px 4px;text-align:right;border-bottom:1px solid #e6ebf4}.agp-table td:first-child,.agp-table th:first-child{text-align:left}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}
-/* Dark theme (GlukoCare Studio). Overrides the light rules above; logic and markup ids are unchanged. */
+/*pastel:end*//* Dark theme (GlukoCare Studio). Overrides the light rules above; logic and markup ids are unchanged. */
 :root{color-scheme:dark;--text:#ece9fb;--muted:#aca6cc;--blue:#7c4ddb;--line:#2e2950;--red:#ff8fa3;--panel:#16132bcc;--panel-solid:#16132b;--edge:#a78bfa2e;--accent:#a78bfa;--magenta:#e879f9}
 html{background:#0b0a18}
 body{color:var(--text);background-color:transparent;background:radial-gradient(ellipse at 85% -10%,#5b21b655,transparent 55%),radial-gradient(ellipse at 0 100%,#a21caf33,transparent 50%),#0b0a18}
@@ -1202,7 +1221,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .chat-mod{display:flex;gap:6px;margin-top:6px}.chat-mod button{min-height:40px;padding:6px 12px}
 .chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
 .case-rows{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:.875rem}.case-rows li{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:9px;border-bottom:1px solid var(--line);padding:5px 0}.case-rows time{font-variant-numeric:tabular-nums;color:var(--muted)}.case-notes{margin:10px 0 0;padding-left:18px;font-size:.8125rem;color:var(--muted);line-height:1.45}
-@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}
+/*pastel:keep*/@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}/*pastel:end*/
 .room-join{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.room-join label{font-size:.875rem;font-weight:700;color:var(--muted)}.room-join input{flex:1;min-width:8rem;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:8px 12px;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase;background:transparent;color:inherit}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
 /* The shared top bar (lib/site-nav.mjs); a page inside /razem (?osadzony=1) drops it with the rest of the chrome. */
@@ -1211,7 +1230,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 </style></head>
 <body>${siteNav(NAV_WORKER,"phone")}<main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
-<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
+<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur demo">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
 <div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
 <div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
@@ -1283,6 +1302,8 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
 </section>
 </div></div>
+<a class="aiask" id="aiAsk" href="/komunikator?pytanie=Kto%20dostaje%20alarm%20i%20w%20jakiej%20kolejno%C5%9Bci%3F"><i aria-hidden="true"></i><span><b>Zapytaj Komunikator AI</b><small>„Kto dostaje alarm i w jakiej kolejności?” · bez dawek, niczego nie wysyła</small></span></a>
+<details class="tools" id="toolsBox" open><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>
 <section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK</p><h2>Obliczenia przy cukrzycy</h2>
 <p class="sub">Wynik opisuje stan lub posiłek. Aplikacja nie podaje dawek insuliny ani leków.</p>
 <div class="calc-tabs" id="calcTabs" role="group" aria-label="Wybór kalkulatora"></div>
@@ -1299,6 +1320,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <h3>Przychodnie i poradnie</h3><ol class="zrm-list" id="zrmClinics"></ol>
 <p class="calc-src" id="zrmNote"></p>
 </section>
+</details>
 <section class="card chat" id="chatCard" aria-label="Wiadomości"><p class="label">WIADOMOŚCI · OSOBY FIKCYJNE</p><h2>Wiadomości</h2>
 <p class="chat-banner" id="chatBanner">Wiadomość to nie alarm. W nagłej sytuacji użyj alertu albo zadzwoń pod 112.</p>
 <div class="calc-tabs chat-tabs" id="chatTabs" role="group" aria-label="Wybór rozmowy"></div>

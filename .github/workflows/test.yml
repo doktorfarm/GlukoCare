@@ -26,7 +26,7 @@ jobs:
     # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
     name: Przeglądarki (Chromium i WebKit)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +37,21 @@ jobs:
       - run: node tests/browsers.mjs
         env:
           BROWSERS: chromium,webkit
+
+  popups:
+    # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
+    name: Okna na pulpicie i komunikator (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/desk-popups.mjs
+      - run: node tests/assistant-browser.mjs
 
   variants:
     # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
@@ -81,8 +96,12 @@ jobs:
       - run: node tests/sor-summary.mjs
       - run: node tests/safety-loop.mjs
       - run: node tests/after-glucagon.mjs
+      - run: node tests/school-guardian.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/gdansk.mjs
       - run: node tests/consistency.mjs
+      - run: node tests/pastel.mjs
+      - run: node tests/assistant.mjs
       - run: node tests/sphere.mjs
       - run: node hosted/build.mjs

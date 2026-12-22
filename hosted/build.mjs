@@ -11,8 +11,11 @@ import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
+import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
+import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
+import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -82,13 +85,19 @@ landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|opiek
 // Old addresses keep working: start.html and the slide story (now the dashboards' "Krok po kroku") forward.
 const forward = (to, title) => '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title +
   '</title><meta http-equiv="refresh" content="0; url=' + to + '"><link rel="canonical" href="' + to + '"><script>location.replace("' + to +
-  '")</script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#f5f5f7;font-family:system-ui,sans-serif}a{color:#2997ff}</style></head><body><p>Strona przeniesiona: <a href="' + to + '">' + title + "</a></p></body></html>";
+  '")</script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f8ff;color:#16264a;font-family:system-ui,sans-serif}a{color:#3b4fd8}</style></head><body><p>Strona przeniesiona: <a href="' + to + '">' + title + "</a></p></body></html>";
 desk = swap(desk, DESK_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + DESK_SCRIPT_MARK);
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
 html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n<script>\nconst el=");
 twoSystems = swap(twoSystems, LOOP_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + LOOP_SCRIPT_MARK);
 html = swap(html, "</style>", ".fhir-dialog{width:min(560px,92vw);max-height:80vh;border:0;border-radius:18px;padding:16px;box-shadow:0 20px 60px #1a2a4a40}.fhir-dialog pre{margin:12px 0 0;max-height:60vh;overflow:auto;font-size:.8125rem;background:#f4f6fb;border-radius:12px;padding:12px}.fhir-actions{display:flex;gap:8px}.fhir-actions button{flex:1}#hostedNote{margin:0 0 10px}</style>");
+
+// The light pastel look (lib/pastel.mjs), as the worker serves it; telefon.html came from the worker already light.
+landing = pastelPage(landing, PASTEL_PAGES.landing);
+razem = pastelPage(razem, PASTEL_PAGES.all);
+twoSystems = pastelPage(twoSystems, PASTEL_PAGES.tech);
+desk = pastelPage(desk, PASTEL_PAGES.desk);
 
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL("index.html", out), landing);
@@ -99,9 +108,13 @@ writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
 writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&tempo=krok", "GlukoCare: pokaz krok po kroku"));
 writeFileSync(new URL("pulpit.html", out), desk);
 // Glucagon in the city needs no server: the page computes it, so only the top bar changes.
-writeFileSync(new URL("glukagon.html", out), nav(CITY_PAGE, "city"));
+writeFileSync(new URL("glukagon.html", out), pastelPage(nav(CITY_PAGE, "city"), PASTEL_PAGES.city));
+// Glucagon in Gdańsk too: the page runs the placement plan itself.
+writeFileSync(new URL("gdansk.html", out), pastelPage(swap(nav(GDANSK_PAGE, "gdansk"), 'href="/glukagon" id="toCity"', 'href="glukagon.html" id="toCity"'), PASTEL_PAGES.gdansk));
 // The pathway too: the page walks the tree itself.
-writeFileSync(new URL("sciezka.html", out), nav(PATHWAY_PAGE, "path"));
+writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path"), PASTEL_PAGES.path));
+// The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
+writeFileSync(new URL("komunikator.html", out), assistantPage(NAV_PAGES));
 // The sphere reads the live case, so it gets the same worker and glue as the dashboards.
 writeFileSync(new URL("sfera.html", out), swap(nav(SPHERE_PAGE, "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));

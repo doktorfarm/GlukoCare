@@ -1,0 +1,75 @@
+// The light pastel look (lib/pastel.mjs): every page is served light, alarm colours stay strong, look only.
+import assert from 'node:assert/strict';
+import worker from '../worker/index.js';
+import {mapColor,flipColors,pastelPage,themed,PASTEL_PAGES,THEME_COLOR,SKIP_OPEN,SKIP_CLOSE} from '../lib/pastel.mjs';
+import {DESK_PAGE} from '../lib/desk.mjs';
+import {TWO_SYSTEMS_PAGE} from '../lib/two-systems.mjs';
+import {SITE_NAV_CSS} from '../lib/site-nav.mjs';
+
+// Relative luminance (WCAG) of [r,g,b].
+const lum=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b);};
+const contrast=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const PAGE=[245,248,255];
+
+// 1. Roles. A dark surface becomes pale, light text becomes dark ink that reads on the pale page.
+const [bg]=mapColor(hex('#0b0a18'),'surface');assert.ok(lum(bg)>.85,'dark page background → pale');
+const [card]=mapColor(hex('#16132b'),'surface');assert.ok(lum(card)>.8,'dark card → pale card');
+for(const t of ['#ece9fb','#e8eefc','#f5f5f7','#aca6cc','#8d9bbd']){
+  const [ink]=mapColor(hex(t),'text');assert.ok(contrast(ink,PAGE)>=4.5,'text '+t+' readable on the page: '+contrast(ink,PAGE).toFixed(2));
+}
+for(const t of ['#a78bfa','#fecdd3','#99f6e4','#ddd6fe']){
+  const [ink]=mapColor(hex(t),'text');assert.ok(contrast(ink,PAGE)>=4.5,'accent text '+t+' readable: '+contrast(ink,PAGE).toFixed(2));
+}
+// Alarm, warning and OK fills keep their colour: the states stay as distinct as on the dark page.
+for(const c of ['#fb7185','#f43f5e','#fbbf24','#34d399','#7c3aed']){
+  const [out]=mapColor(hex(c),'surface');assert.deepEqual(out,hex(c),'strong state colour '+c+' kept');
+}
+// A dark shadow stays a shadow (dark, lighter); white text on a strong button stays white.
+const [sh,sa]=mapColor([0,0,0],'shadow',.6);assert.ok(lum(sh)<.2&&sa<.6,'shadow stays dark and gets softer');
+assert.match(flipColors('.b{background:#7c3aed;color:#fff}'),/color:#ffffff/,'white on a strong fill stays white');
+assert.doesNotMatch(flipColors('.h{color:#fff}'),/color:#fff/i,'white heading on the old dark page turns dark');
+// A colour variable used for text is mixed with ink; used as a fill it stays the bright accent.
+assert.match(flipColors('.chip{color:var(--ok)}'),/color:color-mix\(in oklab,var\(--ok\) 52%,#1b2a4e\)/);
+assert.match(flipColors('.dot{background:var(--ok)}'),/background:var\(--ok\)/);
+assert.match(flipColors(':root{--text:#e8eefc}'),/--text:#[0-3]/,'a variable named --text is ink');
+// HTML entities and ids are not colours.
+assert.equal(flipColors('&#039; #badacz #pacjent'),'&#039; #badacz #pacjent');
+// Regions marked as light already stay as written.
+const kept=SKIP_OPEN+'.x{background:#0b0a18}'+SKIP_CLOSE;assert.equal(flipColors(kept),kept);
+
+// 2. Pages. A dark page comes out light, once; a light page is left alone.
+const dark='<html><head><meta name="theme-color" content="#0b0a18"><style>:root{color-scheme:dark}body{background:#0b0a18;color:#ece9fb}</style></head><body></body></html>';
+const once=pastelPage(dark);assert.match(once,/color-scheme:light/);assert.doesNotMatch(once,/color-scheme:dark/);
+assert.match(once,new RegExp('<meta name="theme-color" content="'+THEME_COLOR+'">'));
+assert.equal(pastelPage(once),once,'running it twice changes nothing');
+const light='<html><head><style>:root{color-scheme:light}body{background:#fff}</style></head></html>';
+assert.equal(pastelPage(light),light,'a light page (sphere, sign-in) is untouched');
+assert.equal((once.match(/<style>/g)||[]).length,1,'the layer goes into the last style block, no new block');
+// The shared top bar is light in its source and marked to stay so.
+assert.ok(SITE_NAV_CSS.startsWith(SKIP_OPEN)&&SITE_NAV_CSS.endsWith(SKIP_CLOSE));
+
+// 3. Look only: the scripts' logic, ids and texts are the same before and after.
+for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO_SYSTEMS_PAGE,'tech']]){
+  const out=themed(key,page,PASTEL_PAGES[key]);
+  const strip=s=>s.replace(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|color-mix\(in oklab,var\([^)]*\) 52%,#1b2a4e\)|var\(--[\w-]+\)|color-scheme:\w+/g,'');
+  const ids=s=>[...s.matchAll(/id="([\w-]+)"/g)].map(m=>m[1]).join(',');
+  assert.equal(ids(out),ids(page),name+': same element ids');
+  const text=s=>s.replace(/<style>[\s\S]*?<\/style>/g,'').replace(/<[^>]+>/g,' ');
+  assert.equal(strip(text(out)).replace(/\s+/g,' '),strip(text(page)).replace(/\s+/g,' '),name+': same texts and script logic');
+}
+
+// 4. Every page the worker serves is light, with the browser bar colour of the light look.
+const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'pastel-test'}}),{});assert.equal(r.status,200,path);return r.text();};
+for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka']){
+  const html=await get(path);
+  assert.doesNotMatch(html,/color-scheme:\s*dark/,path+' is not dark');
+  assert.match(html,/GlukoCare jasny pastel/,path+' carries the pastel layer');
+}
+assert.match(await get('/'),new RegExp('<meta name="theme-color" content="'+THEME_COLOR+'">'));
+// The print view of the case card stays black on white.
+assert.ok((await get('/')).includes('@media print{html,body{background:#fff!important;color:#000!important}'));
+const man=JSON.parse(await (await worker.fetch(new Request('https://demo.invalid/manifest.webmanifest',{headers:{'oai-authenticated-user-id':'pastel-test'}}),{})).text());
+assert.equal(man.theme_color,THEME_COLOR);
+
+console.log('PASS: pastel look: dark pages served light, text readable, state colours kept, look only, idempotent, light pages untouched');

@@ -37,9 +37,9 @@ async function audit(v,port,browser){
     // The dashboards: every tab, every few seconds, until the case ends.
     const d=watch(await ctx.newPage());await d.goto(base+'/pulpit');
     await d.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
-    await d.selectOption('#variant',v.sc+':'+v.id);await d.click('#newVariant');
+    await d.evaluate(()=>{document.getElementById('opts').open=true;});await d.selectOption('#variant',v.sc+':'+v.id);await d.click('#newVariant');
     await d.waitForFunction(l=>new RegExp(l,'i').test(document.getElementById('sTitle').textContent),label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').toLowerCase(),{timeout:15000});
-    const grab=async()=>{for(const r of ['S','K','E','M','C']){await d.click('#t'+r);keep(await d.evaluate(()=>document.querySelector('main').innerText));}};
+    const grab=async()=>{await d.evaluate(()=>{for(const x of document.querySelectorAll('#kMore,#eMore'))x.open=true;});for(const r of ['S','K','E','M','C']){await d.click('#t'+r);keep(await d.evaluate(()=>document.querySelector('main').innerText));}};
     await grab();await d.click('#auto');
     for(let t0=Date.now();Date.now()-t0<180000;){await d.waitForTimeout(4000);await grab();if(/Pętla zamknięta|sprawa otwarta/i.test(await d.textContent('#lead')))break;}
     await grab();await d.click('#auto').catch(()=>{});
