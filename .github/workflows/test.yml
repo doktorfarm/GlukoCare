@@ -137,6 +137,7 @@ jobs:
       - run: node tests/gdansk.mjs
       - run: node tests/consistency.mjs
       - run: node tests/pastel.mjs
+      - run: node tests/one-look.mjs
       - run: node tests/assistant.mjs
       - run: node tests/sphere.mjs
       - run: node hosted/build.mjs
