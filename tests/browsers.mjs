@@ -170,8 +170,17 @@ const SCENARIOS={
     const a=await open('opiekun');await a.waitForSelector('#chatTabs button');
     await a.fill('#chatText','Obiad o 14, pamiętaj o pomiarze.');await a.click('#chatSend');
     const p=await open();await p.waitForFunction(()=>/Obiad o 14/.test(document.getElementById('chatList').textContent),null,{timeout:10000});
-    await a.click('#chat-grupa');await a.waitForSelector('#chatConsent:not([hidden])');await a.click('#chatConsentBtn');
-    await a.waitForFunction(()=>/tak/.test(document.getElementById('chatConsentText').textContent));
+    await a.click('#chat-grupa');await a.waitForSelector('#chatConsent:not([hidden])');
+    // A read of the group that started before the consent and answers after it is late: it must not show "brak" again.
+    // (On CI a poll in flight did that, and in WebKit a page behind the others stops polling, so it stayed "brak".)
+    let lateDone;const late=new Promise(r=>{lateDone=r;});
+    // The read is fetched from the server before the consent and handed to the page 1.5 s later.
+    const slow='**/api/chat/grupa';await a.route(slow,async r=>{if(r.request().method()!=='GET')return r.continue();
+      const before=await r.fetch();await new Promise(t=>setTimeout(t,1500));await r.fulfill({response:before});lateDone();});
+    await a.click('#chat-grupa');await a.waitForTimeout(300);await a.click('#chatConsentBtn');
+    await a.waitForFunction(()=>/tak/.test(document.getElementById('chatConsentText').textContent),null,{timeout:10000});
+    await late;await a.waitForTimeout(300);await a.unroute(slow);
+    assert.match(await text(a,'#chatConsentText'),/tak/,'a late read does not undo the consent on screen');
     await p.click('#chat-grupa');await p.waitForSelector('#chatCompose:not([hidden])',{timeout:10000});
     await p.fill('#chatText','Ile jednostek bierzesz do pizzy?');await p.click('#chatSend');await p.waitForSelector('#chatList li[data-status="review"]');
     await p.fill('#chatText','mój numer 600 700 800');await p.click('#chatSend');await p.waitForSelector('#chatList li[data-status="blocked"]');
@@ -460,7 +469,9 @@ const SCENARIOS={
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
     assert.equal(await p.textContent('#mP'),'Szkoła');assert.match(await p.textContent('#mR'),/zespołu|Zespół/i);assert.match(await p.textContent('#mRs'),/przeterminowany/);
     assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#mMap .mart').count(),1,'the night map is under the markers');assert.match(await p.textContent('#mSub'),/dyspozytor/,'the subtitle says what is true now');assert.equal(await p.textContent('#aM button'),'Zespół na miejscu','the crew records its own steps');assert.match(await p.textContent('#mCr'),/glikemia kontrolna, świadomość \(AVPU\)/,'what the crew will assess');
-    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
+    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');
+    // Both values read in one go: two separate reads could straddle a new reading (seen on CI: 51 and 41).
+    const [reader,child]=await p.evaluate(()=>[document.getElementById('rdV').textContent,document.getElementById('cG').textContent]);assert.equal(reader,child,'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
     // The school example: the case is with the ambulance; the school's expired kit is flagged, the nearest valid one is offered.
     await p.click('#tS');assert.equal(await p.getAttribute('#xn3','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv3'),'w drodze');
     // The default variant (after PE) says the carer gave the child's own kit: the tile must not show the school's expired kit.
