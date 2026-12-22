@@ -24,19 +24,33 @@ jobs:
 
   browsers:
     # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
-    name: Przeglądarki (Chromium i WebKit)
+    # One job per engine, side by side: both in one job took 14-15 of its 20 minutes, too close to the limit.
+    name: Przeglądarki (${{ matrix.engine }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium webkit
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ matrix.engine }}
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
+      - name: Install ${{ matrix.engine }}
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh ${{ matrix.engine }}
       - run: node tests/browsers.mjs
         env:
-          BROWSERS: chromium,webkit
+          BROWSERS: ${{ matrix.engine }}
 
   popups:
     # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
@@ -49,7 +63,16 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
+      - name: Install chromium
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh chromium
       - run: node tests/desk-popups.mjs
       - run: node tests/assistant-browser.mjs
 
@@ -64,7 +87,16 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
+      - name: Install chromium
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh chromium
       - run: node tests/variant-pages.mjs
 
   smoke:
@@ -99,6 +131,7 @@ jobs:
       - run: node tests/school-guardian.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/login.mjs
       - run: node tests/gdansk.mjs
       - run: node tests/consistency.mjs
       - run: node tests/pastel.mjs

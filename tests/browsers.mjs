@@ -25,18 +25,37 @@ function server(port){
   });
 }
 
+/** Scenarios that run with the animations on (see scenario()). */
+const MOTION=new Set(['alert: pacjent → opiekun A → kontakt','wersja hostowana (Pages): strona startowa prowadzi do pulpitów']);
+
 /** One scenario in one browser: a context with the engine's phone, pages that collect script errors. */
 async function scenario(engine,base,title,run,child){
   const {type,device}=ENGINES[engine];
   const browser=await type.launch();
+  // The pages asked for less motion, as with "Reduce motion" on a phone: the pastel bubbles and waves and the desk's
+  // rings and glows stop. Measured with Chromium on this test's five pages: about 14 s of browser CPU per 10 s with the
+  // animations, under 1 s without. WebKit on a CI runner has no GPU and paints every frame in software, so with them
+  // on the scenario with four pages went from 25 s to 43-56 s after the pastel look (PR 56) and then past its waits,
+  // a different scenario each run. These scenarios test the app's behaviour, so they run calm; MOTION lists the ones
+  // that still run with every animation on, so the moving look stays checked in both engines.
+  const reducedMotion=MOTION.has(title)?'no-preference':'reduce';
+  const newContext=browser.newContext.bind(browser);
+  browser.newContext=(options={})=>newContext({reducedMotion,...options});
   const ctx=await browser.newContext({...device});
-  const errors=[];
+  const errors=[],cancelled=[];
+  // WebKit reports a request to this same server that a reload or a stopped server cut off as "... /api/x due to access
+  // control checks." (seen on CI in the Dostosuj reloads and with the server stopped). A same-origin request cannot fail
+  // a real access-control check, so for this server's /api/ these lines are counted and printed, not treated as errors.
+  const origin=base.replace(/^https?:\/\//,'').replace(/[.]/g,'\\.');
+  const cut=new RegExp(origin+'/api/[^ ]* due to access control checks\\.$');
+  /** @param {string} msg */
+  const record=msg=>{if(engine==='webkit'&&cut.test(msg))cancelled.push(msg);else errors.push(msg);};
   /** Collects the page's script errors. @param {import('playwright').Page} p @param {string} view */
   const watch=(p,view)=>{
-    p.on('pageerror',e=>errors.push(title+' '+view+': '+e.message));
+    p.on('pageerror',e=>record(title+' '+view+': '+e.message));
     // The browser also logs every refused or offline request as an error; those are expected here (validation,
     // offline), so only other console errors count.
-    p.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource'))errors.push(title+' '+view+' console: '+m.text());});
+    p.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource'))record(title+' '+view+' console: '+m.text());});
     return p;
   };
   /** @param {string} [view] */
@@ -48,11 +67,13 @@ async function scenario(engine,base,title,run,child){
   const started=Date.now();
   // stop(): the server goes away for real (connection refused), as when the phone loses the network or the server is down.
   const stop=()=>new Promise(resolve=>{child.once('exit',resolve);child.kill();});
-  try{await run({open,ctx,stop,watch,base});}
+  // A scenario that hangs fails by itself after 4 minutes (the longest takes about 80 s) instead of using up the job.
+  let limit;const hang=new Promise((_,no)=>{limit=setTimeout(()=>no(new Error('did not finish in 4 minutes')),240000);});
+  try{await Promise.race([run({open,ctx,stop,watch,base,engine}),hang]);}
   catch(e){throw new Error('['+engine+'] '+title+': '+e.message);}
-  finally{await browser.close();}
+  finally{clearTimeout(limit);await browser.close();}
   if(errors.length)throw new Error('['+engine+'] '+title+': script errors: '+errors.join(' | '));
-  console.log('  ok '+title+' ('+((Date.now()-started)/1000).toFixed(1)+' s)');
+  console.log('  ok '+title+' ('+((Date.now()-started)/1000).toFixed(1)+' s)'+(cancelled.length?' · cut-off requests: '+cancelled.join(' | '):''));
 }
 const text=(p,sel)=>p.locator(sel).first().textContent();
 // A button inside a frame of the all-roles page, pressed by the page itself. In WebKit on CI a pointer click inside
@@ -65,7 +86,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -147,12 +168,25 @@ const SCENARIOS={
     await p.click('#calc-egfr');await p.fill('#cf-creatinine','1');await p.click('#calcGo');await p.waitForSelector('#calcMsg:not([hidden])');
     assert.match(await text(p,'#calcMsg'),/wiek/);
   },
-  async 'wiadomości: rodzic → pacjentka, zgoda, moderacja, blokada numeru'({open}){
+  async 'wiadomości: rodzic → pacjentka, zgoda, moderacja, blokada numeru'({open,engine}){
     const a=await open('opiekun');await a.waitForSelector('#chatTabs button');
     await a.fill('#chatText','Obiad o 14, pamiętaj o pomiarze.');await a.click('#chatSend');
     const p=await open();await p.waitForFunction(()=>/Obiad o 14/.test(document.getElementById('chatList').textContent),null,{timeout:10000});
-    await a.click('#chat-grupa');await a.waitForSelector('#chatConsent:not([hidden])');await a.click('#chatConsentBtn');
-    await a.waitForFunction(()=>/tak/.test(document.getElementById('chatConsentText').textContent));
+    await a.click('#chat-grupa');await a.waitForSelector('#chatConsent:not([hidden])');
+    // A read of the group that started before the consent and answers after it is late: it must not show "brak" again.
+    // (On CI a poll in flight did that, and in WebKit a page behind the others stops polling, so it stayed "brak".)
+    // The page logic is the same in both engines; the held-back read is staged in Chromium only, because in WebKit the
+    // intercepted request never came back on CI (the scenario hung until the job's limit).
+    if(engine==='chromium'){
+    let lateDone;const late=new Promise(r=>{lateDone=r;});
+    // The read is fetched from the server before the consent and handed to the page 1.5 s later.
+    const slow='**/api/chat/grupa';await a.route(slow,async r=>{if(r.request().method()!=='GET')return r.continue();
+      const before=await r.fetch();await new Promise(t=>setTimeout(t,1500));await r.fulfill({response:before});lateDone();});
+    await a.click('#chat-grupa');await a.waitForTimeout(300);await a.click('#chatConsentBtn');
+    await a.waitForFunction(()=>/tak/.test(document.getElementById('chatConsentText').textContent),null,{timeout:10000});
+    await Promise.race([late,new Promise((_,no)=>setTimeout(()=>no(new Error('the held-back read never came')),10000))]);await a.waitForTimeout(300);await a.unroute(slow);
+    assert.match(await text(a,'#chatConsentText'),/tak/,'a late read does not undo the consent on screen');
+    }else{await a.click('#chatConsentBtn');await a.waitForFunction(()=>/tak/.test(document.getElementById('chatConsentText').textContent),null,{timeout:10000});}
     await p.click('#chat-grupa');await p.waitForSelector('#chatCompose:not([hidden])',{timeout:10000});
     await p.fill('#chatText','Ile jednostek bierzesz do pizzy?');await p.click('#chatSend');await p.waitForSelector('#chatList li[data-status="review"]');
     await p.fill('#chatText','mój numer 600 700 800');await p.click('#chatSend');await p.waitForSelector('#chatList li[data-status="blocked"]');
@@ -368,7 +402,9 @@ const SCENARIOS={
     assert.match(await p.textContent('#vOther'),/^$|Inny: /);
     await p.click('#vChips [data-v="hypo:wf"]');assert.equal(await p.getAttribute('#vChips [data-v="hypo:wf"]','aria-pressed'),'true');assert.equal(await p.getAttribute('#vChips [data-v="dka:sick"]','aria-pressed'),'false');
     await p.click('#auto');
-    await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('eTitle').textContent),null,{timeout:15000});
+    // Wait for the server's case, not for the SOR screen: the SOR sees the patient only after the crew's steps, which in
+    // WebKit on CI can take longer than a fixed wait.
+    await p.waitForFunction(id=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>!!j.case&&j.case.id!==id&&/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent)),id0,{timeout:20000,polling:500});
     const id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
     assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');
     await p.click('#auto');await desk.close();
@@ -441,13 +477,15 @@ const SCENARIOS={
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
     assert.equal(await p.textContent('#mP'),'Szkoła');assert.match(await p.textContent('#mR'),/zespołu|Zespół/i);assert.match(await p.textContent('#mRs'),/przeterminowany/);
     assert.equal(await p.locator('#mMove .veh').count(),1,'the ambulance is on the map');assert.equal(await p.locator('#mMap .mart').count(),1,'the night map is under the markers');assert.match(await p.textContent('#mSub'),/dyspozytor/,'the subtitle says what is true now');assert.equal(await p.textContent('#aM button'),'Zespół na miejscu','the crew records its own steps');assert.match(await p.textContent('#mCr'),/glikemia kontrolna, świadomość \(AVPU\)/,'what the crew will assess');
-    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');assert.equal(await p.textContent('#rdV'),await p.textContent('#cG'),'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
+    await p.click('#tC');assert.equal(await p.textContent('#cTitle'),'Alarm przekazany');
+    // Both values read in one go: two separate reads could straddle a new reading (seen on CI: 51 and 41).
+    const [reader,child]=await p.evaluate(()=>[document.getElementById('rdV').textContent,document.getElementById('cG').textContent]);assert.equal(reader,child,'the reader shows the same value as the child view');assert.equal(await p.locator('#dC button').count(),0,'the child has no buttons');
     // The school example: the case is with the ambulance; the school's expired kit is flagged, the nearest valid one is offered.
     await p.click('#tS');assert.equal(await p.getAttribute('#xn3','data-s'),'now','the case is with the ambulance');assert.equal(await p.textContent('#xv3'),'w drodze');
     // The default variant (after PE) says the carer gave the child's own kit: the tile must not show the school's expired kit.
     assert.equal(await p.textContent('#xv2'),'podany');assert.match(await p.textContent('#xs2'),/opiekun podał zestaw dziecka/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
     assert.equal(await p.locator('#xPipe .pn').count(),7,'seven stations, as on the landing page');assert.equal(await p.isVisible('#sFlow'),false,'details stay folded');
-    assert.ok(await p.locator('#xC .comet').count()>=1,'a light pulse runs into the current card');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
+    assert.equal(await p.locator('#xC .comet').count(),0,'with "reduce motion" the decorative light pulse into the current card stays off');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
     await p.click('#tE');assert.equal(await p.locator('#aE button').count(),0,'the SOR waits for the crew\'s decision');assert.match(await p.textContent('#eZ'),/Karta zespołu przyjdzie/);
     await p.click('#tS');assert.match(await p.textContent('#sCore'),/alarm: hipoglikemia/);assert.equal(await p.getAttribute('#fs_sensor','data-on'),'1');assert.equal(await p.getAttribute('#fo_M','data-on'),'1');
     await p.click('#auto');
@@ -578,6 +616,37 @@ const SCENARIOS={
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true','the crew card opens the ZRM dashboard');
     await desk.close();
   },
+  // The mock-up sign-in: a level, then a person or device, then that role's own view. Phone: the page is the phone.
+  async 'logowanie (makieta): poziom → osoba → własny widok'({ctx,watch,base}){
+    const p=watch(await ctx.newPage(),'logowanie');await p.goto(base+'/logowanie');
+    assert.equal(await p.isVisible('#lv-sor'),true);assert.equal(await p.isVisible('#det-sor'),false);
+    // Google and e-mail: a look only. Nothing leaves the page, the address is cleared, the levels stay the way in.
+    const sent=[];p.on('request',r=>{if(!r.url().startsWith(base))sent.push(r.url());});
+    await p.click('#authGoogle');assert.match(await p.textContent('#authMsg'),/Makieta: logowanie przez Google nie działa/);
+    await p.fill('#authEmail','lekarz@przyklad.pl');await p.press('#authEmail','Enter');assert.equal(await p.inputValue('#authEmail'),'');assert.match(await p.textContent('#authMsg'),/Adresu nie zapisano/);
+    await p.click('#authSignup');assert.match(await p.textContent('#authMsg'),/zakładanie kont/);
+    assert.deepEqual(sent,[],'nothing sent outside');assert.ok(!/lekarz@/.test(p.url()));
+    await p.click('#lv-opiekunowie');assert.equal(await p.isVisible('#levels'),false);assert.equal(await p.isVisible('#authAlt'),false,'Google and e-mail hide once a level is chosen');assert.match(p.url(),/poziom=opiekunowie/);
+    await p.click('#en-opiekunowie-b');assert.equal(await p.getAttribute('#en-opiekunowie-b','aria-checked'),'true');assert.equal(await p.getAttribute('#en-opiekunowie-a','aria-checked'),'false');
+    assert.equal(await p.textContent('#det-opiekunowie .go'),'Zaloguj jako: Opiekun B (zastępczy)');
+    await p.click('#det-opiekunowie .back');assert.equal(await p.isVisible('#levels'),true);assert.ok(!/poziom=/.test(p.url()));
+    // The band says it has no real GPS before anyone signs in with it.
+    await p.goto(base+'/logowanie?poziom=pacjent');assert.equal(await p.isVisible('#det-pacjent'),true,'?poziom= opens the level');
+    assert.equal(await p.isVisible('#det-pacjent .note'),false);await p.click('#en-pacjent-opaska');assert.match(await p.textContent('#det-pacjent .note'),/Bez rzeczywistego GPS/);
+    await p.click('#en-pacjent-telefon');await p.click('#det-pacjent .go');await p.waitForURL(/\/\?widok=pacjent$/);await p.waitForSelector('#statusCard');
+    const d=await ctx.browser().newContext({viewport:{width:1440,height:900}});const q=watch(await d.newPage(),'logowanie laptop');
+    await q.goto(base+'/logowanie');await q.click('#lv-sor');assert.equal(await q.getAttribute('#mp-sor','class'),'on','the map beside the phone marks the level');
+    await q.click('#det-sor .go');await q.waitForURL(/\/pulpit\?rola=sor$/);assert.equal(await q.getAttribute('#tE','aria-selected'),'true','SOR lands on its dashboard');
+    await q.goto(base+'/start');await q.click('#navLogin');await q.waitForURL(/\/logowanie$/);
+    await d.close();
+  },
+  async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
+    const base=hosted();const p=watch(await ctx.newPage(),'logowanie.html');
+    await p.goto(base+'/logowanie.html');await p.click('#lv-opiekunowie');await p.click('#det-opiekunowie .go');
+    await p.waitForURL(/telefon\.html#opiekun$/);await p.waitForSelector('#statusCard');
+    await p.goto(base+'/logowanie.html?poziom=zrm');await p.click('#det-zrm .go');await p.waitForURL(/pulpit\.html\?rola=zrm$/);
+    assert.equal(await p.getAttribute('#tM','aria-selected'),'true');assert.equal(await p.getAttribute('#navLogin','href'),'logowanie.html');
+  },
   // The service worker keeps the page and computes calculators when the server cannot be reached; live data is never
   // answered from a cache. The server is stopped for real, the same way in every engine.
   async 'bez serwera: strona z pamięci, kalkulator na urządzeniu'({open,stop}){
@@ -596,6 +665,7 @@ const SCENARIOS={
   },
 };
 
+for(const t of MOTION)assert.ok(t in SCENARIOS,'MOTION names a scenario that does not exist: '+t);
 let port=8800,failed=0,ran=0;
 for(const engine of wanted){
   console.log(engine+':');

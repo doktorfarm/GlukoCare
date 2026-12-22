@@ -15,6 +15,7 @@ import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
 import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
+import { loginPage } from "../lib/login.mjs";
 import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -117,5 +118,7 @@ writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path")
 writeFileSync(new URL("komunikator.html", out), assistantPage(NAV_PAGES));
 // The sphere reads the live case, so it gets the same worker and glue as the dashboards.
 writeFileSync(new URL("sfera.html", out), swap(nav(SPHERE_PAGE, "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
+// The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
+writeFileSync(new URL("logowanie.html", out), nav(loginPage("pages"), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
