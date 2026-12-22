@@ -46,10 +46,11 @@ async function audit(v,port,browser){
     for(let t0=Date.now();Date.now()-t0<180000;){await d.waitForTimeout(4000);await grab();if(/Pętla zamknięta|sprawa otwarta/i.test(await d.textContent('#lead')))break;}
     await grab();await d.click('#auto').catch(()=>{});
     // At the end of the case: the stations and the SOR card say where the patient went. In DKA the parents bring the
-    // child to SOR and the clinic takes over, so those two stations are not "–"; a crew that left the patient at home
+    // child to SOR and the clinic takes over, so those two stations are not "–" (a child with diabetes not yet known has
+    // no clinic card, so no hand-over to show); a crew that left the patient at home
     // is not "on the way" on the SOR card.
     const end=await d.evaluate(()=>({sor:document.getElementById('xv4').textContent,clinic:document.getElementById('xv5').textContent,zrm:document.getElementById('xv3').textContent,arrival:document.getElementById('eA').textContent,arrivalNote:document.getElementById('eAs').textContent}));
-    if(v.sc==='dka'){assert.notEqual(end.sor,'–',v.id+': the SOR station shows the SOR stay');assert.notEqual(end.clinic,'–',v.id+': the clinic station shows the hand-over');}
+    if(v.sc==='dka'){assert.notEqual(end.sor,'–',v.id+': the SOR station shows the SOR stay');if(!VARIANTS[v.sc][v.id].newOnset)assert.notEqual(end.clinic,'–',v.id+': the clinic station shows the hand-over');}
     if(end.zrm==='zostaje'){assert.equal(end.arrival,'nie przyjeżdża',v.id+': the SOR card does not wait for a patient the crew left at home');assert.match(end.arrivalNote,/zostawił pacjenta na miejscu/);}
     ends.push(v.sc+':'+v.id+' → SOR '+end.sor+' · poradnia '+end.clinic+' · ZRM '+end.zrm+' · przyjęcie '+end.arrival);
     const path=PATH_OF_VARIANT[v.sc][v.id];if(path)assert.match(await d.getAttribute('#pathLink','href')||'',new RegExp('wariant='+path),v.id+': the dashboard links its own pathway');
