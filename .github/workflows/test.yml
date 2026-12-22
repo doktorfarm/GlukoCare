@@ -75,6 +75,7 @@ jobs:
         run: scripts/ci-playwright.sh chromium
       - run: node tests/desk-popups.mjs
       - run: node tests/assistant-browser.mjs
+      - run: node tests/alert-sound-browser.mjs
 
   variants:
     # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
@@ -110,6 +111,7 @@ jobs:
           node-version: 24
       - run: node --version
       - run: node tests/smoke.mjs
+      - run: node tests/alert-sound.mjs
       - run: node tests/hosted.mjs
       - run: node tests/agent.mjs
       - run: node tests/metrics.mjs

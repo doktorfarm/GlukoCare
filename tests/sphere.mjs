@@ -9,6 +9,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {FRESH_MS,newerState,sphereView} from '../lib/sphere.mjs';
 import {SPHERE_PAGE,SPHERE_SCRIPT_MARK,SPHERE_SCENARIOS} from '../lib/sphere-page.mjs';
 import {siteNav,NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
+import {SOUND_LOGIC} from '../lib/alert-sound.mjs';
 import worker from '../worker/index.js';
 
 const on={online:true};
@@ -58,7 +59,9 @@ assert.equal(sphereView(null,{online:false,ageMs:0}).tone,'calm');assert.equal(s
 // 7. The page uses the module's code, has no external resource and starts only the server's own scenarios.
 assert.ok(SPHERE_PAGE.includes(newerState.toString())&&SPHERE_PAGE.includes(sphereView.toString()),'page = module');
 assert.ok(SPHERE_PAGE.includes(SPHERE_SCRIPT_MARK));assert.doesNotMatch(SPHERE_PAGE,/(src|href)="https?:/,'no external resource');
-assert.doesNotMatch(SPHERE_PAGE,/cukier|navigator\.geolocation|Notification|sendBeacon/i);
+assert.doesNotMatch(SPHERE_PAGE,/cukier|navigator\.geolocation|sendBeacon|PushManager|pushManager/i);
+// The only notification is the local one of lib/alert-sound.mjs (off by default, after a tap; tests/alert-sound.mjs).
+assert.ok(SPHERE_PAGE.includes(SOUND_LOGIC));assert.doesNotMatch(SPHERE_PAGE.replace(SOUND_LOGIC,''),/Notification/);
 assert.match(SPHERE_PAGE,/prefers-reduced-motion/);assert.match(SPHERE_PAGE,/dane fikcyjne/);assert.match(SPHERE_PAGE,/aria-live="polite"/);
 
 // 8. Through the worker: route and CSP, nav in both builds, the page's scenarios exist, the live answers fit the module.
