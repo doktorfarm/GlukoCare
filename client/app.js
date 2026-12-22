@@ -15,6 +15,12 @@ const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
+// A parent (carer A or B) sees the alert, the case and the reading first; the calculators and the help nearby stay
+// folded until opened. The patient, the desk and the researcher keep them open (the desk prepares the ZRM hand-over there).
+const parentView=role==="A"||role==="B",tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox")),roomCard=el("roomCard"),chatCard=el("chatCard");
+if(parentView&&tools)tools.open=false;
+// The demo room (joining from another phone) moves below the alert for a parent: the alert is the first thing they see.
+if(parentView&&roomCard&&chatCard&&typeof chatCard.before==="function")chatCard.before(roomCard);
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.

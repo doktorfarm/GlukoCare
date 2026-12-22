@@ -361,6 +361,14 @@ const deskHtml=await desk.text();assert.equal(deskHtml,themed('desk',DESK_PAGE,P
 assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
 for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
 assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
+// Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
+{const o=deskHtml.indexOf('<details class="opts" id="opts">'),oe=deskHtml.indexOf('</details>',o);
+ for(const id of ['newHypo','newDka','newVariant','pathLink']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
+ for(const id of ['variant','auto','tempoStep'])assert.ok(deskHtml.indexOf('id="'+id+'"')<o,id+' in the one control row');
+ const fold=(box,ids)=>{const b=deskHtml.indexOf('id="'+box+'"'),e=deskHtml.indexOf('</details>',b);for(const id of ids){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
+ fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ','eSum','eSumBtn']);
+ for(const id of ['kG','kChart','kMsgs','eD','eCr','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');
+ for(const r of ['K','E','M'])assert.match(deskHtml,new RegExp('id="d'+r+'"[^>]*data-empty="1"'),r+': no case until the first answer');}
 // Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
 assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
 assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');
