@@ -363,8 +363,8 @@ for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtm
 assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
 // Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
 {const o=deskHtml.indexOf('<details class="opts" id="opts">'),oe=deskHtml.indexOf('</details>',o);
- for(const id of ['newHypo','newDka','newVariant','pathLink']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
- for(const id of ['variant','auto','tempoStep'])assert.ok(deskHtml.indexOf('id="'+id+'"')<o,id+' in the one control row');
+ for(const id of ['newHypo','newDka','newVariant','pathLink','variant']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
+ for(const id of ['vChips','auto','tempoStep'])assert.ok(deskHtml.indexOf('id="'+id+'"')<o,id+' in the one control row');
  const fold=(box,ids)=>{const b=deskHtml.indexOf('id="'+box+'"'),e=deskHtml.indexOf('</details>',b);for(const id of ids){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
  fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ']);
  for(const id of ['kG','kChart','kMsgs','eD','eCr','eSum','eSumBtn','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');

@@ -329,7 +329,7 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'wariant');await p.goto(base+'/pulpit?rola=zrm');
     await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===18,null,{timeout:15000});
-    await p.selectOption('#variant','hypo:alone');await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.click('#newVariant');
+    await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
     await p.waitForFunction(()=>/Miejsce pacjenta pojawi się po alarmie/.test(document.getElementById('mInfo').textContent),null,{timeout:15000});
     await p.waitForFunction(()=>{const l=document.getElementById('mLoc');return l&&l.dataset.fresh==='1'&&/Park na wzgórzu/.test(l.textContent);},null,{timeout:20000});
     assert.match(await p.textContent('#mLoc'),/symulacja, bez GPS/);assert.match(await p.textContent('#mLoc'),/tylko ZRM i poradnia/);
@@ -341,7 +341,7 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'prosty pulpit');await p.goto(base+'/pulpit?rola=poradnia');
     await p.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
-    for(const id of ['#variant','#auto','#tempoStep'])assert.equal(await p.isVisible(id),true,id+' is in the one control row');
+    for(const id of ['#vChips','#auto','#tempoStep'])assert.equal(await p.isVisible(id),true,id+' is in the one control row');
     for(const id of ['#newHypo','#newDka','#newVariant','#pathLink'])assert.equal(await p.isVisible(id),false,id+' waits under "Więcej"');
     await p.click('#opts summary');assert.equal(await p.isVisible('#newVariant'),true,'"Więcej" opens the other choices');
     // Laptop: no monitor frame (grey bezel, glare band, chin); stage chips clip at two lines with no padding below.
@@ -362,7 +362,12 @@ const SCENARIOS={
     assert.equal(await p.isVisible('#eD'),true,'SOR: the decision stays in view');assert.equal(await p.isVisible('#eSumBtn'),true,'SOR: the AI summary stays in view');assert.equal(await p.isVisible('#dE .aiq'),true,'SOR: ask the AI');
     // Another variant chosen: one press of play starts that variant, not the old case.
     const id0=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
-    await p.selectOption('#variant','hypo:wf');await p.click('#auto');
+    // Four scenarios up front as buttons; the full list of 18 sits under "Więcej".
+    assert.deepEqual(await p.$$eval('#vChips button',b=>b.map(x=>x.dataset.v)),['hypo:wf','hypo:night','hypo:senior','dka:sick']);
+    assert.equal(await p.isVisible('#variant'),false,'the long list is not in the control row');
+    assert.match(await p.textContent('#vOther'),/^$|Inny: /);
+    await p.click('#vChips [data-v="hypo:wf"]');assert.equal(await p.getAttribute('#vChips [data-v="hypo:wf"]','aria-pressed'),'true');assert.equal(await p.getAttribute('#vChips [data-v="dka:sick"]','aria-pressed'),'false');
+    await p.click('#auto');
     await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('eTitle').textContent),null,{timeout:15000});
     const id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
     assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');

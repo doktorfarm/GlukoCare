@@ -27,7 +27,7 @@ async function run(browser,variant,port,phone,done){
   try{
     await p.goto('http://127.0.0.1:'+port+'/pulpit');
     await p.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
-    await p.selectOption('#variant',variant);await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.click('#newVariant');await p.waitForTimeout(400);await p.click('#auto');
+    await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.selectOption('#variant',variant);await p.click('#newVariant');await p.waitForTimeout(400);await p.click('#auto');
     const t0=Date.now();let last=null;
     while(Date.now()-t0<150000){
       await p.waitForTimeout(250);
