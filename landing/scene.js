@@ -12,7 +12,7 @@
 // Fictional data only; no network, no storage.
 
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, MeshBasicMaterial,
+  WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, MeshPhysicalMaterial, MeshBasicMaterial,
   PlaneGeometry, CylinderGeometry, CircleGeometry, SphereGeometry, BoxGeometry, CanvasTexture, SRGBColorSpace,
   ACESFilmicToneMapping, PMREMGenerator, Vector3, CatmullRomCurve3, TubeGeometry, Sprite, SpriteMaterial,
   PointLight, DirectionalLight, Color, MathUtils
@@ -39,60 +39,60 @@ const OWNER = ["—", "czeka na potwierdzenie", "opiekun w szkole", "opiekun w s
 const LOG = ["Pomiar co 5 minut, glikemia w zakresie.", "Alarm: hipoglikemia poziomu 2, wysłany do rodzica i opiekuna.", "Opiekun potwierdził alarm i przejął sprawę.",
   "Karta z poradni wysłana na SOR.", "Sprawa otwarta do potwierdzenia pomocy."];
 
-// ---------------------------------------------------------------- 2D painting of the three screens
+// ---------------------------------------------------------------- 2D painting of the three screens (dark high-tech look, 2026-12-22)
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-function bg(c, w, h) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#eef3ff"); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+function bg(c, w, h) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, "#0d1428"); g.addColorStop(1, "#070b16"); c.fillStyle = g; c.fillRect(0, 0, w, h); }
 function txt(c, s, x, y, size, color, weight, align) { c.font = (weight || 600) + " " + size + "px " + FONT; c.fillStyle = color; c.textAlign = align || "left"; c.textBaseline = "alphabetic"; c.fillText(s, x, y); }
 function card(c, x, y, w, h, label, value, color) {
-  rr(c, x, y, w, h, 22); const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(238,244,255,.98)"); g.addColorStop(1, "rgba(224,233,252,.98)"); c.fillStyle = g; c.fill();
-  c.strokeStyle = "rgba(110,140,210,.22)"; c.lineWidth = 2; c.stroke(); txt(c, label, x + 26, y + 46, 26, "#5b6a8c", 600); txt(c, value, x + 26, y + h - 34, value.length > 9 ? 40 : 54, color, 700);
+  rr(c, x, y, w, h, 22); const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, "rgba(24,34,60,.98)"); g.addColorStop(1, "rgba(16,24,44,.98)"); c.fillStyle = g; c.fill();
+  c.strokeStyle = "rgba(120,150,220,.28)"; c.lineWidth = 2; c.stroke(); txt(c, label, x + 26, y + 46, 26, "#93a1c4", 600); txt(c, value, x + 26, y + h - 34, value.length > 9 ? 40 : 54, color, 700);
 }
 function header(c, color, title, sub) {
   c.fillStyle = color; c.beginPath(); c.arc(62, 70, 9, 0, 7); c.fill(); txt(c, title, 84, 80, 26, color, 700);
-  txt(c, "Osoba, 12 lat", 52, 150, 60, "#16264a", 700); txt(c, sub, 52, 200, 28, "#5b6a8c", 500);
+  txt(c, "Osoba, 12 lat", 52, 150, 60, "#e8eefc", 700); txt(c, sub, 52, 200, 28, "#93a1c4", 500);
 }
-const lowC = (g) => g < 70 ? "#d93a5b" : "#0f9d6e";
+const lowC = (g) => g < 70 ? "#fb7185" : "#34d399";
 const arrow = (g) => S.g < 92 ? " ↘" : " →";
 function chart(c, x, y, w, h, vals) {
-  rr(c, x, y, w, h, 22); c.fillStyle = "rgba(255,255,255,.75)"; c.fill(); c.strokeStyle = "rgba(110,140,210,.2)"; c.lineWidth = 2; c.stroke();
-  txt(c, "Ostatnie 3 godziny", x + 26, y + 46, 26, "#5b6a8c", 600);
+  rr(c, x, y, w, h, 22); c.fillStyle = "rgba(10,16,32,.9)"; c.fill(); c.strokeStyle = "rgba(120,150,220,.24)"; c.lineWidth = 2; c.stroke();
+  txt(c, "Ostatnie 3 godziny", x + 26, y + 46, 26, "#93a1c4", 600);
   const lo = 40, hi = 220, px = x + 26, pw = w - 52, py = y + 70, ph = h - 96, Y = (v) => py + ph * (hi - v) / (hi - lo);
-  c.fillStyle = "rgba(52,211,153,.10)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
-  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#4f7cf5"; c.lineWidth = 6; c.lineJoin = "round"; c.stroke();
+  c.fillStyle = "rgba(52,211,153,.14)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
+  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#7aa2ff"; c.lineWidth = 6; c.lineJoin = "round"; c.stroke();
   const last = vals[vals.length - 1]; c.fillStyle = lowC(last); c.beginPath(); c.arc(px + pw, Y(last), 11, 0, 7); c.fill();
 }
 function paintClinic(c, w, h) {
-  bg(c, w, h); header(c, "#0f9488", "PORADNIA DIABETOLOGICZNA", "Szkoła we Wrzeszczu. Czujnik co 5 minut.");
+  bg(c, w, h); header(c, "#2dd4bf", "PORADNIA DIABETOLOGICZNA", "Szkoła we Wrzeszczu. Czujnik co 5 minut.");
   const cw = (w - 104 - 3 * 24) / 4, g = Math.round(S.g);
   card(c, 52, 240, cw, 170, "Glukoza", g + arrow(g), lowC(g));
-  card(c, 52 + (cw + 24), 240, cw, 170, "Alarm", S.phase >= 1 ? "poziom 2" : "brak", S.phase >= 1 ? "#b7791f" : "#5b6a8c");
-  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Ma sprawę", S.phase >= 2 ? "opiekun" : S.phase === 1 ? "czeka" : "—", S.phase >= 2 ? "#16264a" : "#b7791f");
-  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Glukagon", S.phase >= 2 ? "ważny" : "—", "#0f9d6e");
+  card(c, 52 + (cw + 24), 240, cw, 170, "Alarm", S.phase >= 1 ? "poziom 2" : "brak", S.phase >= 1 ? "#fbbf24" : "#93a1c4");
+  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Ma sprawę", S.phase >= 2 ? "opiekun" : S.phase === 1 ? "czeka" : "—", S.phase >= 2 ? "#e8eefc" : "#fbbf24");
+  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Glukagon", S.phase >= 2 ? "ważny" : "—", "#34d399");
   chart(c, 52, 436, w - 104, 380, hist());
-  txt(c, clockAt(S.min) + "  " + LOG[S.phase], 52, h - 52, 30, "#3c4a6b", 600);
+  txt(c, clockAt(S.min) + "  " + LOG[S.phase], 52, h - 52, 30, "#b7c2de", 600);
 }
 function paintSor(c, w, h) {
-  bg(c, w, h); header(c, "#d93a5b", "SOR, SZPITAL DEMO", S.phase >= 3 ? "Przyjazd zapowiada zespół ZRM." : "Brak zgłoszenia.");
+  bg(c, w, h); header(c, "#fb7185", "SOR, SZPITAL DEMO", S.phase >= 3 ? "Przyjazd zapowiada zespół ZRM." : "Brak zgłoszenia.");
   const cw = (w - 104 - 3 * 24) / 4, on = S.phase >= 3;
-  card(c, 52, 240, cw, 170, "Przyjęcie", on ? "w drodze" : "—", "#b7791f");
-  card(c, 52 + (cw + 24), 240, cw, 170, "Karta z poradni", on ? "jest" : "—", "#0f9d6e");
-  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Triaż", on ? "z kartą" : "—", "#16264a");
-  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Kryteria", "ISPAD", "#16264a");
+  card(c, 52, 240, cw, 170, "Przyjęcie", on ? "w drodze" : "—", "#fbbf24");
+  card(c, 52 + (cw + 24), 240, cw, 170, "Karta z poradni", on ? "jest" : "—", "#34d399");
+  card(c, 52 + 2 * (cw + 24), 240, cw, 170, "Triaż", on ? "z kartą" : "—", "#e8eefc");
+  card(c, 52 + 3 * (cw + 24), 240, cw, 170, "Kryteria", "ISPAD", "#e8eefc");
   const rows = [["Ostatni odczyt", on ? Math.round(S.g) + " mg/dl, " + Math.max(1, Math.round(S.min - 5)) + " min temu" : "—"], ["Plan opieki", on ? "z karty poradni" : "—"], ["Decyzja", "lekarz SOR"]];
-  rows.forEach((r, i) => { const y = 448 + i * 112; rr(c, 52, y, w - 104, 88, 18); c.fillStyle = "rgba(40,70,150,.05)"; c.fill(); txt(c, r[0], 80, y + 56, 30, "#5b6a8c", 500); txt(c, r[1], w - 80, y + 56, 32, "#16264a", 700, "right"); });
-  txt(c, clockAt(S.min) + "  " + (on ? "Karta przyszła z poradni. Decyzje podejmuje lekarz." : "SOR nie ma jeszcze tej sprawy."), 52, h - 52, 30, "#3c4a6b", 600);
+  rows.forEach((r, i) => { const y = 448 + i * 112; rr(c, 52, y, w - 104, 88, 18); c.fillStyle = "rgba(120,150,220,.09)"; c.fill(); txt(c, r[0], 80, y + 56, 30, "#93a1c4", 500); txt(c, r[1], w - 80, y + 56, 32, "#e8eefc", 700, "right"); });
+  txt(c, clockAt(S.min) + "  " + (on ? "Karta przyszła z poradni. Decyzje podejmuje lekarz." : "SOR nie ma jeszcze tej sprawy."), 52, h - 52, 30, "#b7c2de", 600);
 }
 function paintReader(c, w, h) {
   const g = Math.round(S.g), low = g < 70; bg(c, w, h);
-  c.fillStyle = low ? "#d93a5b" : "#0f9d6e"; c.fillRect(0, 0, w, 14);
-  txt(c, clockAt(S.min), 30, 62, 28, "#5b6a8c", 600); txt(c, "●●●", w - 30, 62, 22, "#5b6a8c", 600, "right");
-  txt(c, String(g), w / 2 - 30, 300, 190, "#16264a", 700, "center"); txt(c, "mg/dl", w / 2 - 30, 350, 30, "#5b6a8c", 500, "center");
-  c.save(); c.translate(w - 78, 232); c.rotate(S.g < 92 ? Math.PI / 4 : 0); c.fillStyle = "#16264a"; c.beginPath(); c.arc(0, 0, 42, 0, 7); c.fillStyle = "rgba(40,70,150,.08)"; c.fill();
-  c.fillStyle = "#16264a"; c.beginPath(); c.moveTo(26, 0); c.lineTo(-6, -20); c.lineTo(-6, -8); c.lineTo(-24, -8); c.lineTo(-24, 8); c.lineTo(-6, 8); c.lineTo(-6, 20); c.closePath(); c.fill(); c.restore();
-  txt(c, low ? "hipoglikemia" : "w zakresie", w / 2, 420, 40, low ? "#d93a5b" : "#0f9d6e", 700, "center"); txt(c, "teraz", w / 2, 462, 28, "#5b6a8c", 500, "center");
+  c.fillStyle = low ? "#fb7185" : "#34d399"; c.fillRect(0, 0, w, 14);
+  txt(c, clockAt(S.min), 30, 62, 28, "#93a1c4", 600); txt(c, "●●●", w - 30, 62, 22, "#93a1c4", 600, "right");
+  txt(c, String(g), w / 2 - 30, 300, 190, "#e8eefc", 700, "center"); txt(c, "mg/dl", w / 2 - 30, 350, 30, "#93a1c4", 500, "center");
+  c.save(); c.translate(w - 78, 232); c.rotate(S.g < 92 ? Math.PI / 4 : 0); c.fillStyle = "#e8eefc"; c.beginPath(); c.arc(0, 0, 42, 0, 7); c.fillStyle = "rgba(120,150,220,.16)"; c.fill();
+  c.fillStyle = "#e8eefc"; c.beginPath(); c.moveTo(26, 0); c.lineTo(-6, -20); c.lineTo(-6, -8); c.lineTo(-24, -8); c.lineTo(-24, 8); c.lineTo(-6, 8); c.lineTo(-6, 20); c.closePath(); c.fill(); c.restore();
+  txt(c, low ? "hipoglikemia" : "w zakresie", w / 2, 420, 40, low ? "#fb7185" : "#34d399", 700, "center"); txt(c, "teraz", w / 2, 462, 28, "#93a1c4", 500, "center");
   const vals = hist(), px = 30, pw = w - 60, py = 510, ph = 160, lo = 40, hi = 220, Y = (v) => py + ph * (hi - v) / (hi - lo);
-  c.fillStyle = "rgba(52,211,153,.10)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
-  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#4f7cf5"; c.lineWidth = 5; c.stroke();
+  c.fillStyle = "rgba(52,211,153,.14)"; c.fillRect(px, Y(180), pw, Y(70) - Y(180));
+  c.beginPath(); vals.forEach((v, i) => { const X = px + pw * i / (vals.length - 1); i ? c.lineTo(X, Y(v)) : c.moveTo(X, Y(v)); }); c.strokeStyle = "#7aa2ff"; c.lineWidth = 5; c.stroke();
 }
 
 // ---------------------------------------------------------------- the 3D scene
@@ -135,16 +135,20 @@ function initScene() {
   const scene = new Scene(), pm = new PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture;
   const cam = new PerspectiveCamera(32, 1, .1, 100);
   const mats = {
-    metal: new MeshPhysicalMaterial({ color: 0xd6dbe5, metalness: .7, roughness: .26, clearcoat: .8, clearcoatRoughness: .2 }),
-    graphite: new MeshPhysicalMaterial({ color: 0xeef1f7, metalness: .35, roughness: .3, clearcoat: 1, clearcoatRoughness: .12 }),
-    glass: new MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: .04, transparent: true, opacity: .1, clearcoat: 1, envMapIntensity: 1.4 })
+    metal: new MeshPhysicalMaterial({ color: 0x2c313c, metalness: .85, roughness: .32, clearcoat: .8, clearcoatRoughness: .2 }),
+    graphite: new MeshPhysicalMaterial({ color: 0x1b1f28, metalness: .5, roughness: .3, clearcoat: 1, clearcoatRoughness: .12 }),
+    glass: new MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: .04, transparent: true, opacity: .06, clearcoat: 1, envMapIntensity: 1.2 })
   };
   const scK = makeScreen(1600, 960, paintClinic), scE = makeScreen(1600, 960, paintSor), scR = makeScreen(540, 780, paintReader);
   const K = monitor(scK, mats), E = monitor(scE, mats), R = reader(scR, mats);
   K.position.set(-2.05, .55, 0); K.rotation.y = .38; E.position.set(2.05, .55, 0); E.rotation.y = -.38; R.position.set(0, .05, 1.5); R.rotation.set(-.08, 0, 0);
   scene.add(K, E, R);
-  const floor = new Mesh(new CircleGeometry(9, 96), new MeshStandardMaterial({ color: 0xeef3fd, metalness: 0, roughness: .95, envMapIntensity: .3, transparent: true, opacity: .55 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.2; scene.add(floor);
-  const halo = new Sprite(new SpriteMaterial({ map: glowTexture("rgba(160,190,255,.6)"), transparent: true, depthWrite: false, opacity: .5 })); halo.scale.set(9, 2.2, 1); halo.position.set(0, -1.15, .3); scene.add(halo);
+  // The floor is a soft pool of light that fades out, not a disc: a hard-edged disc read as a grey platform on a phone.
+  const floorCv = document.createElement("canvas"); floorCv.width = floorCv.height = 256; { const c = floorCv.getContext("2d"), g = c.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, "rgba(91,140,255,.32)"); g.addColorStop(.45, "rgba(120,100,255,.12)"); g.addColorStop(1, "rgba(0,0,0,0)"); c.fillStyle = g; c.fillRect(0, 0, 256, 256); }
+  const floorTex = new CanvasTexture(floorCv); floorTex.colorSpace = SRGBColorSpace;
+  const floor = new Mesh(new CircleGeometry(9, 96), new MeshBasicMaterial({ map: floorTex, transparent: true, depthWrite: false, toneMapped: false })); floor.rotation.x = -Math.PI / 2; floor.position.y = -1.2; scene.add(floor);
+  const halo = new Sprite(new SpriteMaterial({ map: glowTexture("rgba(91,140,255,.7)"), transparent: true, depthWrite: false, opacity: .45 })); halo.scale.set(9, 2.2, 1); halo.position.set(0, -1.15, .3); scene.add(halo);
   const key = new DirectionalLight(0xffffff, 1.4); key.position.set(3, 5, 6); scene.add(key);
   const blue = new PointLight(0x9fc4ff, 10, 12); blue.position.set(-4, 2, 3); const pink = new PointLight(0xf3b5ea, 8, 12); pink.position.set(4, 1.5, 3); scene.add(blue, pink);
   // Wires: reader → clinic (the alarm), clinic → SOR (the card). A pink pulse travels along the active one.
