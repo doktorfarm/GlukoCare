@@ -42,13 +42,20 @@ async function scenario(engine,base,title,run,child){
   const newContext=browser.newContext.bind(browser);
   browser.newContext=(options={})=>newContext({reducedMotion,...options});
   const ctx=await browser.newContext({...device});
-  const errors=[];
+  const errors=[],cancelled=[];
+  // WebKit reports a request to this same server that a reload or a stopped server cut off as "... /api/x due to access
+  // control checks." (seen on CI in the Dostosuj reloads and with the server stopped). A same-origin request cannot fail
+  // a real access-control check, so for this server's /api/ these lines are counted and printed, not treated as errors.
+  const origin=base.replace(/^https?:\/\//,'').replace(/[.]/g,'\\.');
+  const cut=new RegExp(origin+'/api/[^ ]* due to access control checks\\.$');
+  /** @param {string} msg */
+  const record=msg=>{if(engine==='webkit'&&cut.test(msg))cancelled.push(msg);else errors.push(msg);};
   /** Collects the page's script errors. @param {import('playwright').Page} p @param {string} view */
   const watch=(p,view)=>{
-    p.on('pageerror',e=>errors.push(title+' '+view+': '+e.message));
+    p.on('pageerror',e=>record(title+' '+view+': '+e.message));
     // The browser also logs every refused or offline request as an error; those are expected here (validation,
     // offline), so only other console errors count.
-    p.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource'))errors.push(title+' '+view+' console: '+m.text());});
+    p.on('console',m=>{if(m.type()==='error'&&!m.text().startsWith('Failed to load resource'))record(title+' '+view+' console: '+m.text());});
     return p;
   };
   /** @param {string} [view] */
@@ -64,7 +71,7 @@ async function scenario(engine,base,title,run,child){
   catch(e){throw new Error('['+engine+'] '+title+': '+e.message);}
   finally{await browser.close();}
   if(errors.length)throw new Error('['+engine+'] '+title+': script errors: '+errors.join(' | '));
-  console.log('  ok '+title+' ('+((Date.now()-started)/1000).toFixed(1)+' s)');
+  console.log('  ok '+title+' ('+((Date.now()-started)/1000).toFixed(1)+' s)'+(cancelled.length?' · cut-off requests: '+cancelled.join(' | '):''));
 }
 const text=(p,sel)=>p.locator(sel).first().textContent();
 // A button inside a frame of the all-roles page, pressed by the page itself. In WebKit on CI a pointer click inside
