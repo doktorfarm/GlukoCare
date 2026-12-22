@@ -159,7 +159,7 @@ const SCENARIOS={
   },
   async 'kalkulatory: HbA1c, BMI dziecka, błąd walidacji'({open}){
     const p=await open();
-    await p.waitForSelector('#calc-a1c');
+    await p.click('#toolsBox summary');await p.waitForSelector('#calc-a1c');
     await p.fill('#cf-meanGlucose','154');await p.click('#calcGo');await p.waitForSelector('#calcOut li');
     assert.match(await text(p,'#calcOut'),/7 %/);
     await p.click('#calc-bmi');await p.fill('#cf-weightKg','31,2');await p.fill('#cf-heightCm','140');await p.fill('#cf-ageYears','10');await p.selectOption('#cf-sex','M');
@@ -264,7 +264,7 @@ const SCENARIOS={
     const patient=watch(await ctx.newPage(),'pacjent');await patient.goto(base+'/#pacjent');
     await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
     await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:20000});
-    await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
+    await patient.click('#toolsBox summary');await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
     await patient.waitForFunction(()=>/22,9/.test(document.getElementById('calcOut').textContent),null,{timeout:10000});
     const carer=watch(await ctx.newPage(),'opiekun');await carer.goto(base+'/#opiekun');
     assert.equal(await carer.locator('#calcTabs button').count(),6);
@@ -704,7 +704,7 @@ const SCENARIOS={
     assert.equal(live,'network error','live data must not come from a cache');
     await p.reload();assert.match(await p.title(),/GlukoCare/);
     // And through the page itself: the calculator answers and says it was computed on this device.
-    await p.waitForSelector('#calc-bmi');await p.click('#calc-bmi');await p.fill('#cf-weightKg','70');await p.fill('#cf-heightCm','175');await p.click('#calcGo');
+    await p.click('#toolsBox summary');await p.waitForSelector('#calc-bmi');await p.click('#calc-bmi');await p.fill('#cf-weightKg','70');await p.fill('#cf-heightCm','175');await p.click('#calcGo');
     await p.waitForFunction(()=>/Policzone na tym urządzeniu/.test(document.getElementById('calcSrc').textContent),null,{timeout:10000});
   },
 };
