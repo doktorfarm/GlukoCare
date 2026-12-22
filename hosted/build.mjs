@@ -14,6 +14,7 @@ import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
 import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
+import { loginPage } from "../lib/login.mjs";
 import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -114,5 +115,7 @@ writeFileSync(new URL("gdansk.html", out), pastelPage(swap(nav(GDANSK_PAGE, "gda
 writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path"), PASTEL_PAGES.path));
 // The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
 writeFileSync(new URL("komunikator.html", out), assistantPage(NAV_PAGES));
+// The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
+writeFileSync(new URL("logowanie.html", out), nav(loginPage("pages"), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");

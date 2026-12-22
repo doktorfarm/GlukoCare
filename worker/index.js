@@ -20,6 +20,7 @@ import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
 import {GDANSK_PAGE} from "../lib/gdansk-page.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
+import {LOGIN_PAGE} from "../lib/login.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
@@ -907,6 +908,12 @@ async function handle(request,env){
   if(u.pathname==="/sciezka"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(themed("path",PATHWAY_PAGE,PASTEL_PAGES.path),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // Signing in with access levels, as a mock-up (lib/login.mjs): no accounts, no passwords; each level opens its own view.
+  if(u.pathname==="/logowanie"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(LOGIN_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/przychodnia-sor"){
