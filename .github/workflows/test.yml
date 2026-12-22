@@ -100,6 +100,7 @@ jobs:
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
       - run: node tests/login.mjs
+      - run: node tests/gdansk.mjs
       - run: node tests/consistency.mjs
       - run: node tests/pastel.mjs
       - run: node tests/assistant.mjs

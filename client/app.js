@@ -15,6 +15,14 @@ const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
+// A parent (carer A or B) sees the alert, the case and the reading first; the calculators and the help nearby stay
+// folded until opened. The patient, the desk and the researcher keep them open (the desk prepares the ZRM hand-over there).
+const parentView=role==="A"||role==="B",tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox")),roomCard=el("roomCard"),chatCard=el("chatCard");
+if(parentView&&tools)tools.open=false;
+// The demo room (joining from another phone) moves below the alert for a parent: the alert is the first thing they see.
+if(parentView&&roomCard&&chatCard&&typeof chatCard.before==="function")chatCard.before(roomCard);
+// On GitHub Pages the assistant is komunikator.html next to telefon.html.
+const aiAsk=el("aiAsk");if(aiAsk&&/\.html$/.test(location.pathname)&&typeof aiAsk.setAttribute==="function")aiAsk.setAttribute("href",String(aiAsk.getAttribute("href")).replace("/komunikator","komunikator.html"));
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
@@ -82,7 +90,7 @@ function controls(){
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
- for(const id of Object.keys(presets))el(id).disabled=busy||!online;
+ for(const [id,[mode]] of Object.entries(presets)){el(id).disabled=busy||!online;const on=String(model?.scenario===mode);if(typeof el(id).setAttribute==="function"&&el(id).getAttribute?.("aria-pressed")!==on)el(id).setAttribute("aria-pressed",on);}
  const loopOpen=Boolean(model?.safety&&model.safety.closedAt==null);
  const action=playing?null:loopOpen&&["A","B","D"].includes(/** @type {string} */ (role))&&!(role==="D"&&model?.deskPhase==="no_result"&&model?.deskAttempt!=null)?"safety-confirm":role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
  const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
