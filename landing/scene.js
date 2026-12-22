@@ -21,6 +21,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { readMs } from "../lib/read-time.mjs";
 
 gsap.registerPlugin(ScrollTrigger);
 const root = document.documentElement;
@@ -270,7 +271,9 @@ function caseLine() {
     gs.forEach((g, i) => g.classList.toggle("on", i <= at)); if (at !== last) { last = at; now.textContent = ""; const b = document.createElement("b"); b.textContent = (at + 1) + ". " + ST[at][0] + ". "; now.append(b, ST[at][2]); } };
   if (reduced) { place(X0); return; }
   const P = { x: X0 }, tl = gsap.timeline({ repeat: -1, onUpdate() { place(P.x); } });
-  xs.slice(1).forEach((x) => tl.to(P, { x, duration: 1.1, ease: "power2.inOut" }, "+=1.9")); tl.to(P, { duration: 2 });
+  // Each station's explanation stays as long as it takes to read (readMs, the same rule on every page), then the comet moves on.
+  const hold = (i) => readMs(ST[i][0] + " " + ST[i][2]) / 1000;
+  xs.slice(1).forEach((x, i) => tl.to(P, { x, duration: 1.1, ease: "power2.inOut" }, "+=" + hold(i))); tl.to(P, { duration: hold(ST.length - 1) });
   place(X0);
 }
 

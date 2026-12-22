@@ -43,7 +43,7 @@ async function audit(v,port,browser){
     await d.waitForFunction(l=>new RegExp(l,'i').test(document.getElementById('sTitle').textContent),label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').toLowerCase(),{timeout:15000});
     const grab=async()=>{await d.evaluate(()=>{for(const x of document.querySelectorAll('#kMore,#eMore'))x.open=true;});for(const r of ['S','K','E','M','C']){await d.click('#t'+r);keep(await d.evaluate(()=>document.querySelector('main').innerText));}};
     await grab();await d.click('#auto');
-    for(let t0=Date.now();Date.now()-t0<180000;){await d.waitForTimeout(4000);await grab();if(/Pętla zamknięta|sprawa otwarta/i.test(await d.textContent('#lead')))break;}
+    for(let t0=Date.now();Date.now()-t0<360000;){await d.waitForTimeout(4000);await grab();if(/Pętla zamknięta|sprawa otwarta/i.test(await d.textContent('#lead')))break;}
     await grab();await d.click('#auto').catch(()=>{});
     // At the end of the case: the stations and the SOR card say where the patient went. In DKA the parents bring the
     // child to SOR and the clinic takes over, so those two stations are not "–" (a child with diabetes not yet known has
@@ -60,7 +60,7 @@ async function audit(v,port,browser){
     await s.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
     await s.selectOption('#variant',v.sc+':'+v.id);await s.click('#barMore summary');await s.click('#newVariant');await s.waitForTimeout(1200);
     keep(await s.evaluate(()=>document.body.innerText));await s.click('#auto');
-    for(let t0=Date.now();Date.now()-t0<180000;){await s.waitForTimeout(4000);keep(await s.evaluate(()=>document.body.innerText));if(/Pętla zamknięta|otwarta/i.test(await s.textContent('#who')))break;}
+    for(let t0=Date.now();Date.now()-t0<360000;){await s.waitForTimeout(4000);keep(await s.evaluate(()=>document.body.innerText));if(/Pętla zamknięta|otwarta/i.test(await s.textContent('#who')))break;}
     keep(await s.evaluate(()=>document.body.innerText));
     assert.ok([...lines].some(l=>l.includes('Wariant: '+label)),v.id+': the clinic ⇄ SOR view shows this variant');
     await s.close();
