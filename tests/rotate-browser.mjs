@@ -56,8 +56,10 @@ for(const engine of wanted){
         await p.evaluate(f=>scrollTo(0,(document.documentElement.scrollHeight-innerHeight)*f),f);await p.waitForTimeout(400);
         const what=await p.evaluate(markUnderBar);
         if(!what)continue;
-        await turn(p,FLAT);assert.equal(await p.evaluate(markOnScreen),'ok',engine+' '+path+' '+f+': lying, still "'+what+'"');
-        await turn(p,UP);assert.equal(await p.evaluate(markOnScreen),'ok',engine+' '+path+' '+f+': upright again, still "'+what+'"');
+        // On a miss, also what the page's place keeper last did (lib/site-nav.mjs), to see why from the CI log.
+        const why=()=>p.evaluate(()=>JSON.stringify({last:window.__gckLast,stop:window.__gckStop,y:Math.round(scrollY),h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
+        await turn(p,FLAT);assert.equal(await p.evaluate(markOnScreen),'ok',engine+' '+path+' '+f+': lying, still "'+what+'" '+await why());
+        await turn(p,UP);assert.equal(await p.evaluate(markOnScreen),'ok',engine+' '+path+' '+f+': upright again, still "'+what+'" '+await why());
       }
       assert.equal(loads(),1,engine+' '+path+': turning does not reload the page');
       await p.close();
