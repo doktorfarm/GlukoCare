@@ -641,6 +641,9 @@ if(!standalone&&!globalThis.glukoWorker&&/iPhone|iPad|iPod/.test(nav.userAgent||
 // Messages: the server decides what each view may see and write; the page shows it and says what each state means.
 const chatTime=new Intl.DateTimeFormat("pl-PL",{timeStyle:"short",timeZone:"Europe/Warsaw"});
 let chatChannel=/** @type {string|null} */ (null),chatData=/** @type {ChatChannel|null} */ (null),chatList=/** @type {ChatTab[]} */ ([]),chatBusy=false;
+// Each action the person takes counts up; a read that started before the last action is late and is not shown, so a slow
+// poll cannot turn a consent or a moderator's decision back on screen (the next read shows the server's state).
+let chatActs=0;
 /** @param {string} path @param {object} [body] @returns {Promise<any>} JSON as the server sent it */
 const chatJson=(path,body)=>liveFetch(path,{method:body?"POST":"GET",cache:"no-store",headers:body?{...viewHeader,"Content-Type":"application/json"}:viewHeader,
  body:body?JSON.stringify({...body,role}):undefined}).then(async r=>{const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.error||"Nie udało się.");return d;});
@@ -687,18 +690,19 @@ function renderChannel(v){
 }
 function chatSelf(){return role??"P";}
 function loadChannel(){
- const id=chatChannel;if(!id)return Promise.resolve();
- return chatJson("/api/chat/"+id).then(/** @param {ChatChannel} v */ v=>{if(id===chatChannel)renderChannel(v);}).catch(e=>chatShowError(e.message));
+ const id=chatChannel,acts=chatActs;if(!id)return Promise.resolve();
+ return chatJson("/api/chat/"+id).then(/** @param {ChatChannel} v */ v=>{if(id===chatChannel&&acts===chatActs)renderChannel(v);}).catch(e=>chatShowError(e.message));
 }
 function loadChat(withChannel=true){
- return chatJson("/api/chat").then(/** @param {{channels: ChatTab[]}} d */ d=>{chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
+ const acts=chatActs;
+ return chatJson("/api/chat").then(/** @param {{channels: ChatTab[]}} d */ d=>{if(acts!==chatActs)return;chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
   renderChatTabs();if(withChannel)return loadChannel();}).catch(()=>{});
 }
 /** @param {string} path @param {object} body */
 async function chatAct(path,body){
  if(chatBusy)return;chatBusy=true;chatShowError("");
  try{/** @type {{message?: unknown, channel: ChatChannel}} */
-  const d=await chatJson(path,body);if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
+  const d=await chatJson(path,body);chatActs++;if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
  catch(e){chatShowError(/** @type {Error} */ (e).message);}finally{chatBusy=false;}
 }
 el("chatSend").onclick=async()=>{
