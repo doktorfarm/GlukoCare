@@ -18,6 +18,7 @@ import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
+import {GDANSK_PAGE} from "../lib/gdansk-page.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
@@ -888,6 +889,12 @@ async function handle(request,env){
   if(u.pathname==="/glukagon"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(themed("city",CITY_PAGE,PASTEL_PAGES.city),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // Glucagon in Gdańsk (lib/gdansk-page.mjs): kit placement plan on the city map; computed in the page, no API, no GPS.
+  if(u.pathname==="/gdansk"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   // "Komunikator AI" (lib/assistant-page.mjs): a rule-based guide to the show around a living sphere; no API, nothing sent.
