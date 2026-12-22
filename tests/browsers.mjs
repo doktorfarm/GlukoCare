@@ -521,7 +521,8 @@ const SCENARIOS={
     const p=watch(await desk.newPage(),'przychodnia-sor');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
     await p.click('#navMore summary');await p.click('#navTech');await p.waitForURL(/przychodnia-sor\.html$/);
     await p.click('#auto');
-    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
+    // In real time the show holds each stage explanation until it can be read (lib/read-time.mjs), so the run is longer.
+    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:240000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');
     assert.match(await p.textContent('#rNear'),/Glukagon na miejscu \(Szkoła\) jest przeterminowany\. Najbliższy ważny glukagon: glukagon w torbie zespołu/,'the expired school kit is never offered');
