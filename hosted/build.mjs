@@ -12,6 +12,7 @@ import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
+import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
 
@@ -111,5 +112,7 @@ writeFileSync(new URL("glukagon.html", out), pastelPage(nav(CITY_PAGE, "city"), 
 writeFileSync(new URL("gdansk.html", out), pastelPage(swap(nav(GDANSK_PAGE, "gdansk"), 'href="/glukagon" id="toCity"', 'href="glukagon.html" id="toCity"'), PASTEL_PAGES.gdansk));
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path"), PASTEL_PAGES.path));
+// The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
+writeFileSync(new URL("komunikator.html", out), assistantPage(NAV_PAGES));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
