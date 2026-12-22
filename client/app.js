@@ -15,12 +15,12 @@ const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
-// A parent (carer A or B) sees the alert, the case and the reading first; the calculators and the help nearby stay
-// folded until opened. The patient, the desk and the researcher keep them open (the desk prepares the ZRM hand-over there).
-const parentView=role==="A"||role==="B",tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox")),roomCard=el("roomCard"),chatCard=el("chatCard");
-if(parentView&&tools)tools.open=false;
-// The demo room (joining from another phone) moves below the alert for a parent: the alert is the first thing they see.
-if(parentView&&roomCard&&chatCard&&typeof chatCard.before==="function")chatCard.before(roomCard);
+// Every view sees the alert, the case and the reading first; the calculators and the help nearby stay folded until
+// opened (2026-12-22: fewer options at once). Only the desk opens them, because it prepares the ZRM hand-over there.
+const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox")),roomCard=el("roomCard"),chatCard=el("chatCard");
+if(role==="D"&&tools)tools.open=true;
+// The demo room (joining from another phone) sits below the alert in every view: the alert is the first thing seen.
+if(roomCard&&chatCard&&typeof chatCard.before==="function")chatCard.before(roomCard);
 // On GitHub Pages the assistant is komunikator.html next to telefon.html.
 const aiAsk=el("aiAsk");if(aiAsk&&/\.html$/.test(location.pathname)&&typeof aiAsk.setAttribute==="function")aiAsk.setAttribute("href",String(aiAsk.getAttribute("href")).replace("/komunikator","komunikator.html"));
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
@@ -90,6 +90,8 @@ function controls(){
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
+ // A running scenario from "Więcej scenariuszy" keeps that list open, so its marked button stays in view.
+ if(["sensor_loss","desk_fail","unknown"].includes(String(model?.scenario))&&!el("moreScenarios").open)el("moreScenarios").open=true;
  for(const [id,[mode]] of Object.entries(presets)){el(id).disabled=busy||!online;const on=String(model?.scenario===mode);if(typeof el(id).setAttribute==="function"&&el(id).getAttribute?.("aria-pressed")!==on)el(id).setAttribute("aria-pressed",on);}
  const loopOpen=Boolean(model?.safety&&model.safety.closedAt==null);
  const action=playing?null:loopOpen&&["A","B","D"].includes(/** @type {string} */ (role))&&!(role==="D"&&model?.deskPhase==="no_result"&&model?.deskAttempt!=null)?"safety-confirm":role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
@@ -520,7 +522,7 @@ function showRoom(d){
  el("roomNote").textContent=d.note;
  const code=el("roomCodeShow");code.hidden=!d.code;
  if(d.code)code.textContent=(d.role==="host"?"Twój pokój: ":"Pokój: ")+d.code+" · jeszcze "+d.minutesLeft+" min (demo)";
- el("roomJoinBox").hidden=d.role!=="none";el("roomCreate").hidden=d.role==="member";
+ el("roomJoinBox").hidden=d.role!=="none";el("roomCreate").hidden=d.role==="member";el("roomMore").hidden=d.role==="member";
  el("roomCreate").textContent=d.role==="host"?"Nowy kod":"Utwórz pokój";
  el("roomLeave").hidden=d.role==="none";el("roomLeave").textContent=d.role==="host"?"Zamknij pokój":"Opuść pokój";
  if(changed)location.reload();

@@ -638,7 +638,14 @@ console.log('PASS: researcher view: pseudonym, audit list, export output and dow
  assert.doesNotMatch(html,/Live Touch|Audit Log|\bSLA\b|24\/7|SUKCES|Incydent zamknięty|wraca do normy/);
  // Each scenario button says what its script really does; no description claims help, resolution or messaging.
  const desc=Object.fromEntries([...html.matchAll(/<button id="(go\w+)">[^<]+<small>([^<]+)<\/small><\/button>/g)].map(m=>[m[1],m[2]]));
- assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goDeskFail","goQuick","goSensor"]);
+ assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goDeskFail","goQuick","goSensor","goUnknown"]);
+ assert.match(desc.goUnknown,/Brak potwierdzenia to nie odbiór/);
+ // Fewer options at once (2026-12-22): four scenarios in view, three under "Więcej scenariuszy"; the tools start folded
+ // (the desk opens them in the script); joining or creating a room waits under its own line.
+ {const fold=(box,ids)=>{const b=html.indexOf('id="'+box+'"'),e=html.indexOf('</details>',b);assert.ok(b>0&&/^<details/.test(html.slice(html.lastIndexOf('<',b),b)),box+' is a details');for(const id of ids){const i=html.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
+  fold('moreScenarios',['goSensor','goDeskFail','goUnknown']);fold('roomMore',['roomCodeInput','roomJoin','roomCreate']);
+  const m=html.indexOf('id="moreScenarios"');for(const id of ['goQuick','goDelivery','goContact','goDesk'])assert.ok(html.indexOf('id="'+id+'"')<m,id+' in view');
+  assert.match(html,/<details class="tools" id="toolsBox">/,'tools folded in the markup');assert.ok(html.indexOf('id="roomLeave"')>html.indexOf('</details>',html.indexOf('id="roomMore"')),'leaving a room stays in view');}
  for(const text of Object.values(desc))assert.doesNotMatch(text,/pomoc|rozwiąz|sukces|SMS|norm|służb/i,text);
  assert.match(desc.goContact,/otwarta/);assert.match(desc.goSensor,/nie powstaje z nieaktualnych/);
  assert.match(desc.goDelivery,/Błąd dostawy do A/);assert.match(desc.goDelivery,/tylko podgląda/);

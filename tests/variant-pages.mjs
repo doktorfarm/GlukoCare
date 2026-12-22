@@ -58,7 +58,7 @@ async function audit(v,port,browser){
     // The clinic ⇄ SOR view on a fresh case of the same variant.
     const s=watch(await ctx.newPage());await s.goto(base+'/przychodnia-sor');
     await s.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
-    await s.selectOption('#variant',v.sc+':'+v.id);await s.click('#newVariant');await s.waitForTimeout(1200);
+    await s.selectOption('#variant',v.sc+':'+v.id);await s.click('#barMore summary');await s.click('#newVariant');await s.waitForTimeout(1200);
     keep(await s.evaluate(()=>document.body.innerText));await s.click('#auto');
     for(let t0=Date.now();Date.now()-t0<180000;){await s.waitForTimeout(4000);keep(await s.evaluate(()=>document.body.innerText));if(/Pętla zamknięta|otwarta/i.test(await s.textContent('#who')))break;}
     keep(await s.evaluate(()=>document.body.innerText));
