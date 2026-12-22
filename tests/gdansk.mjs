@@ -28,6 +28,10 @@ for(const d of DISTRICTS){const mine=D.filter(p=>p.district===d.id);assert.ok(mi
   assert.ok(Math.abs(mine.reduce((a,p)=>a+p.w,0)-d.pop)<=mine.length,d.name+' keeps its residents on the grid');
   const i=DISTRICTS.indexOf(d);if(mine.length>1)assert.ok(mine.every(p=>inside(p,polys[i])),d.name+': its cells lie inside its boundary');}
 assert.equal(detour('srodmiescie','nieznana'),detour(),'no measurement → the default factor');
+assert.equal(detour('zaspa-m','wrzeszcz-d'),detour('wrzeszcz-d','zaspa-m'),'measured factor works both ways');
+assert.equal(detour('stogi','stogi'),1.3,'east of the measured network: default 1.3');
+assert.ok(detour('mlyniska','mlyniska')>2,'port and railway make Młyniska a detour');
+const a={x:400,y:300,district:'mlyniska'},b={x:420,y:300,district:'mlyniska'};assert.ok(walkMin(a,b)>walkMin({x:400,y:300},{x:420,y:300}),'measured detour lengthens the walk');
 assert.equal(new Set(C.map(c=>c.id)).size,C.length,'candidate ids are unique');
 
 // 2. Opening hours: past midnight and all day.
