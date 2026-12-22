@@ -171,6 +171,7 @@ assert.ok(k.log.filter(e=>e.net).length>=10,'network steps are marked for the ne
  assert.throws(()=>act(kx,nclk(T+31000),{who:'N',step:'escalate',version:kx.version,task:kx.net.tasks.at(-1).id,points:POINTS},assess),/Nie ma kolejnego wykonawcy.*otwarta/);}
 nstep('K','close',T+31000);
 pr=progress(k,nclk(T+31000));assert.equal(pr.open,false);assert.ok(pr.milestones.every(x=>x.done));
+const kClosed=structuredClone(k);
 assert.throws(()=>step('E','resend',T+14000),/zamknięta/);assert.deepEqual(nextSteps(k,clk(T+14000),'E'),[]);
 
 // 4. A broken link: the message fails at the timeout (not pending forever), restoring the link does not deliver it, a
@@ -407,7 +408,7 @@ assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:
 // The landing page /start: static (no API calls, no connect-src), nothing external, every button leads into /pulpit,
 // and it says the model is a retrospective test, not a clinical tool.
 const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
-assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
+assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'");
 const landHtml=await land.text();assert.equal(landHtml,themed('landing',LANDING_PAGE,PASTEL_PAGES.landing));assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
 assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
@@ -422,7 +423,7 @@ const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:
  querySelectorAll(){return [];},querySelector(){return null;},elements:{namedItem:n=>g('field:'+n)}});
 const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
 const views={K:null,E:null};let fail=false;
-const ctx=vm.createContext({document:{hidden:false,getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],querySelector:()=>null,body:{dataset:{}}},
+const ctx=vm.createContext({document:{hidden:false,addEventListener(){},getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],querySelector:()=>null,body:{dataset:{}}},
  location:{href:O+'/przychodnia-sor'},URL,Intl,Promise,performance,setTimeout,setInterval(){},requestAnimationFrame(){},matchMedia:()=>({matches:false}),
  fetch:async(u,o)=>{if(fail)throw new TypeError('offline');const v=o.headers['X-GlukoCare-View'];return new Response(JSON.stringify(views[v]),{status:200});}});
 now=Date.now();const snap=async v=>{const x=await call('/api/loop',{view:v});return x.j;};
@@ -473,6 +474,23 @@ assert.equal(g('elist').kids.length,views.K.case.entries.length);
 assert.match(g('elist').kids[0].kids[0].textContent,/Posiłek: Obiad/);assert.equal(g('elist').kids[0].kids[2].textContent,'5,4 WW · 2,4 WBT · 463 kcal');
 const oldLi=g('elist').kids.find(li=>/Stary odczyt/.test(li.kids[2]?.textContent||''));assert.ok(oldLi,'an old glucometer reading is marked as old');
 assert.equal(g('nStep').textContent,'Krok 2 z 7');assert.match(g('nTitle').textContent,/System rozpoznał: hipoglikemia poziomu 2/);assert.match(g('nText').textContent,/poniżej 54 mg\/dl/);
+// Fewer options (2026-12-22): the control row is the variant and "▶ Odtwórz"; the other case buttons and the link failure
+// sit in one "Więcej", the manual forms are folded. "Odtwórz" after a finished case starts the chosen variant again
+// (it used to stop at once, so a second run needed the hidden buttons).
+{const b=html.indexOf('<details class="barmore" id="barMore">'),be=html.indexOf('</details>',b),bar=html.indexOf('id="bar"');
+ assert.ok(b>bar,'"Więcej" in the control row');
+ for(const id of ['newVariant','newHypo','newDka','link']){const i=html.indexOf('id="'+id+'"');assert.ok(i>b&&i<be,id+' under "Więcej"');}
+ for(const id of ['variant','auto']){const i=html.indexOf('id="'+id+'"');assert.ok(i>bar&&i<b,id+' in view');}
+ const f=html.indexOf('<details class="emore" id="eMore">'),fe=html.indexOf('</details>',f);
+ for(const id of ['fGlu','fDx','fMeal']){const i=html.indexOf('id="'+id+'"');assert.ok(i>f&&i<fe,id+' folded');}
+ assert.ok(html.indexOf('id="elist"')>fe,'the list of entries stays in view');
+ const kDone=structuredClone(kClosed);kDone.owner='p3';sqlite.prepare('UPDATE loop SET state=? WHERE owner=?').run(JSON.stringify(kDone),'loop');
+ const vv={};for(const v of ['K','E','Q','Z','W','N','M'])vv[v]=await snap(v);assert.equal(vv.E.case.progress.open,false,'a finished case');
+ const posts=[],keep=ctx.fetch;ctx.fetch=async(u,o)=>{if(o.method==='POST')posts.push([u,JSON.parse(o.body)]);return new Response(JSON.stringify(vv[o.headers['X-GlukoCare-View']]),{status:200});};
+ els.clear();vm.runInContext(script,ctx);await settleAll();
+ g('auto').onclick();for(let i=0;i<40&&!posts.length;i++)await settleAll();
+ assert.deepEqual(posts[0],['/api/loop/start',{scenario:'hypo',role:'K',variant:'wf'}],'"Odtwórz" starts the chosen variant after a finished case');
+ g('auto').onclick();ctx.fetch=keep;}
 {let k30=newCase('p30','hypo',T);k30={...k30,entries:Array.from({length:30},(_,i)=>({id:'e'+(i+1),at:T,type:'glucose',input:{mgdl:100}}))};
  assert.throws(()=>act(k30,clk(T),{who:'K',step:'entry',version:1,entry:{type:'glucose',mgdl:100}},assess,()=>{}),e=>e.status===409,'entry limit');}
 console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, manual entries (glucometer fresh/old, criteria, exchanges, no dose), narrator, page script');

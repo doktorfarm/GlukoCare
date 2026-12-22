@@ -76,6 +76,7 @@ jobs:
       - run: node tests/desk-popups.mjs
       - run: node tests/read-time-browser.mjs
       - run: node tests/assistant-browser.mjs
+      - run: node tests/guide-browser.mjs
       - run: node tests/alert-sound-browser.mjs
 
   variants:
@@ -140,6 +141,8 @@ jobs:
       - run: node tests/gdansk.mjs
       - run: node tests/consistency.mjs
       - run: node tests/pastel.mjs
+      - run: node tests/one-look.mjs
       - run: node tests/assistant.mjs
+      - run: node tests/guide.mjs
       - run: node tests/sphere.mjs
       - run: node hosted/build.mjs

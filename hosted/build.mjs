@@ -9,7 +9,7 @@ import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
-import { LANDING_PAGE } from "../lib/landing.mjs";
+import { LANDING_PAGE, GUIDE_LINKS_WORKER, guideLinks } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
 import { assistantPage } from "../lib/assistant-page.mjs";
@@ -82,7 +82,11 @@ let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");
 let desk = nav(DESK_PAGE, "show");
 // The landing page /start becomes index.html, the address in every e-mail; its buttons lead into pulpit.html.
 let landing = nav(LANDING_PAGE, "start");
-landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 8);
+landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 9);
+// The live guide frames pulpit.html and links to the files beside it.
+landing = swap(landing, 'id="toGdansk" href="/gdansk"', 'id="toGdansk" href="gdansk.html"');
+landing = swap(landing, 'id="toCity" href="/glukagon"', 'id="toCity" href="glukagon.html"');
+landing = swap(landing, GUIDE_LINKS_WORKER, "var LINKS=" + JSON.stringify(guideLinks(NAV_PAGES)) + ";");
 // An old link to the phone app (./#opiekun, ./?widok=dyzur) still opens the app, now telefon.html.
 landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|opiekun|rezerwowy|dyzur|badacz)$/.test(location.hash)||/[?&]widok=/.test(location.search))location.replace("telefon.html"+location.search+location.hash);</script>\n<script>\n/* landing */');
 // Old addresses keep working: start.html and the slide story (now the dashboards' "Krok po kroku") forward.
