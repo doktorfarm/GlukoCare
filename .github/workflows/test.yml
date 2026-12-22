@@ -39,8 +39,8 @@ jobs:
           BROWSERS: chromium,webkit
 
   popups:
-    # Desk pop-up windows (school flow). Own job: with it the browser job went past 15 minutes.
-    name: Okna na pulpicie (Chromium)
+    # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
+    name: Okna na pulpicie i komunikator (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,6 +51,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps chromium
       - run: node tests/desk-popups.mjs
+      - run: node tests/assistant-browser.mjs
 
   variants:
     # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
@@ -100,4 +101,5 @@ jobs:
       - run: node tests/city.mjs
       - run: node tests/consistency.mjs
       - run: node tests/pastel.mjs
+      - run: node tests/assistant.mjs
       - run: node hosted/build.mjs

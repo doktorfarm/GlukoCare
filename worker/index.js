@@ -25,6 +25,8 @@ import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
 import {themed,PASTEL_PAGES} from "../lib/pastel.mjs";
+import {assistantPage} from "../lib/assistant-page.mjs";
+const ASSISTANT_PAGE=assistantPage(NAV_WORKER);
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -886,6 +888,12 @@ async function handle(request,env){
   if(u.pathname==="/glukagon"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(themed("city",CITY_PAGE,PASTEL_PAGES.city),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // "Komunikator AI" (lib/assistant-page.mjs): a rule-based guide to the show around a living sphere; no API, nothing sent.
+  if(u.pathname==="/komunikator"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(ASSISTANT_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   // The step-by-step pathway (lib/pathway-page.mjs): the decision tree behind the variants; computed in the page, no API.
