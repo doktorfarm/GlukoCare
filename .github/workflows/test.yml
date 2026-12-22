@@ -43,6 +43,26 @@ jobs:
         env:
           BROWSERS: ${{ matrix.engine }}
 
+  stress-webkit:
+    # TEMPORARY (removed before merge): WebKit run three times side by side to check it is stable.
+    name: Próba stabilności WebKit ${{ matrix.run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps webkit
+      - run: node tests/browsers.mjs
+        env:
+          BROWSERS: webkit
+
   popups:
     # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
     name: Okna na pulpicie i komunikator (Chromium)
