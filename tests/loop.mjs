@@ -346,6 +346,12 @@ const main=await (await worker.fetch(new Request(O+'/',{headers:{'oai-authentica
 // pages on the main page; the technical view is reached from the bar only.
 for(const [k,v] of Object.entries(NAV_WORKER))assert.ok(siteNav(NAV_WORKER,'start').includes('href="'+v+'"'),k);
 assert.ok(!/href="\//.test(siteNav(NAV_PAGES,'show')),'the static copy only uses relative addresses');
+// The bar's dropdown (2026-12-22): every id once, the phone copies carry none, "Menu" holds every page; Escape/outside-click
+// script on every page except /razem, whose CSP allows no script.
+for(const h of Object.keys(NAV_WORKER)){const n=siteNav(NAV_WORKER,/** @type {any} */(h)),ids=[...n.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(new Set(ids).size,ids.length,h+': ids unique');assert.doesNotMatch(n.match(/<div class="gcn-mob">[\s\S]*?<\/div>/)[0],/ id=/,h+': copies without ids');
+ assert.equal(n.includes('<script data-gcn>'),h!=='all',h+': closing script');}
+for(const id of ['navTech','navPhone','navAll','navPath','navCity','navGdansk','navSphere']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
 assert.ok(main.includes(siteNav(NAV_WORKER,'phone')),'the phone app carries the bar');assert.ok(html.includes(siteNav(NAV_WORKER,'tech')),'the technical view carries the bar');
 assert.doesNotMatch(main,/id="twoSystems"|id="landing"|id="pulpity"|href="\/jak-to-dziala"/,'the main page no longer lists the pages itself');
 assert.doesNotMatch(html,/jak-to-dziala|id="back"/,'no link from the technical view to the old story');
