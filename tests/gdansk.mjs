@@ -86,7 +86,7 @@ assert.match(GDANSK_PAGE,/Zadzwoń pod 112/);assert.match(GDANSK_PAGE,/pozycja s
 // 8. Served by the worker (GET only), in the menu, linked to the single-point page.
 const r=await worker.fetch(new Request('https://x.test/gdansk',{headers:{'oai-authenticated-user-id':'gdansk'}}),{});
 assert.equal(r.status,200);const html=await r.text();
-assert.match(html,/<h1>Glukagon w Gdańsku<\/h1>/);assert.match(html,/id="navGdansk" href="\/gdansk" aria-current="page"/);assert.match(html,/GlukoCare jasny pastel/);
+assert.match(html,/<h1>Glukagon w Gdańsku<\/h1>/);assert.match(html,/id="navGdansk" href="\/gdansk" aria-current="page"/);assert.match(html,/GlukoCare ciemny high-tech/);
 assert.equal((await worker.fetch(new Request('https://x.test/gdansk',{method:'POST',headers:{'oai-authenticated-user-id':'gdansk'}}),{})).status,405);
 assert.match(siteNav(NAV_PAGES,'start'),/id="navGdansk" href="gdansk.html"/);assert.match(siteNav(NAV_WORKER,'gdansk'),/summary data-here="1"/);
 assert.ok(PLAN_HOURS.some(h=>h.hour<5),'night is part of the plan');

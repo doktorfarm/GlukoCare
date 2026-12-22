@@ -27,7 +27,7 @@ import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
-import {themed,PASTEL_PAGES} from "../lib/pastel.mjs";
+import {themed,lookLight,PASTEL_PAGES} from "../lib/pastel.mjs";
 import {assistantPage} from "../lib/assistant-page.mjs";
 const ASSISTANT_PAGE=assistantPage(NAV_WORKER);
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
@@ -833,7 +833,7 @@ async function sorSummaryRoute(request,u,who,read,c,owner,env){
 // fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
 const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name:"GlukoCare",lang:"pl",dir:"ltr",
   description:"Demonstracja opieki przy cukrzycy na fikcyjnych danych. Nie jest wyrobem medycznym.",
-  start_url:"/",scope:"/",display:"standalone",background_color:"#f5f8ff",theme_color:"#f5f8ff",
+  start_url:"/",scope:"/",display:"standalone",background_color:"#070b16",theme_color:"#070b16",
   icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},
     {src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]});
 /** @param {string} b64 */
@@ -902,7 +902,7 @@ async function handle(request,env){
   // "Komunikator AI" (lib/assistant-page.mjs): a rule-based guide to the show around a living sphere; no API, nothing sent.
   if(u.pathname==="/komunikator"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(ASSISTANT_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(lookLight("ai",ASSISTANT_PAGE),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   // The step-by-step pathway (lib/pathway-page.mjs): the decision tree behind the variants; computed in the page, no API.
@@ -914,13 +914,13 @@ async function handle(request,env){
   // "Sfera AI" (lib/sphere-page.mjs): the patient's phone with a sphere that switches the palette on alarm; reads /api/state.
   if(u.pathname==="/sfera"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(SPHERE_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(lookLight("sphere",SPHERE_PAGE),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // Signing in with access levels, as a mock-up (lib/login.mjs): no accounts, no passwords; each level opens its own view.
   if(u.pathname==="/logowanie"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(LOGIN_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(lookLight("login",LOGIN_PAGE),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/przychodnia-sor"){

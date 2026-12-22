@@ -18,7 +18,7 @@ assert.doesNotMatch(SW_SOURCE,/__VERSION__|\/\*__CALC__\*\/|^\s*(import|export)\
 const get=(path,o={})=>worker.fetch(new Request(ORIGIN+path,o),{});
 let r=await get('/manifest.webmanifest');assert.equal(r.status,200);assert.match(r.headers.get('content-type'),/^application\/manifest\+json/);
 const man=await r.json();
-assert.deepEqual([man.short_name,man.lang,man.start_url,man.scope,man.display,man.theme_color],['GlukoCare','pl','/','/','standalone','#f5f8ff']);
+assert.deepEqual([man.short_name,man.lang,man.start_url,man.scope,man.display,man.theme_color],['GlukoCare','pl','/','/','standalone','#070b16']);
 assert.match(man.name,/fikcyjne/);assert.match(man.description,/nie jest wyrobem medycznym/i);
 assert.deepEqual(man.icons.map(i=>[i.src,i.sizes,i.purpose]),[['/icon-192.png','192x192','any'],['/icon-512.png','512x512','any'],['/icon-512.png','512x512','maskable']]);
 for(const [path,size] of [['/icon-192.png',192],['/icon-512.png',512]]){

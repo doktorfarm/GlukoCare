@@ -16,7 +16,9 @@ import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
 import { loginPage } from "../lib/login.mjs";
-import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
+import { lookPage, darkFromLight, LOOK, DARK_PAGES } from "../lib/pastel.mjs";
+/** A page drawn light, in the site's look. @param {string} key @param {string} html */
+const lightLook = (key, html) => LOOK === "dark" ? darkFromLight(html, DARK_PAGES[key] || "") : html;
 
 const root = new URL("../", import.meta.url);
 const out = new URL("./dist/", import.meta.url);
@@ -94,11 +96,11 @@ html = swap(html, "<script>\nconst el=", '<script src="worker.js"></script>\n<sc
 twoSystems = swap(twoSystems, LOOP_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + LOOP_SCRIPT_MARK);
 html = swap(html, "</style>", ".fhir-dialog{width:min(560px,92vw);max-height:80vh;border:0;border-radius:18px;padding:16px;box-shadow:0 20px 60px #1a2a4a40}.fhir-dialog pre{margin:12px 0 0;max-height:60vh;overflow:auto;font-size:.8125rem;background:#f4f6fb;border-radius:12px;padding:12px}.fhir-actions{display:flex;gap:8px}.fhir-actions button{flex:1}#hostedNote{margin:0 0 10px}</style>");
 
-// The light pastel look (lib/pastel.mjs), as the worker serves it; telefon.html came from the worker already light.
-landing = pastelPage(landing, PASTEL_PAGES.landing);
-razem = pastelPage(razem, PASTEL_PAGES.all);
-twoSystems = pastelPage(twoSystems, PASTEL_PAGES.tech);
-desk = pastelPage(desk, PASTEL_PAGES.desk);
+// The site's look (lib/pastel.mjs, now dark high-tech), as the worker serves it; telefon.html came from the worker already in it.
+landing = lookPage("landing", landing);
+razem = lookPage("all", razem);
+twoSystems = lookPage("tech", twoSystems);
+desk = lookPage("desk", desk);
 
 mkdirSync(out, { recursive: true });
 writeFileSync(new URL("index.html", out), landing);
@@ -109,16 +111,16 @@ writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
 writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&tempo=krok", "GlukoCare: pokaz krok po kroku"));
 writeFileSync(new URL("pulpit.html", out), desk);
 // Glucagon in the city needs no server: the page computes it, so only the top bar changes.
-writeFileSync(new URL("glukagon.html", out), pastelPage(nav(CITY_PAGE, "city"), PASTEL_PAGES.city));
+writeFileSync(new URL("glukagon.html", out), lookPage("city", nav(CITY_PAGE, "city")));
 // Glucagon in Gdańsk too: the page runs the placement plan itself.
-writeFileSync(new URL("gdansk.html", out), pastelPage(swap(nav(GDANSK_PAGE, "gdansk"), 'href="/glukagon" id="toCity"', 'href="glukagon.html" id="toCity"'), PASTEL_PAGES.gdansk));
+writeFileSync(new URL("gdansk.html", out), lookPage("gdansk", swap(nav(GDANSK_PAGE, "gdansk"), 'href="/glukagon" id="toCity"', 'href="glukagon.html" id="toCity"')));
 // The pathway too: the page walks the tree itself.
-writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path"), PASTEL_PAGES.path));
+writeFileSync(new URL("sciezka.html", out), lookPage("path", nav(PATHWAY_PAGE, "path")));
 // The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
-writeFileSync(new URL("komunikator.html", out), assistantPage(NAV_PAGES));
+writeFileSync(new URL("komunikator.html", out), lightLook("ai", assistantPage(NAV_PAGES)));
 // The sphere reads the live case, so it gets the same worker and glue as the dashboards.
-writeFileSync(new URL("sfera.html", out), swap(nav(SPHERE_PAGE, "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
+writeFileSync(new URL("sfera.html", out), swap(nav(lightLook("sphere", SPHERE_PAGE), "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 // The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
-writeFileSync(new URL("logowanie.html", out), nav(loginPage("pages"), "login"));
+writeFileSync(new URL("logowanie.html", out), nav(lightLook("login", loginPage("pages")), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
