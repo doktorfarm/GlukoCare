@@ -12,7 +12,6 @@ import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE, GUIDE_LINKS_WORKER, guideLinks } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
-import { assistantPage } from "../lib/assistant-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
 import { loginPage } from "../lib/login.mjs";
@@ -121,7 +120,10 @@ writeFileSync(new URL("gdansk.html", out), lookPage("gdansk", swap(nav(GDANSK_PA
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), lookPage("path", nav(PATHWAY_PAGE, "path")));
 // The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
-writeFileSync(new URL("komunikator.html", out), lightLook("ai", assistantPage(NAV_PAGES)));
+// One communicator: old links to komunikator.html (with ?pytanie=…) land on the guide of the main page.
+writeFileSync(new URL("komunikator.html", out), '<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Przewodnik AI · GlukoCare</title>' +
+  '<meta http-equiv="refresh" content="0;url=./#przewodnik"><script>location.replace("./"+location.search+"#przewodnik")</script></head>' +
+  '<body style="background:#070b16;color:#e8eefc;font-family:system-ui,sans-serif"><p><a href="./#przewodnik" style="color:#8fb3ff">Przewodnik AI</a></p></body></html>');
 // The sphere reads the live case, so it gets the same worker and glue as the dashboards.
 writeFileSync(new URL("sfera.html", out), swap(nav(lightLook("sphere", SPHERE_PAGE), "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 // The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).

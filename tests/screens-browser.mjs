@@ -16,7 +16,7 @@ try{
   // Four screens, three classes: a phone upright and held sideways (both "phone"), a tablet, a laptop.
   const screens=[['telefon pionowo',{...devices['iPhone 13']},TYPE.phone,true],['telefon poziomo',{...devices['iPhone 13 landscape']},TYPE.phone,true],
     ['tablet',{viewport:{width:820,height:1180},isMobile:true,hasTouch:true},TYPE.tablet,true],['laptop',{viewport:{width:1440,height:900}},TYPE.laptop,false]];
-  const pages=['/pulpit','/','/?widok=opiekun','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka','/sfera','/komunikator','/logowanie'];
+  const pages=['/pulpit','/','/?widok=opiekun','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka','/sfera','/logowanie'];
   for(const [sn,opts,t,touch] of screens){const ctx=await browser.newContext(opts);
   for(const path of pages){const p=await ctx.newPage();p.on('pageerror',e=>errors.push(sn+' '+path+': '+e.message));await p.goto(base+path);await p.waitForTimeout(400);
     const r=await p.evaluate(()=>{const tiny=[],titles=[],fields=[];
