@@ -1,7 +1,7 @@
-// The light pastel look (lib/pastel.mjs): every page is served light, alarm colours stay strong, look only.
+// The site's look (lib/pastel.mjs): served dark high-tech since 2026-12-22; the pastel mapping is still checked so it can be switched back.
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
-import {mapColor,flipColors,pastelPage,themed,PASTEL_PAGES,THEME_COLOR,SKIP_OPEN,SKIP_CLOSE} from '../lib/pastel.mjs';
+import {mapColor,flipColors,pastelPage,themed,PASTEL_PAGES,THEME_COLOR,SKIP_OPEN,SKIP_CLOSE,LOOK,darkPage,DARK_PAGES,DARK_THEME_COLOR} from '../lib/pastel.mjs';
 import {DESK_PAGE} from '../lib/desk.mjs';
 import {TWO_SYSTEMS_PAGE} from '../lib/two-systems.mjs';
 import {SITE_NAV_CSS} from '../lib/site-nav.mjs';
@@ -51,7 +51,7 @@ assert.ok(SITE_NAV_CSS.startsWith(SKIP_OPEN)&&SITE_NAV_CSS.endsWith(SKIP_CLOSE))
 
 // 3. Look only: the scripts' logic, ids and texts are the same before and after.
 for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO_SYSTEMS_PAGE,'tech']]){
-  const out=themed(key,page,PASTEL_PAGES[key]);
+  const out=pastelPage(page,PASTEL_PAGES[key]);
   const strip=s=>s.replace(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|color-mix\(in oklab,var\([^)]*\) 52%,#1b2a4e\)|var\(--[\w-]+\)|color-scheme:\w+/g,'');
   const ids=s=>[...s.matchAll(/id="([\w-]+)"/g)].map(m=>m[1]).join(',');
   assert.equal(ids(out),ids(page),name+': same element ids');
@@ -59,17 +59,24 @@ for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO
   assert.equal(strip(text(out)).replace(/\s+/g,' '),strip(text(page)).replace(/\s+/g,' '),name+': same texts and script logic');
 }
 
-// 4. Every page the worker serves is light, with the browser bar colour of the light look.
+// 4. The site is served in the dark high-tech look (owner's choice 2026-12-22, LOOK="dark"): every page dark, with the
+// dark layer, the browser bar colour of the dark look, no pastel layer; the pastel mapping above stays available.
+assert.equal(LOOK,'dark');
 const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'pastel-test'}}),{});assert.equal(r.status,200,path);return r.text();};
-for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka']){
+for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka','/komunikator','/sfera','/logowanie']){
   const html=await get(path);
-  assert.doesNotMatch(html,/color-scheme:\s*dark/,path+' is not dark');
-  assert.match(html,/GlukoCare jasny pastel/,path+' carries the pastel layer');
+  const schemes=html.match(/color-scheme:\s*\w+/g)||[];assert.match(schemes.at(-1)||'',/dark/,path+' is dark (its last colour scheme wins)');
+  assert.match(html,/GlukoCare ciemny high-tech/,path+' carries the dark layer');assert.doesNotMatch(html,/GlukoCare jasny pastel/,path+' no pastel layer');
+  assert.equal(darkPage(html),html,path+': running it twice changes nothing');
 }
-assert.match(await get('/'),new RegExp('<meta name="theme-color" content="'+THEME_COLOR+'">'));
+for(const path of ['/','/komunikator','/logowanie'])assert.match(await get(path),new RegExp('<meta name="theme-color" content="'+DARK_THEME_COLOR+'">'),path);
+// The three pages drawn light get a hand-written layer that turns their ink light and their surfaces dark.
+for(const k of ['login','sphere','ai'])assert.match(DARK_PAGES[k],/--(ink|text):#e8eefc/,k+': light ink');
+// Alarm and sensor palettes of the sphere stay as written: black screen, red or amber edge.
+assert.match(await get('/sfera'),/html\[data-tone=alarm\]\{--text:#fff;[^}]*--screen:#000/);
 // The print view of the case card stays black on white.
 assert.ok((await get('/')).includes('@media print{html,body{background:#fff!important;color:#000!important}'));
 const man=JSON.parse(await (await worker.fetch(new Request('https://demo.invalid/manifest.webmanifest',{headers:{'oai-authenticated-user-id':'pastel-test'}}),{})).text());
-assert.equal(man.theme_color,THEME_COLOR);
+assert.equal(man.theme_color,DARK_THEME_COLOR);
 
-console.log('PASS: pastel look: dark pages served light, text readable, state colours kept, look only, idempotent, light pages untouched');
+console.log('PASS: look: site served dark high-tech (all pages, light-drawn pages too, alarm palettes kept); pastel mapping still correct when switched on');

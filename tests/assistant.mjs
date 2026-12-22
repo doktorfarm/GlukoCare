@@ -6,6 +6,7 @@ import {readFileSync,existsSync} from 'node:fs';
 import worker from '../worker/index.js';
 import {answer,answerFor,ASSISTANT_KB,ASSISTANT_CHIPS,ASSISTANT_TOPICS,ASSISTANT_GUARDS} from '../lib/assistant.mjs';
 import {assistantPage,ASSISTANT_SCRIPT_MARK} from '../lib/assistant-page.mjs';
+import {lookLight,darkFromLight,DARK_PAGES} from '../lib/pastel.mjs';
 import {NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import {pastelPage,PASTEL_BASE} from '../lib/pastel.mjs';
 
@@ -70,12 +71,12 @@ const get=async path=>{const r=await worker.fetch(new Request('https://demo.inva
 const r=await get('/komunikator');
 assert.match(r.headers.get('Content-Security-Policy'),/default-src 'none'/);
 assert.doesNotMatch(r.headers.get('Content-Security-Policy'),/connect-src/,'the page may not call anything');
-assert.equal(await r.text(),assistantPage(NAV_WORKER));
+assert.equal(await r.text(),lookLight('ai',assistantPage(NAV_WORKER)));
 for(const path of ['/start','/pulpit','/','/razem','/glukagon','/sciezka','/przychodnia-sor'])
   assert.ok((await (await get(path)).text()).includes('id="navAi" href="/komunikator"'),'bar on '+path+' leads to the guide');
 const dist=new URL('../hosted/dist/',import.meta.url);
 if(existsSync(new URL('komunikator.html',dist))){
-  assert.equal(readFileSync(new URL('komunikator.html',dist),'utf8'),assistantPage(NAV_PAGES));
+  assert.equal(readFileSync(new URL('komunikator.html',dist),'utf8'),darkFromLight(assistantPage(NAV_PAGES),DARK_PAGES.ai));
   for(const f of ['index.html','pulpit.html','telefon.html','glukagon.html','sciezka.html'])
     assert.ok(readFileSync(new URL(f,dist),'utf8').includes('id="navAi" href="komunikator.html"'),f);
 }

@@ -2,6 +2,7 @@
 // each person or device opens a view that exists (on the worker and on GitHub Pages), the page asks for no password,
 // has no form, sends nothing, and the band says it uses no real GPS. Fictional data only.
 import assert from 'node:assert/strict';
+import {lookLight} from '../lib/pastel.mjs';
 import {LOGIN_LEVELS,LOGIN_PAGE,LOGIN_SCRIPT_MARK,loginPage} from '../lib/login.mjs';
 import {siteNav,NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import worker from '../worker/index.js';
@@ -53,7 +54,7 @@ assert.ok(!/data-href="\//.test(loginPage('pages')),'the static copy only uses r
 assert.ok(LOGIN_PAGE.includes('data-href="/pulpit?rola=sor"')&&loginPage('pages').includes('data-href="pulpit.html?rola=sor"'));
 
 // 4. The worker serves it with a CSP that allows no requests at all, and only to GET.
-{const r=await worker.fetch(new Request('https://x.test/logowanie',{headers:H}),{});assert.equal(r.status,200);assert.equal(await r.text(),LOGIN_PAGE);
+{const r=await worker.fetch(new Request('https://x.test/logowanie',{headers:H}),{});assert.equal(r.status,200);assert.equal(await r.text(),lookLight('login',LOGIN_PAGE),'served in the dark look');
  const csp=r.headers.get('Content-Security-Policy');assert.match(csp,/default-src 'none'/);assert.ok(!/connect-src/.test(csp),'no connect-src: the page cannot call the server');
  assert.equal((await worker.fetch(new Request('https://x.test/logowanie',{method:'POST',headers:H}),{})).status,405);
  assert.equal((await worker.fetch(new Request('https://x.test/logowanie'),{})).status,401,'behind the same sign-in check as every page');}
