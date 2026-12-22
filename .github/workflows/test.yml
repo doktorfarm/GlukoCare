@@ -56,39 +56,6 @@ jobs:
         env:
           BROWSERS: ${{ matrix.engine }}
 
-  stress-webkit:
-    # TEMPORARY (removed before merge): WebKit run three times side by side to check it is stable.
-    name: Próba stabilności WebKit ${{ matrix.run }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        run: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts
-      - name: Cache Playwright browsers
-        id: pwcache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-webkit
-      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
-      # retried; with the browsers from the cache only the system packages are installed.
-      - name: Install webkit
-        timeout-minutes: 10
-        run: |
-          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
-          for try in 1 2 3; do timeout 180 npx playwright $what webkit && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
-          exit 1
-      - run: node tests/browsers.mjs
-        env:
-          BROWSERS: webkit
-
   popups:
     # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
     name: Okna na pulpicie i komunikator (Chromium)
