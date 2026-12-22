@@ -159,13 +159,16 @@ function initScene() {
 
 // Camera stations: wide, reader, clinic, SOR, wide again (target, position).
 // The device being told about sits right of centre, so the caption (bottom left) never covers its screen.
-const CAM = { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.35, tz: 0 };
+// The close-ups stand back far enough that the whole device (frame, stand) is in the picture (2026-12-22: the monitors
+// were cut at the edges). On a portrait screen the caption sits under the picture: fx centres the device, pw steps back
+// further for the wide shots, where both monitors must fit the narrow width.
+const CAM = { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.6, tz: 0, fx: 0, pw: 1.2 };
 const ST_CAM = [
-  { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.35, tz: 0 },
-  { px: -.2, py: .55, pz: 4.4, tx: -.55, ty: -.05, tz: 1.5 },
-  { px: -2.2, py: .95, pz: 4.9, tx: -2.75, ty: .2, tz: 0 },
-  { px: 1.2, py: .95, pz: 4.9, tx: 1.45, ty: .2, tz: 0 },
-  { px: 0, py: 1.9, pz: 10.2, tx: 0, ty: .55, tz: 0 }
+  { px: 0, py: 1.6, pz: 13, tx: 0, ty: 2.6, tz: 0, fx: 0, pw: 1.2 },
+  { px: -.25, py: .6, pz: 5.2, tx: -.6, ty: -.05, tz: 1.5, fx: .6, pw: 0 },
+  { px: -2.0, py: 1.0, pz: 6.4, tx: -2.85, ty: .15, tz: 0, fx: .8, pw: .3 },
+  { px: 1.0, py: 1.0, pz: 6.4, tx: 1.25, ty: .15, tz: 0, fx: .8, pw: .3 },
+  { px: 0, py: 1.9, pz: 10.6, tx: 0, ty: .55, tz: 0, fx: 0, pw: 1.0 }
 ];
 let lastPaint = "";
 function repaint() {
@@ -179,8 +182,8 @@ function frame(t) {
   const { renderer, scene, cam, R, canvas, tubeA, tubeB, wireA, wireB, pulses } = three;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-  const far = cam.aspect < 1 ? 1.95 : cam.aspect < 1.4 ? 1.35 : 1;
-  cam.position.set(CAM.px * far, CAM.py, CAM.tz + (CAM.pz - CAM.tz) * far); cam.lookAt(CAM.tx, CAM.ty, CAM.tz);
+  const far = cam.aspect < 1 ? 1.95 + CAM.pw : cam.aspect < 1.4 ? 1.35 : 1, fx = cam.aspect < 1 ? CAM.fx : 0;
+  cam.position.set(CAM.px * far + fx, CAM.py, CAM.tz + (CAM.pz - CAM.tz) * far); cam.lookAt(CAM.tx + fx, CAM.ty + (cam.aspect < 1 ? CAM.pw * .35 : 0), CAM.tz);
   if (!reduced) { R.position.y = .05 + Math.sin(t * 1.3) * .03; R.rotation.y = Math.sin(t * .6) * .08; }
   tubeA.material.opacity = S.phase >= 1 ? .55 : 0; tubeB.material.opacity = S.phase >= 3 ? .55 : 0;
   const wire = S.phase >= 3 ? wireB : S.phase >= 1 ? wireA : null;
@@ -198,9 +201,9 @@ function opening() {
   tl.to(S, { g: 58, min: 2, duration: 1.2, ease: "none", onUpdate() { S.phase = S.g < 70 ? 1 : 0; repaint(); } }, .3);
   cam(2, 1.4);
   tl.to(S, { min: 4, duration: .6, ease: "none", onUpdate() { S.phase = S.min >= 3 ? 2 : 1; repaint(); } }, "-=.8");
-  cam(3, 1.4);
+  cam(3, 1.4); tl.to(three.R.position, { x: -1.7, z: .9, duration: 1.4 }, "<");
   tl.to(S, { min: 11, duration: .8, ease: "none", onUpdate() { S.phase = S.min >= 7 ? 3 : 2; repaint(); } }, "-=.9");
-  cam(4, 1.3);
+  cam(4, 1.3); tl.to(three.R.position, { x: 0, z: 1.5, duration: 1.3 }, "<");
   tl.to(S, { min: 12, duration: .4, ease: "none", onUpdate() { S.phase = S.min >= 11.5 ? 4 : 3; repaint(); } }, "-=.6");
   ScrollTrigger.create({ trigger: sec, start: "top top", end: "bottom bottom", scrub: .8, animation: tl });
 }

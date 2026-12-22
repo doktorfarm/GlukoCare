@@ -344,6 +344,9 @@ const SCENARIOS={
     for(const id of ['#variant','#auto','#tempoStep'])assert.equal(await p.isVisible(id),true,id+' is in the one control row');
     for(const id of ['#newHypo','#newDka','#newVariant','#pathLink'])assert.equal(await p.isVisible(id),false,id+' waits under "Więcej"');
     await p.click('#opts summary');assert.equal(await p.isVisible('#newVariant'),true,'"Więcej" opens the other choices');
+    // Laptop: no monitor frame (grey bezel, glare band, chin); stage chips clip at two lines with no padding below.
+    assert.deepEqual(await p.evaluate(()=>{const c=s=>getComputedStyle(document.querySelector(s));return [c('#dK .chin').display,c('#dK .glare').display,c('#dK .lcd').backgroundImage,c('#dK .scr').paddingTop];}),['none','none','none','0px']);
+    assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#steps li')].every(li=>getComputedStyle(li).paddingBottom==='0px'&&li.clientHeight<=Math.ceil(2.5*parseFloat(getComputedStyle(li).fontSize))+6)),'two lines per stage chip');
     for(const r of ['dK','dE','dM'])assert.equal(await p.getAttribute('#'+r,'data-empty'),'1',r+' has no case');
     assert.equal(await p.isVisible('#dK .none'),true,'one line instead of empty cards');assert.equal(await p.isVisible('#kG'),false,'no dashes without a case');
     // "Więcej" → a ketoacidosis case: the menu closes, the list follows the case on the screen.
@@ -355,8 +358,8 @@ const SCENARIOS={
     assert.equal(await p.evaluate(()=>getComputedStyle(document.getElementById('kSub'),'::before').content),'"Teraz"');
     assert.equal(await p.evaluate(()=>document.getElementById('kMore').open),false,'plan and care network folded');
     assert.match(await p.textContent('#kMoreN'),/rekomendac/,'the folded part says how much is inside');
-    await p.click('#tE');assert.equal(await p.evaluate(()=>document.getElementById('eMore').open),false,'SOR: cards and summary folded');
-    assert.equal(await p.isVisible('#eD'),true,'SOR: the decision stays in view');
+    await p.click('#tE');assert.equal(await p.evaluate(()=>document.getElementById('eMore').open),false,'SOR: the clinic and crew cards folded');
+    assert.equal(await p.isVisible('#eD'),true,'SOR: the decision stays in view');assert.equal(await p.isVisible('#eSumBtn'),true,'SOR: the AI summary stays in view');assert.equal(await p.isVisible('#dE .aiq'),true,'SOR: ask the AI');
     // Another variant chosen: one press of play starts that variant, not the old case.
     const id0=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
     await p.selectOption('#variant','hypo:wf');await p.click('#auto');
@@ -371,7 +374,15 @@ const SCENARIOS={
     assert.equal(await a.evaluate(()=>document.getElementById('toolsBox').open),false,'tools folded for the parent');
     assert.equal(await a.isVisible('#calcCard'),false);assert.equal(await a.isVisible('#chatCard'),true,'messages stay in view');
     assert.ok(await a.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the alert comes before the demo room');
-    await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
+    assert.equal(await a.isVisible('#aiAsk'),true,'the parent sees the AI assistant');assert.match(await a.getAttribute('#aiAsk','href'),/^\/komunikator\?pytanie=/);await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
+    // The role bar: five tabs on one line, each one row of text, the same height.
+    const tabs=await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].map(x=>{const r=x.getBoundingClientRect();return {top:Math.round(r.top),h:Math.round(r.height),lines:Math.round(r.height/parseFloat(getComputedStyle(x).lineHeight||'16'))}}));
+    assert.equal(new Set(tabs.map(t=>t.top)).size,1,'one row of tabs');assert.equal(new Set(tabs.map(t=>t.h)).size,1,'the same height');
+    assert.ok(await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].every(x=>x.scrollWidth<=x.clientWidth+1&&x.getClientRects().length===1)),'no tab label overflows');
+    // The patient's ready scenarios: the one that runs is marked.
+    {const pt=watch(await ctx.newPage(),'scenariusz');await pt.goto(base+'/');await pt.waitForSelector('#goQuick:not([disabled])');await pt.click('#goDesk');
+     await pt.waitForFunction(()=>document.getElementById('goDesk').getAttribute('aria-pressed')==='true',null,{timeout:10000});
+     assert.equal(await pt.getAttribute('#goQuick','aria-pressed'),'false','only the running scenario is marked');await pt.close();}
     for(const w of ['dyzur',''])
      {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector('#headline');
       assert.equal(await d.evaluate(()=>document.getElementById('toolsBox').open),true,(w||'pacjent')+': tools open (the desk prepares the ZRM hand-over there)');await d.close();}

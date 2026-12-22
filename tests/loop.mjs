@@ -366,9 +366,17 @@ assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: th
  for(const id of ['newHypo','newDka','newVariant','pathLink']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
  for(const id of ['variant','auto','tempoStep'])assert.ok(deskHtml.indexOf('id="'+id+'"')<o,id+' in the one control row');
  const fold=(box,ids)=>{const b=deskHtml.indexOf('id="'+box+'"'),e=deskHtml.indexOf('</details>',b);for(const id of ids){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
- fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ','eSum','eSumBtn']);
- for(const id of ['kG','kChart','kMsgs','eD','eCr','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');
+ fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ']);
+ for(const id of ['kG','kChart','kMsgs','eD','eCr','eSum','eSumBtn','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');
  for(const r of ['K','E','M'])assert.match(deskHtml,new RegExp('id="d'+r+'"[^>]*data-empty="1"'),r+': no case until the first answer');}
+// AI in view on every role screen (2026-12-22, "a gdzie AI"): the SOR summary marked AI stays unfolded; each role has a
+// link to the Komunikator AI with its own question, and that question gets a topic answer, not the fallback.
+{assert.match(deskHtml,/<span class="aitag">AI<\/span>Podsumowanie sprawy dla SOR/);
+ const asks=[...deskHtml.matchAll(/<a class="aiq" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
+ assert.equal(asks.length,4,'poradnia, SOR, ZRM and patient each ask the assistant');
+ const {answerFor,ASSISTANT_KB}=await import('../lib/assistant.mjs');
+ assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm','stale'],'each role question has its own answer');
+ assert.match(deskHtml,/function aiLinks\(\)\{[^}]*komunikator\.html/,'on Pages the links lead to komunikator.html');}
 // Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
 assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
 assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');
