@@ -2,7 +2,7 @@
 // but the main one gets the shared font and night background, the phone app loses its second logo. State colours stay.
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
-import {blueShift,toBlue,oneLook,VIOLET_PAGES,TOKENS} from '../lib/one-look.mjs';
+import {blueShift,toBlue,oneLook,VIOLET_PAGES,TOKENS,PHONE_TYPE,TYPE,SCREENS,typeScale} from '../lib/one-look.mjs';
 
 const get=async path=>(await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'one-look'}}),{})).text();
 const hsl=([r,g,b])=>{r/=255;g/=255;b/=255;const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,l=(M+m)/2;if(!d)return [0,0,l];const s=d/(1-Math.abs(2*l-1));
@@ -29,6 +29,15 @@ for(const k of VIOLET_PAGES){const css=[...html[k].matchAll(/<style>([\s\S]*?)<\
 assert.match(html.desk,/--c:#a78bfa/,'the Centrum role keeps its colour');assert.match(html.sphere,/--accent:#8b6cff/,'the "after" tone of Sfera AI stays apart from calm');
 // 4. The phone app: one logo (the top bar's); the line "Prototyp · dane fikcyjne" leads the page like on the others.
 assert.match(html.phone,/main>header\{display:none\}/);assert.match(html.phone,/\.intro::before\{content:"Prototyp · dane fikcyjne"/);
-// 5. Twice is once.
+// 5. One type scale on every screen, on every page but the main one: three screen classes (a phone held sideways is a
+// phone), titles and headings per class, fields of 16 px on touch screens (no iOS zoom on focus), small print not under
+// 12 px; the dashboards keep their small card labels.
+assert.deepEqual({...PHONE_TYPE},{title:26,section:19,sub:16,field:16,minText:12});
+assert.ok(TYPE.phone.title<TYPE.tablet.title&&TYPE.tablet.title<=TYPE.laptop.title);assert.match(SCREENS.phone,/max-height:500px/);
+for(const [k,h] of Object.entries(html)){assert.ok(h.includes(typeScale(k)),k+': the type scale');}
+assert.match(typeScale('phone'),/body h1:not\(\.gcn h1\)\{font-size:26px!important/);assert.match(typeScale('phone'),/font-size:36px!important/);
+assert.doesNotMatch(typeScale('desk'),/body h2/,'dashboard card labels stay small');assert.match(typeScale('path'),/body h2:not\(\.gcn h2\)\{font-size:19px/);
+assert.match(typeScale('tech'),/\.chip>time/);assert.doesNotMatch(typeScale('phone'),/\.chip>time/,'page-only small print stays on its page');
+// 6. Twice is once.
 assert.equal(oneLook('phone',html.phone),html.phone);
-console.log('PASS: one look: violet pages turned blue, states and meaningful violet kept, shared font and night on every page but the main one, one logo on the phone app');
+console.log('PASS: one look: violet pages turned blue, states and meaningful violet kept, shared font and night on every page but the main one, one logo on the phone app, one type scale on every screen');
