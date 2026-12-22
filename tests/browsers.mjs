@@ -403,10 +403,14 @@ const SCENARIOS={
     await p.click('#vChips [data-v="hypo:wf"]');assert.equal(await p.getAttribute('#vChips [data-v="hypo:wf"]','aria-pressed'),'true');assert.equal(await p.getAttribute('#vChips [data-v="dka:sick"]','aria-pressed'),'false');
     await p.click('#auto');
     // Wait for the server's case, not for the SOR screen: the SOR sees the patient only after the crew's steps, which in
-    // WebKit on CI can take longer than a fixed wait.
-    await p.waitForFunction(id=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>!!j.case&&j.case.id!==id&&/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent)),id0,{timeout:20000,polling:500});
-    const id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
-    assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');
+    // WebKit on CI can take longer than a fixed wait. Polled from here, because waitForFunction does not wait for a
+    // promise (it counts the promise itself as true, so the old wait ended at once and raced the new case in WebKit).
+    let id1=id0;
+    for(const until=Date.now()+20000;Date.now()<until;await p.waitForTimeout(500)){
+      id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case?j.case.id:null));
+      if(id1&&id1!==id0&&/Osoba, 12 lat/.test(await p.textContent('#kTitle')))break;
+    }
+    assert.notEqual(id1,id0,'a new case of the chosen variant');assert.match(await p.textContent('#kTitle'),/Osoba, 12 lat/,'the clinic shows the new case');assert.equal(await p.inputValue('#variant'),'hypo:wf');
     await p.click('#auto');await desk.close();
   },
   // Poradnia "Dostosuj": hide, move and widen cards; kept after reload; safety cards locked; reset; the kit card returns on an alert.
@@ -679,6 +683,23 @@ const SCENARIOS={
     await q.click('#navMore summary');await q.click('#navGdansk');await q.waitForURL(/\/gdansk$/);
     assert.equal(await q.getAttribute('#navMore summary','data-here'),'1','"Menu" marks a page from the menu');
     await d.close();
+  },
+  // Dark look (2026-12-22): on a phone no pale card is left from the pastel days (the AI and tools cards were light grey
+  // with violet text on an iPhone) and no text reads below 3.2:1 against the solid background behind it.
+  async 'ciemny wygląd: bez jasnych kart, czytelny tekst na telefonie'({ctx,watch,base}){
+    const c=await ctx.browser().newContext({viewport:{width:390,height:844}});const p=watch(await c.newPage(),'ciemny wygląd');
+    for(const u of ['/start','/pulpit','/','/?widok=opiekun','/przychodnia-sor','/glukagon','/gdansk','/sciezka','/sfera','/komunikator','/logowanie']){
+      await p.goto(base+u);await p.waitForTimeout(400);await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
+      const bad=await p.evaluate(()=>{const parse=c=>(c.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},out=[];
+        for(const el of document.querySelectorAll('body *')){if(el.closest('svg,canvas,.gcn'))continue;const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')continue;const rc=el.getBoundingClientRect();if(rc.width<20||rc.height<10)continue;
+          const bg=parse(cs.backgroundColor);if((bg.length>3?bg[3]:1)>.35&&L(bg)>.45&&!/^(BUTTON|INPUT|SELECT|MARK|I)$/.test(el.tagName))out.push('pale '+(el.id||el.className));
+          if(![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>1)||+cs.opacity<.5)continue;const fg=parse(cs.color);if(fg.length>3&&fg[3]<.4)continue;
+          let n=el,b=null;while(n&&n.nodeType===1){const k=getComputedStyle(n);if(k.backgroundImage!=='none')break;const v=parse(k.backgroundColor);if((v.length>3?v[3]:1)>.5){b=v;break;}n=n.parentElement;}
+          if(b){const x=L(fg),y=L(b);if((Math.max(x,y)+.05)/(Math.min(x,y)+.05)<3.2)out.push('text '+(el.id||el.className)+' "'+el.textContent.trim().slice(0,30)+'"');}}
+        return [...new Set(out)];});
+      assert.deepEqual(bad,[],u+': pale cards or faint text');
+    }
+    await c.close();
   },
   async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
     const base=hosted();const p=watch(await ctx.newPage(),'logowanie.html');
