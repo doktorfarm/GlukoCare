@@ -25,10 +25,22 @@ function server(port){
   });
 }
 
+/** Scenarios that run with the animations on (see scenario()). */
+const MOTION=new Set(['alert: pacjent → opiekun A → kontakt','wersja hostowana (Pages): strona startowa prowadzi do pulpitów']);
+
 /** One scenario in one browser: a context with the engine's phone, pages that collect script errors. */
 async function scenario(engine,base,title,run,child){
   const {type,device}=ENGINES[engine];
   const browser=await type.launch();
+  // The pages asked for less motion, as with "Reduce motion" on a phone: the pastel bubbles and waves and the desk's
+  // rings and glows stop. Measured with Chromium on this test's five pages: about 14 s of browser CPU per 10 s with the
+  // animations, under 1 s without. WebKit on a CI runner has no GPU and paints every frame in software, so with them
+  // on the scenario with four pages went from 25 s to 43-56 s after the pastel look (PR 56) and then past its waits,
+  // a different scenario each run. These scenarios test the app's behaviour, so they run calm; MOTION lists the ones
+  // that still run with every animation on, so the moving look stays checked in both engines.
+  const reducedMotion=MOTION.has(title)?'no-preference':'reduce';
+  const newContext=browser.newContext.bind(browser);
+  browser.newContext=(options={})=>newContext({reducedMotion,...options});
   const ctx=await browser.newContext({...device});
   const errors=[];
   /** Collects the page's script errors. @param {import('playwright').Page} p @param {string} view */
@@ -447,7 +459,7 @@ const SCENARIOS={
     // The default variant (after PE) says the carer gave the child's own kit: the tile must not show the school's expired kit.
     assert.equal(await p.textContent('#xv2'),'podany');assert.match(await p.textContent('#xs2'),/opiekun podał zestaw dziecka/);assert.equal(await p.getAttribute('#xn1','data-s'),'done');
     assert.equal(await p.locator('#xPipe .pn').count(),7,'seven stations, as on the landing page');assert.equal(await p.isVisible('#sFlow'),false,'details stay folded');
-    assert.ok(await p.locator('#xC .comet').count()>=1,'a light pulse runs into the current card');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
+    assert.equal(await p.locator('#xC .comet').count(),0,'with "reduce motion" the decorative light pulse into the current card stays off');assert.match(await p.textContent('#xLinks'),/dyspozytor poza systemem/);
     await p.click('#tE');assert.equal(await p.locator('#aE button').count(),0,'the SOR waits for the crew\'s decision');assert.match(await p.textContent('#eZ'),/Karta zespołu przyjdzie/);
     await p.click('#tS');assert.match(await p.textContent('#sCore'),/alarm: hipoglikemia/);assert.equal(await p.getAttribute('#fs_sensor','data-on'),'1');assert.equal(await p.getAttribute('#fo_M','data-on'),'1');
     await p.click('#auto');
@@ -596,6 +608,7 @@ const SCENARIOS={
   },
 };
 
+for(const t of MOTION)assert.ok(t in SCENARIOS,'MOTION names a scenario that does not exist: '+t);
 let port=8800,failed=0,ran=0;
 for(const engine of wanted){
   console.log(engine+':');
