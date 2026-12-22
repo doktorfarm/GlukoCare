@@ -358,7 +358,15 @@ assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',h
 const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
 const deskHtml=await desk.text();assert.equal(deskHtml,themed('desk',DESK_PAGE,PASTEL_PAGES.desk));assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
-assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
+assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/sendBeacon|XMLHttpRequest/);
+// "Dostosuj" on the Poradnia: glucose and the system's alarm are fixed, SOR messages cannot be hidden.
+assert.match(deskHtml,/FIXED=\{glu:1,alarm:1\},NOHIDE=\{msgs:1\}/);
+for(const w of ['glu','alarm'])assert.match(deskHtml,new RegExp('data-w="'+w+'" data-fix="1"'));
+assert.match(deskHtml,/id="kCust"[^>]*>Dostosuj</);assert.match(deskHtml,/id="kReset"[^>]*>Przywróć domyślny</);
+// The only browser storage is the Poradnia layout key: card ids, nothing from the case.
+{const uses=deskHtml.match(/localStorage\.\w+\([^)]*\)/g)||[];assert.ok(uses.length>=3,'layout is stored');
+ for(const u of uses)assert.match(u,/^localStorage\.(getItem|setItem|removeItem)\(KEY_LAYOUT(\)|,JSON\.stringify\(lay\))$/,'only the layout key: '+u);
+ assert.equal((deskHtml.match(/localStorage/g)||[]).length,uses.length,'no other storage use');}
 for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
 assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
 // Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
