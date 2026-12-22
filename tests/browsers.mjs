@@ -403,10 +403,14 @@ const SCENARIOS={
     await p.click('#vChips [data-v="hypo:wf"]');assert.equal(await p.getAttribute('#vChips [data-v="hypo:wf"]','aria-pressed'),'true');assert.equal(await p.getAttribute('#vChips [data-v="dka:sick"]','aria-pressed'),'false');
     await p.click('#auto');
     // Wait for the server's case, not for the SOR screen: the SOR sees the patient only after the crew's steps, which in
-    // WebKit on CI can take longer than a fixed wait.
-    await p.waitForFunction(id=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>!!j.case&&j.case.id!==id&&/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent)),id0,{timeout:20000,polling:500});
-    const id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
-    assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');
+    // WebKit on CI can take longer than a fixed wait. Polled from here, because waitForFunction does not wait for a
+    // promise (it counts the promise itself as true, so the old wait ended at once and raced the new case in WebKit).
+    let id1=id0;
+    for(const until=Date.now()+20000;Date.now()<until;await p.waitForTimeout(500)){
+      id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case?j.case.id:null));
+      if(id1&&id1!==id0&&/Osoba, 12 lat/.test(await p.textContent('#kTitle')))break;
+    }
+    assert.notEqual(id1,id0,'a new case of the chosen variant');assert.match(await p.textContent('#kTitle'),/Osoba, 12 lat/,'the clinic shows the new case');assert.equal(await p.inputValue('#variant'),'hypo:wf');
     await p.click('#auto');await desk.close();
   },
   // Poradnia "Dostosuj": hide, move and widen cards; kept after reload; safety cards locked; reset; the kit card returns on an alert.
