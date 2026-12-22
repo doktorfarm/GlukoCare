@@ -18,7 +18,7 @@ assert.equal(blueShift('a{color:#a78bfa55;fill:rgba(124,58,237,.4)}b{color:#fb71
 assert.equal(blueShift('#bad-x #abcdefg'),'#bad-x #abcdefg','only whole colour codes');
 
 // 2. Every page but the main one carries the shared layer once, with the site's background and font.
-const pages={phone:'/',tech:'/przychodnia-sor',all:'/razem',desk:'/pulpit',path:'/sciezka',city:'/glukagon',gdansk:'/gdansk',sphere:'/sfera',ai:'/komunikator',login:'/logowanie'};
+const pages={phone:'/',tech:'/przychodnia-sor',all:'/razem',desk:'/pulpit',path:'/sciezka',city:'/glukagon',gdansk:'/gdansk',sphere:'/sfera',login:'/logowanie'};
 const html={};for(const [k,p] of Object.entries(pages)){html[k]=await get(p);
  assert.equal(html[k].split('GlukoCare jeden schemat').length,2,k+': the shared layer once');assert.ok(html[k].includes('html{background:'+TOKENS.bg+'}'),k+': the night of the main page');}
 assert.doesNotMatch(await get('/start'),/GlukoCare jeden schemat/,'the main page is the reference, left as drawn');

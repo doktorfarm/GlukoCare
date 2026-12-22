@@ -661,7 +661,7 @@ const SCENARIOS={
       assert.ok(r.tap>=44,where+': "Menu" is a full tap target');return r;};
     for(const width of [320,390]){
       const c=await ctx.browser().newContext({viewport:{width,height:740},hasTouch:true});const p=watch(await c.newPage(),'pasek '+width);
-      for(const u of ['/start','/pulpit','/komunikator','/','/sciezka','/logowanie'])
+      for(const u of ['/start','/pulpit','/','/sciezka','/logowanie'])
         {await p.goto(base+u);await bar(p,u+' @'+width);}
       await p.goto(base+'/start');
       for(const id of ['#navHome','#navShow','#navPhone','#navLogin'])assert.equal(await p.isVisible(id),false,id+' moves into the menu on a phone');
@@ -693,7 +693,7 @@ const SCENARIOS={
   // with violet text on an iPhone) and no text reads below 3.2:1 against the solid background behind it.
   async 'ciemny wygląd: bez jasnych kart, czytelny tekst na telefonie'({ctx,watch,base}){
     const c=await ctx.browser().newContext({viewport:{width:390,height:844}});const p=watch(await c.newPage(),'ciemny wygląd');
-    for(const u of ['/start','/pulpit','/','/?widok=opiekun','/przychodnia-sor','/glukagon','/gdansk','/sciezka','/sfera','/komunikator','/logowanie']){
+    for(const u of ['/start','/pulpit','/','/?widok=opiekun','/przychodnia-sor','/glukagon','/gdansk','/sciezka','/sfera','/logowanie']){
       await p.goto(base+u);await p.waitForTimeout(400);await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
       const bad=await p.evaluate(()=>{const parse=c=>(c.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},out=[];
         for(const el of document.querySelectorAll('body *')){if(el.closest('svg,canvas,.gcn'))continue;const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')continue;const rc=el.getBoundingClientRect();if(rc.width<20||rc.height<10)continue;

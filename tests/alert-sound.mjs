@@ -9,7 +9,7 @@ import {sphereView,newerState} from '../lib/sphere.mjs';
 import {answerFor,ASSISTANT_KB} from '../lib/assistant.mjs';
 import {sphereCue,assistantCue,soundSetup,SOUND_LOGIC,SOUND_CONTROLS,ALERT_REPEATS,ALERT_REPEAT_MS,BYSTANDER_CALL} from '../lib/alert-sound.mjs';
 import {SPHERE_PAGE} from '../lib/sphere-page.mjs';
-import {assistantPage} from '../lib/assistant-page.mjs';
+import {LANDING_PAGE} from '../lib/landing.mjs';
 import {NAV_PAGES,NAV_WORKER} from '../lib/site-nav.mjs';
 
 const on={online:true};
@@ -75,8 +75,8 @@ for(const next of [v({phase:'contacted',acceptedBy:'A'}),v({phase:'no_contact',d
  const d=assistantCue(answerFor('Ile insuliny podać?',ASSISTANT_KB));assert.equal(d.sound,'warn');assert.equal(d.notify,false);assert.match(d.say,/Nie podaję dawek/);
  const z=check(assistantCue(answerFor('Dlaczego ZRM nie jedzie?',ASSISTANT_KB)),'zrm');assert.equal(z.sound,'soft');assert.equal(z.notify,false);}
 
-// 9. Off by default, controls present on both pages, module code embedded, nothing reaches the network.
-for(const page of [SPHERE_PAGE,assistantPage(NAV_PAGES),assistantPage(NAV_WORKER)]){
+// 9. Off by default, controls present on both pages (Sfera AI and the guide on Start, the one communicator), module code embedded, nothing reaches the network.
+for(const page of [SPHERE_PAGE,LANDING_PAGE]){
   assert.ok(page.includes(SOUND_LOGIC),'page = module');assert.ok(page.includes(SOUND_CONTROLS));
   assert.match(page,/id="sndOn" aria-pressed="false">Dźwięk i powiadomienia: wyłączone/);assert.match(page,/id="sndMute" disabled/);
   assert.match(page,/nie zastępuje sensora ani telefonu 112/);assert.match(page,/nic nie jest wysyłane/);}

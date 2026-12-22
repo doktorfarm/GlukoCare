@@ -3,6 +3,7 @@
 // obey only their parent page of the same origin, and the city programme numbers match the Gdańsk plan.
 // Usage: node tests/guide.mjs   (no browser; fictional data only)
 import assert from 'node:assert/strict';
+import {SOUND_LOGIC} from '../lib/alert-sound.mjs';
 import {guideCommand,GUIDE_TOUR,GUIDE_CHIPS} from '../lib/guide.mjs';
 import {answer} from '../lib/assistant.mjs';
 import {LANDING_PAGE,GUIDE_LINKS_WORKER,guideLinks} from '../lib/landing.mjs';
@@ -37,7 +38,9 @@ assert.match(LANDING_PAGE,/id="toGuide" href="#przewodnik"/);assert.ok(LANDING_P
 assert.match(LANDING_PAGE,/<iframe id="gFrame" title="[^"]+"><\/iframe>/,'the frame starts empty (no src) and loads on start');
 assert.match(LANDING_PAGE,/ev\.source!==frame\.contentWindow\|\|ev\.origin!==location\.origin/,'the page reads only its own frame');
 assert.match(LANDING_PAGE,/postMessage\(m,location\.origin\)/,'commands go to this origin only');assert.doesNotMatch(LANDING_PAGE,/postMessage\([^)]*["']\*["']\)/);
-assert.doesNotMatch(LANDING_PAGE,/fetch\(|localStorage|sendBeacon|XMLHttpRequest|speechSynthesis|Notification/,'the landing page calls nothing itself');
+// Voice and the local notification come only from the shared sound module (off until the visitor taps it).
+{const own=LANDING_PAGE.replace(SOUND_LOGIC,'');assert.ok(LANDING_PAGE.includes(SOUND_LOGIC),'the guide carries the sound module');
+ assert.doesNotMatch(own,/fetch\(|localStorage|sendBeacon|XMLHttpRequest|speechSynthesis|Notification/,'the landing page calls nothing itself');}
 assert.ok(LANDING_PAGE.includes(GUIDE_LINKS_WORKER));assert.match(GUIDE_LINKS_WORKER,/"desk":"\/pulpit"/);assert.equal(guideLinks(NAV_PAGES).desk,'pulpit.html');assert.equal(guideLinks(NAV_PAGES).gdansk,'gdansk.html');
 // The dashboards: the bridge listens only inside a frame with ?wbudowany=1 and only to its parent of the same origin.
 assert.match(DESK_PAGE,/var EMBED=q\.get\("wbudowany"\)==="1"&&window\.parent&&window\.parent!==window;/);

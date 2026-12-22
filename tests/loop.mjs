@@ -389,7 +389,7 @@ assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: th
 // AI in view on every role screen (2026-12-22, "a gdzie AI"): the SOR summary marked AI stays unfolded; each role has a
 // link to the Komunikator AI with its own question, and that question gets a topic answer, not the fallback.
 {assert.match(deskHtml,/<span class="aitag">AI<\/span>Podsumowanie sprawy dla SOR/);
- const asks=[...deskHtml.matchAll(/<a class="aiq" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
+ const asks=[...deskHtml.matchAll(/<a class="aiq" target="_top" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
  assert.equal(asks.length,4,'poradnia, SOR, ZRM and patient each ask the assistant');
  const {answerFor,ASSISTANT_KB}=await import('../lib/assistant.mjs');
  assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm','stale'],'each role question has its own answer');

@@ -63,13 +63,13 @@ for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO
 // dark layer, the browser bar colour of the dark look, no pastel layer; the pastel mapping above stays available.
 assert.equal(LOOK,'dark');
 const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'pastel-test'}}),{});assert.equal(r.status,200,path);return r.text();};
-for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka','/komunikator','/sfera','/logowanie']){
+for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka','/sfera','/logowanie']){
   const html=await get(path);
   const schemes=html.match(/color-scheme:\s*\w+/g)||[];assert.match(schemes.at(-1)||'',/dark/,path+' is dark (its last colour scheme wins)');
   assert.match(html,/GlukoCare ciemny high-tech/,path+' carries the dark layer');assert.doesNotMatch(html,/GlukoCare jasny pastel/,path+' no pastel layer');
   assert.equal(darkPage(html),html,path+': running it twice changes nothing');
 }
-for(const path of ['/','/komunikator','/logowanie'])assert.match(await get(path),new RegExp('<meta name="theme-color" content="'+DARK_THEME_COLOR+'">'),path);
+for(const path of ['/','/logowanie'])assert.match(await get(path),new RegExp('<meta name="theme-color" content="'+DARK_THEME_COLOR+'">'),path);
 // The three pages drawn light get a hand-written layer that turns their ink light and their surfaces dark.
 for(const k of ['login','sphere','ai'])assert.match(DARK_PAGES[k],/--(ink|text):#e8eefc/,k+': light ink');
 // Alarm and sensor palettes of the sphere stay as written: black screen, red or amber edge.
