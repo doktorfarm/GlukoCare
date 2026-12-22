@@ -11,6 +11,7 @@ import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
+import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { pastelPage, PASTEL_PAGES } from "../lib/pastel.mjs";
 
@@ -106,6 +107,8 @@ writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&t
 writeFileSync(new URL("pulpit.html", out), desk);
 // Glucagon in the city needs no server: the page computes it, so only the top bar changes.
 writeFileSync(new URL("glukagon.html", out), pastelPage(nav(CITY_PAGE, "city"), PASTEL_PAGES.city));
+// Glucagon in Gdańsk too: the page runs the placement plan itself.
+writeFileSync(new URL("gdansk.html", out), pastelPage(swap(nav(GDANSK_PAGE, "gdansk"), 'href="/glukagon" id="toCity"', 'href="glukagon.html" id="toCity"'), PASTEL_PAGES.gdansk));
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), pastelPage(nav(PATHWAY_PAGE, "path"), PASTEL_PAGES.path));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
