@@ -329,18 +329,76 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'wariant');await p.goto(base+'/pulpit?rola=zrm');
     await p.waitForFunction(()=>document.querySelectorAll('#variant option').length===18,null,{timeout:15000});
-    await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
+    await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.selectOption('#variant','hypo:alone');await p.click('#newVariant');
     await p.waitForFunction(()=>/Miejsce pacjenta pojawi się po alarmie/.test(document.getElementById('mInfo').textContent),null,{timeout:15000});
     await p.waitForFunction(()=>{const l=document.getElementById('mLoc');return l&&l.dataset.fresh==='1'&&/Park na wzgórzu/.test(l.textContent);},null,{timeout:20000});
     assert.match(await p.textContent('#mLoc'),/symulacja, bez GPS/);assert.match(await p.textContent('#mLoc'),/tylko ZRM i poradnia/);
     await desk.close();
+  },
+  // Simpler role screens (2026-12-22): one control row (variant, play, tempo) with the rest under "Więcej"; no case = one
+  // line instead of a grid of dashes; what is true now in a box; secondary cards folded; play starts the chosen variant.
+  async 'pulpity: prosty ekran ról, jeden przycisk odtwarzania'({ctx,watch,base}){
+    const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
+    const p=watch(await desk.newPage(),'prosty pulpit');await p.goto(base+'/pulpit?rola=poradnia');
+    await p.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
+    for(const id of ['#vChips','#auto','#tempoStep'])assert.equal(await p.isVisible(id),true,id+' is in the one control row');
+    for(const id of ['#newHypo','#newDka','#newVariant','#pathLink'])assert.equal(await p.isVisible(id),false,id+' waits under "Więcej"');
+    await p.click('#opts summary');assert.equal(await p.isVisible('#newVariant'),true,'"Więcej" opens the other choices');
+    // Laptop: no monitor frame (grey bezel, glare band, chin); stage chips clip at two lines with no padding below.
+    assert.deepEqual(await p.evaluate(()=>{const c=s=>getComputedStyle(document.querySelector(s));return [c('#dK .chin').display,c('#dK .glare').display,c('#dK .lcd').backgroundImage,c('#dK .scr').paddingTop];}),['none','none','none','0px']);
+    assert.ok(await p.evaluate(()=>[...document.querySelectorAll('#steps li')].every(li=>getComputedStyle(li).paddingBottom==='0px'&&li.clientHeight<=Math.ceil(2.5*parseFloat(getComputedStyle(li).fontSize))+6)),'two lines per stage chip');
+    for(const r of ['dK','dE','dM'])assert.equal(await p.getAttribute('#'+r,'data-empty'),'1',r+' has no case');
+    assert.equal(await p.isVisible('#dK .none'),true,'one line instead of empty cards');assert.equal(await p.isVisible('#kG'),false,'no dashes without a case');
+    // "Więcej" → a ketoacidosis case: the menu closes, the list follows the case on the screen.
+    await p.click('#newDka');assert.equal(await p.evaluate(()=>document.getElementById('opts').open),false,'the menu closes after a choice');
+    await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('kTitle').textContent),null,{timeout:10000});
+    await p.waitForFunction(()=>document.getElementById('variant').value.startsWith('dka:'),null,{timeout:5000});
+    assert.equal(await p.getAttribute('#dK','data-empty'),'0');assert.equal(await p.isVisible('#kG'),true);
+    assert.ok((await p.textContent('#kSub')).length>10,'what is true now stands under the name');
+    assert.equal(await p.evaluate(()=>getComputedStyle(document.getElementById('kSub'),'::before').content),'"Teraz"');
+    assert.equal(await p.evaluate(()=>document.getElementById('kMore').open),false,'plan and care network folded');
+    assert.match(await p.textContent('#kMoreN'),/rekomendac/,'the folded part says how much is inside');
+    await p.click('#tE');assert.equal(await p.evaluate(()=>document.getElementById('eMore').open),false,'SOR: the clinic and crew cards folded');
+    assert.equal(await p.isVisible('#eD'),true,'SOR: the decision stays in view');assert.equal(await p.isVisible('#eSumBtn'),true,'SOR: the AI summary stays in view');assert.equal(await p.isVisible('#dE .aiq'),true,'SOR: ask the AI');
+    // Another variant chosen: one press of play starts that variant, not the old case.
+    const id0=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
+    // Four scenarios up front as buttons; the full list of 18 sits under "Więcej".
+    assert.deepEqual(await p.$$eval('#vChips button',b=>b.map(x=>x.dataset.v)),['hypo:wf','hypo:night','hypo:senior','dka:sick']);
+    assert.equal(await p.isVisible('#variant'),false,'the long list is not in the control row');
+    assert.match(await p.textContent('#vOther'),/^$|Inny: /);
+    await p.click('#vChips [data-v="hypo:wf"]');assert.equal(await p.getAttribute('#vChips [data-v="hypo:wf"]','aria-pressed'),'true');assert.equal(await p.getAttribute('#vChips [data-v="dka:sick"]','aria-pressed'),'false');
+    await p.click('#auto');
+    await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('eTitle').textContent),null,{timeout:15000});
+    const id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
+    assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');
+    await p.click('#auto');await desk.close();
+  },
+  // The parent's phone screen: the alert first; calculators and help nearby folded; the demo room below the alert.
+  async 'telefon rodzica: najpierw alert, narzędzia zwinięte'({ctx,watch,base}){
+    const a=watch(await ctx.newPage(),'rodzic');await a.goto(base+'/?widok=opiekun');await a.waitForSelector('#headline');
+    assert.equal(await a.evaluate(()=>document.getElementById('toolsBox').open),false,'tools folded for the parent');
+    assert.equal(await a.isVisible('#calcCard'),false);assert.equal(await a.isVisible('#chatCard'),true,'messages stay in view');
+    assert.ok(await a.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the alert comes before the demo room');
+    assert.equal(await a.isVisible('#aiAsk'),true,'the parent sees the AI assistant');assert.match(await a.getAttribute('#aiAsk','href'),/^\/komunikator\?pytanie=/);await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
+    // The role bar: five tabs on one line, each one row of text, the same height.
+    const tabs=await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].map(x=>{const r=x.getBoundingClientRect();return {top:Math.round(r.top),h:Math.round(r.height),lines:Math.round(r.height/parseFloat(getComputedStyle(x).lineHeight||'16'))}}));
+    assert.equal(new Set(tabs.map(t=>t.top)).size,1,'one row of tabs');assert.equal(new Set(tabs.map(t=>t.h)).size,1,'the same height');
+    assert.ok(await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].every(x=>x.scrollWidth<=x.clientWidth+1&&x.getClientRects().length===1)),'no tab label overflows');
+    // The patient's ready scenarios: the one that runs is marked.
+    {const pt=watch(await ctx.newPage(),'scenariusz');await pt.goto(base+'/');await pt.waitForSelector('#goQuick:not([disabled])');await pt.click('#goDesk');
+     await pt.waitForFunction(()=>document.getElementById('goDesk').getAttribute('aria-pressed')==='true',null,{timeout:10000});
+     assert.equal(await pt.getAttribute('#goQuick','aria-pressed'),'false','only the running scenario is marked');await pt.close();}
+    for(const w of ['dyzur',''])
+     {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector('#headline');
+      assert.equal(await d.evaluate(()=>document.getElementById('toolsBox').open),true,(w||'pacjent')+': tools open (the desk prepares the ZRM hand-over there)');await d.close();}
+    await a.close();
   },
   // The desktop dashboards: four roles on one case, each with its own view; the crew and the child only read.
   async 'pulpity: poradnia, SOR, ZRM i pacjent na jednej sprawie'({ctx,watch,base}){
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'pulpity');await p.goto(base+'/pulpit?rola=zrm');
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true');assert.equal(await p.textContent('#mTitle'),'Brak zgłoszenia');
-    await p.click('#newHypo');await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent),null,{timeout:10000});
+    await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.click('#newHypo');await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent),null,{timeout:10000});
     // Before the sensor sees the low: the crew has nothing; the child sees a calm screen.
     await p.waitForFunction(()=>/hipoglikemia/i.test(document.getElementById('kD').textContent),null,{timeout:30000});
     await p.waitForFunction(()=>document.getElementById('mS').textContent==='w drodze',null,{timeout:10000});
@@ -369,7 +427,7 @@ const SCENARIOS={
     await p.click('#tS');await p.click('#sMore summary');await p.waitForTimeout(400);assert.ok(await p.evaluate(()=>{const c=document.getElementById('chaos'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<d.length;i+=40)if(d[i])n++;return n;})>1000,'the chaos-to-system picture is drawn');
     await p.click('#tE');assert.match(await p.textContent('#eC'),/poziom 3/);assert.equal(await p.locator('#eCr .crit li').count(),3);
     // The SOR summary: no key on the test server, so the template; the card keeps its size when the text arrives.
-    const hgt=()=>p.evaluate(()=>document.getElementById('eSum').offsetHeight);const box0=await hgt();
+    await p.evaluate(()=>{document.getElementById('eMore').open=true;});const hgt=()=>p.evaluate(()=>document.getElementById('eSum').offsetHeight);const box0=await hgt();
     await p.click('#eSumBtn');await p.waitForFunction(()=>document.getElementById('eSumSrc').textContent==='szablon, bez AI',null,{timeout:10000});
     const sum=await p.textContent('#eSumTxt');assert.match(sum,/^Osoba, 12 lat\./);assert.match(sum,/Trend przed rozpoznaniem: .*mg\/dl/);assert.match(sum,/Glukagon podany przez opiekuna przed przyjazdem ZRM/);
     assert.match(sum,/To nie jest dowód udzielenia pomocy/);assert.doesNotMatch(sum,/cukier|cukru|dawk/i);
@@ -445,13 +503,13 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'pulpit.html');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
     assert.equal(await p.getAttribute('#navShow','href'),'pulpit.html?start=1');await p.goto(base+'/pulpit.html');assert.equal(await p.getAttribute('#tS','aria-selected'),'true','the centre opens first');
-    await p.click('#newDka');await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
+    await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.click('#newDka');await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
     await p.click('#tM');await p.waitForFunction(()=>!document.getElementById('mBan').hidden,null,{timeout:10000});
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
     assert.equal(await p.getAttribute('#navStart','href'),'./');assert.equal(await p.getAttribute('#navTech','href'),'przychodnia-sor.html');assert.equal(await p.getAttribute('#navPhone','href'),'telefon.html');
     await p.waitForTimeout(3000);assert.equal(await p.evaluate(()=>window.__scrolls),0,'the page never scrolled by itself');
     // After the scroll check: clicking the summary button scrolls it into view, which is the test's own scroll.
-    await p.click('#tE');await p.waitForFunction(()=>!document.getElementById('eSumBtn').disabled,null,{timeout:10000});await p.click('#eSumBtn');
+    await p.click('#tE');await p.waitForFunction(()=>!document.getElementById('eSumBtn').disabled,null,{timeout:10000});await p.evaluate(()=>{document.getElementById('eMore').open=true;});await p.click('#eSumBtn');
     await p.waitForFunction(()=>document.getElementById('eSumSrc').textContent==='szablon, bez AI',null,{timeout:10000});
     assert.match(await p.textContent('#eSumTxt'),/^Osoba, 14 lat\..*SOR nie ma danych z czujnika/s,'on Pages, without a key, the template; no card yet, no sensor values');
     await desk.close();
