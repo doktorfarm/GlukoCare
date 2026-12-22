@@ -152,14 +152,14 @@ const SCENARIOS={
   // a second account is covered in tests/smoke.mjs.
   async 'pokój pokazu: kod i zamknięcie'({open}){
     const p=await open('opiekun');await p.waitForSelector('#roomCard:not([hidden])');
-    await p.click('#roomCreate');await p.waitForSelector('#roomCodeShow:not([hidden])');
+    await p.click('#roomMore summary');await p.click('#roomCreate');await p.waitForSelector('#roomCodeShow:not([hidden])');
     assert.match(await text(p,'#roomCodeShow'),/^Twój pokój: [A-Z2-9]{4}-[A-Z2-9]{4} · jeszcze 120 min \(demo\)$/);
     await p.click('#roomLeave');await p.waitForSelector('#roomCodeShow',{state:'hidden'});
     assert.match(await text(p,'#roomNote'),/Pokój zamknięty/);
   },
   async 'kalkulatory: HbA1c, BMI dziecka, błąd walidacji'({open}){
     const p=await open();
-    await p.waitForSelector('#calc-a1c');
+    await p.click('#toolsBox summary');await p.waitForSelector('#calc-a1c');
     await p.fill('#cf-meanGlucose','154');await p.click('#calcGo');await p.waitForSelector('#calcOut li');
     assert.match(await text(p,'#calcOut'),/7 %/);
     await p.click('#calc-bmi');await p.fill('#cf-weightKg','31,2');await p.fill('#cf-heightCm','140');await p.fill('#cf-ageYears','10');await p.selectOption('#cf-sex','M');
@@ -198,7 +198,7 @@ const SCENARIOS={
   async 'ZRM: dyżur bez kontaktu → zgłoszenie → brak potwierdzenia'({open}){
     const d=await open('dyzur');await d.waitForSelector('#zrmStations li');
     await d.click('#place-basen');await d.waitForFunction(()=>/Południe/.test(document.querySelector('#zrmStations li').textContent));
-    const p=await open();await p.waitForSelector('#goDeskFail:not([disabled])');await p.click('#goDeskFail');
+    const p=await open();assert.equal(await p.isVisible('#goDeskFail'),false,'under "Więcej scenariuszy"');await p.click('#moreScenarios summary');await p.waitForSelector('#goDeskFail:not([disabled])');await p.click('#goDeskFail');
     await d.waitForSelector('#zrm-prepare',{timeout:40000});await d.click('#zrm-prepare');
     await d.waitForSelector('#zrm-handover');await d.click('#zrm-handover');
     await d.waitForSelector('#zrm-dispatcher-accept');
@@ -264,7 +264,7 @@ const SCENARIOS={
     const patient=watch(await ctx.newPage(),'pacjent');await patient.goto(base+'/#pacjent');
     await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
     await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:20000});
-    await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
+    await patient.click('#toolsBox summary');await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
     await patient.waitForFunction(()=>/22,9/.test(document.getElementById('calcOut').textContent),null,{timeout:10000});
     const carer=watch(await ctx.newPage(),'opiekun');await carer.goto(base+'/#opiekun');
     assert.equal(await carer.locator('#calcTabs button').count(),6);
@@ -275,7 +275,7 @@ const SCENARIOS={
     const K=watch(await ctx.newPage(),'przychodnia'),E=watch(await ctx.newPage(),'sor');
     await K.goto(base+'/przychodnia-sor?system=przychodnia');await E.goto(base+'/przychodnia-sor?system=sor');
     assert.equal(await K.isVisible('#sysE'),false,'the clinic device shows only the clinic');
-    await K.click('#newDka');
+    await K.click('#barMore summary');await K.click('#newDka');assert.equal(await K.evaluate(()=>document.getElementById('barMore').open),false,'the menu closes after a choice');
     // The sensor stage on the clinic device: readings arrive, a lost signal turns the last one old (not a server outage),
     // the map of the district is drawn; the SOR device shows neither.
     await K.waitForFunction(()=>/mg\/dl/.test(document.getElementById('sNow').textContent),null,{timeout:10000});
@@ -285,13 +285,14 @@ const SCENARIOS={
     assert.equal(await K.getAttribute('#hl-sensor-phone','data-warn'),'1','the illustration shows the broken sensor link');
     await K.click('#sensorBtn');await K.waitForFunction(()=>document.getElementById('sensorBtn').textContent==='Symuluj utratę sygnału czujnika');
     // Manual entries on the clinic device: an old glucometer reading is marked old, a meal is described in exchanges.
+    assert.equal(await K.isVisible('#fGlu'),false,'manual forms folded');await K.click('#eMore summary');
     await K.fill('#fGlu input[name="mgdl"]','65');await K.fill('#fGlu input[name="minutesAgo"]','40');await K.click('#fGlu button:not([type=button])');
     await K.waitForFunction(()=>/Glukometr: 65 mg\/dl.*Hipoglikemia poziomu 1.*Stary odczyt/.test(document.getElementById('elist').textContent),null,{timeout:10000});
     await K.click('#presets button:has-text("Pizza")');await K.click('#fMeal button:not([type=button])');
     await K.waitForFunction(()=>/6,6 WW · 2,9 WBT/.test(document.getElementById('elist').textContent),null,{timeout:10000});
     assert.match(await K.textContent('#elist'),/nie przelicza wymienników na insulinę/);assert.equal(await E.isVisible('#entries'),false,'entries stay on the clinic device');
     await E.waitForSelector('#actsE button[data-step="arrive"]',{timeout:10000});
-    await K.click('#link');await K.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
+    await K.click('#barMore summary');await K.click('#link');await K.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
     // The SOR's step waits until its own view has the new version; a click on the older one would be refused (409).
     await E.waitForFunction(()=>document.getElementById('link').textContent==='Przywróć łącze');
     await E.waitForSelector('#actsE button[data-step="arrive"]:not([disabled])');await E.click('#actsE button[data-step="arrive"]');
@@ -327,9 +328,9 @@ const SCENARIOS={
   async 'przychodnia ⇄ SOR: krok po kroku z objaśnieniem'({ctx,watch,base}){
     const p=watch(await ctx.newPage(),'krok');await p.goto(base+'/przychodnia-sor?tempo=krok');
     assert.equal(await p.getAttribute('#mStep','aria-pressed'),'true');
-    await p.click('#newHypo');await p.click('#auto');
+    assert.equal(await p.isVisible('#newHypo'),false,'one main button: the case buttons wait under "Więcej"');await p.click('#barMore summary');await p.click('#newHypo');await p.click('#auto');
     await p.waitForSelector('#nNext:not([hidden])',{timeout:20000});
-    assert.match(await p.textContent('#nNextText'),/Następny krok: Poradnia: wpis pomiaru z glukometru/);assert.equal(await p.getAttribute('#fGlu','data-next'),'1');
+    assert.match(await p.textContent('#nNextText'),/Następny krok: Poradnia: wpis pomiaru z glukometru/);assert.equal(await p.getAttribute('#fGlu','data-next'),'1');assert.equal(await p.isVisible('#fGlu'),true,'the folded forms open when the next step is one of them');
     assert.equal(await p.textContent('#nStep'),'Krok 2 z 7');await p.waitForTimeout(1500);assert.match(await p.textContent('#elist'),/Brak wpisów/,'nothing sent while waiting');
     await p.click('#nNext');await p.waitForFunction(()=>/Glukometr: 48/.test(document.getElementById('elist').textContent),null,{timeout:10000});
     // After glucagon: the crew arrives, records its findings, and decides; each of its steps waits for “Dalej” too.
@@ -465,9 +466,12 @@ const SCENARIOS={
     {const pt=watch(await ctx.newPage(),'scenariusz');await pt.goto(base+'/');await pt.waitForSelector('#goQuick:not([disabled])');await pt.click('#goDesk');
      await pt.waitForFunction(()=>document.getElementById('goDesk').getAttribute('aria-pressed')==='true',null,{timeout:10000});
      assert.equal(await pt.getAttribute('#goQuick','aria-pressed'),'false','only the running scenario is marked');await pt.close();}
-    for(const w of ['dyzur',''])
+    for(const [w,open] of [['dyzur',true],['',false]])
      {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector('#headline');
-      assert.equal(await d.evaluate(()=>document.getElementById('toolsBox').open),true,(w||'pacjent')+': tools open (the desk prepares the ZRM hand-over there)');await d.close();}
+      assert.equal(await d.evaluate(()=>document.getElementById('toolsBox').open),open,(w||'pacjent')+(open?': tools open (the desk prepares the ZRM hand-over there)':': tools folded'));
+      if(!w){assert.ok(await d.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'patient: the alert before the demo room');
+       assert.equal(await d.isVisible('#roomCodeInput'),false,'patient: joining a room waits under its line');assert.equal(await d.isVisible('#goSensor'),false,'patient: four scenarios in view, the rest folded');}
+      await d.close();}
     await a.close();
   },
   // The desktop dashboards: four roles on one case, each with its own view; the crew and the child only read.
@@ -721,7 +725,7 @@ const SCENARIOS={
     assert.equal(live,'network error','live data must not come from a cache');
     await p.reload();assert.match(await p.title(),/GlukoCare/);
     // And through the page itself: the calculator answers and says it was computed on this device.
-    await p.waitForSelector('#calc-bmi');await p.click('#calc-bmi');await p.fill('#cf-weightKg','70');await p.fill('#cf-heightCm','175');await p.click('#calcGo');
+    await p.click('#toolsBox summary');await p.waitForSelector('#calc-bmi');await p.click('#calc-bmi');await p.fill('#cf-weightKg','70');await p.fill('#cf-heightCm','175');await p.click('#calcGo');
     await p.waitForFunction(()=>/Policzone na tym urządzeniu/.test(document.getElementById('calcSrc').textContent),null,{timeout:10000});
   },
 };

@@ -1176,6 +1176,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .preset-grid button:hover{background:#a78bfa26}
 .preset-grid button small{font-weight:500;font-size:.8125rem;line-height:1.35;color:var(--muted)}
 .preset-variant{color:#d8b4fe}
+details.more{margin-top:12px}details.more>summary{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-weight:650;font-size:.9rem;list-style:none}details.more>summary::-webkit-details-marker{display:none}details.more>summary::after{content:" ▾";margin-left:6px}details.more[open]>summary::after{content:" ▴"}details.more>.preset-grid{margin-top:10px}
 .timeline li{border-bottom-color:#ffffff12}.timeline time{color:#d8b4fe}
 .steps li{border-color:#ffffff12}
 .export-out{background:#0b0a18;color:#ddd6fe;border:1px solid var(--edge)}
@@ -1240,8 +1241,10 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
 <nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur demo">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
+<details class="more" id="roomMore"><summary>Pokaz na kilku telefonach: dołącz albo utwórz pokój</summary>
 <div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
-<div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
+<div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button></div></details>
+<div class="actions"><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
@@ -1261,10 +1264,13 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
 <div class="preset-grid">
 <button id="goQuick">Szybka reakcja<small>A odbiera alert, przejmuje go i potwierdza kontakt.</small></button><button id="goDelivery">Alert nie dotarł<small>Błąd dostawy do A. Alert przejmuje B; spóźniony A tylko podgląda sprawę.</small></button>
-<button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button><button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
+<button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button>
 <button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
+</div><details class="more" id="moreScenarios"><summary>Więcej scenariuszy (3)</summary><div class="preset-grid">
+<button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
 <button id="goDeskFail">Dyżur bez kontaktu<small>A, B i dyżur bez kontaktu. Sprawa zostaje otwarta; dyżur może przygotować zgłoszenie do ZRM (symulacja).</small></button>
-</div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
+<button id="goUnknown">Brak potwierdzenia dostawy<small>Nie potwierdzono dostarczenia do A. Brak potwierdzenia to nie odbiór: alert idzie do B.</small></button>
+</div></details></section>
 
 
 
@@ -1311,7 +1317,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 </section>
 </div></div>
 <a class="aiask" id="aiAsk" href="/komunikator?pytanie=Kto%20dostaje%20alarm%20i%20w%20jakiej%20kolejno%C5%9Bci%3F"><i aria-hidden="true"></i><span><b>Zapytaj Komunikator AI</b><small>„Kto dostaje alarm i w jakiej kolejności?” · bez dawek, niczego nie wysyła</small></span></a>
-<details class="tools" id="toolsBox" open><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>
+<details class="tools" id="toolsBox"><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>
 <section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK</p><h2>Obliczenia przy cukrzycy</h2>
 <p class="sub">Wynik opisuje stan lub posiłek. Aplikacja nie podaje dawek insuliny ani leków.</p>
 <div class="calc-tabs" id="calcTabs" role="group" aria-label="Wybór kalkulatora"></div>
