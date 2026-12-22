@@ -37,7 +37,12 @@ assert.equal(level('opiekunowie').entries[1].worker,'/?widok=rezerwowy','carer B
 
 // 3. The page: a mock-up. No password, no form, no inputs, nothing external, nothing sent.
 for(const page of [LOGIN_PAGE,loginPage('pages')]){
-  assert.ok(!/<form|<input|password|hasło:/i.test(page),'no credentials are asked for');
+  assert.ok(!/<form|type="password"|password|hasło:/i.test(page),'no form, no password field');
+  // Google and e-mail are a look only: one e-mail field, never read or sent, only cleared; each button says it is a mock-up.
+  assert.equal((page.match(/<input/g)||[]).length,1);assert.match(page,/<input id="authEmail" type="email"[^>]*autocomplete="off"/);
+  assert.ok(!/authEmail"\)\.value(?!="")/.test(page),'the address is never read, only cleared');
+  for(const id of ['authGoogle','authMail','authSignup'])assert.match(page,new RegExp('id="'+id+'"'));
+  assert.match(page,/Kontynuuj z Google/);assert.match(page,/Makieta: logowanie przez Google nie działa/);assert.match(page,/Adresu nie zapisano/);
   assert.ok(!/fetch\(|XMLHttpRequest|localStorage|sessionStorage|navigator\.geolocation|sendBeacon/.test(page),'sends and keeps nothing, no geolocation');
   assert.ok(!/\b(src|href)="https?:/.test(page),'no external resources');
   assert.match(page,/makieta/);assert.match(page,/[Dd]ane fikcyjne/);assert.match(page,/bez hasła/);assert.match(page,/nie zastępuje 112/);

@@ -425,8 +425,10 @@ const SCENARIOS={
     assert.match(await p.textContent('#title'),/SOR: decyzja lekarza/);
     assert.equal(await p.isDisabled('[data-k="wypis"]'),true,'discharge is shown but blocked');assert.match(await p.textContent('[data-k="wypis"]'),/Niemożliwe: .*nie ma komu przekazać/);
     await p.tap('#next');assert.match(await p.textContent('#title'),/uzgadnia przyjęcie z oddziałem/);
-    for(let i=0;i<4;i++)await p.tap('#next');
-    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);assert.match(await p.textContent('#run'),/SOR → Diabetologia dziecięca/);
+    await p.tap('#next');assert.match(await p.textContent('#title'),/Oddział diabetologii dziecięcej/);
+    assert.equal(await p.isDisabled('[data-k="wypis"]'),true,'the ward cannot discharge to nobody either');assert.equal(await p.isVisible('[data-k="brak-rodziny"]'),true);
+    await p.tap('#next');
+    assert.match(await p.textContent('#endBox'),/Sprawa otwarta/);assert.match(await p.textContent('#run'),/SOR → Diabetologia dziecięca/);assert.doesNotMatch(await p.textContent('#run'),/Wypis ze szpitala/,'no discharge on the way');
     await p.tap('#restart');await p.tap('[data-k="oddycha"]');assert.equal(await p.inputValue('#pick'),'p:brak-kontaktu-rodzina','the same choice keeps the variant');
     await p.tap('[data-k="ok"]');await p.tap('[data-k="po-terminie"]');
     assert.equal(await p.inputValue('#pick'),'own','another choice starts a branch of its own');
@@ -485,7 +487,13 @@ const SCENARIOS={
   async 'logowanie (makieta): poziom → osoba → własny widok'({ctx,watch,base}){
     const p=watch(await ctx.newPage(),'logowanie');await p.goto(base+'/logowanie');
     assert.equal(await p.isVisible('#lv-sor'),true);assert.equal(await p.isVisible('#det-sor'),false);
-    await p.click('#lv-opiekunowie');assert.equal(await p.isVisible('#levels'),false);assert.match(p.url(),/poziom=opiekunowie/);
+    // Google and e-mail: a look only. Nothing leaves the page, the address is cleared, the levels stay the way in.
+    const sent=[];p.on('request',r=>{if(!r.url().startsWith(base))sent.push(r.url());});
+    await p.click('#authGoogle');assert.match(await p.textContent('#authMsg'),/Makieta: logowanie przez Google nie działa/);
+    await p.fill('#authEmail','lekarz@przyklad.pl');await p.press('#authEmail','Enter');assert.equal(await p.inputValue('#authEmail'),'');assert.match(await p.textContent('#authMsg'),/Adresu nie zapisano/);
+    await p.click('#authSignup');assert.match(await p.textContent('#authMsg'),/zakładanie kont/);
+    assert.deepEqual(sent,[],'nothing sent outside');assert.ok(!/lekarz@/.test(p.url()));
+    await p.click('#lv-opiekunowie');assert.equal(await p.isVisible('#levels'),false);assert.equal(await p.isVisible('#authAlt'),false,'Google and e-mail hide once a level is chosen');assert.match(p.url(),/poziom=opiekunowie/);
     await p.click('#en-opiekunowie-b');assert.equal(await p.getAttribute('#en-opiekunowie-b','aria-checked'),'true');assert.equal(await p.getAttribute('#en-opiekunowie-a','aria-checked'),'false');
     assert.equal(await p.textContent('#det-opiekunowie .go'),'Zaloguj jako: Opiekun B (zastępczy)');
     await p.click('#det-opiekunowie .back');assert.equal(await p.isVisible('#levels'),true);assert.ok(!/poziom=/.test(p.url()));
