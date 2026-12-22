@@ -45,7 +45,7 @@ try{
    assert.equal(await page.locator('#sndOn').getAttribute('aria-pressed'),'true');
    await page.waitForFunction(()=>window.__snd.said.length>0);
    s=await snd(page);assert.equal(s.asked,1,'permission asked once, after the tap');
-   assert.match(s.said[0],/dzwoń 112/,'the open alarm is announced with 112');assert.ok(s.osc.length>0,'a tone was played');
+   assert.match(s.said[0],/^Uwaga! Potrzebna pomoc.*Przynieś glukagon i dzwoń pod 112/,'the open alarm calls the people around: help, glucagon, 112');assert.ok(s.osc.length>0,'a tone was played');
    assert.match(await page.locator('#sndNote').textContent(),/Głos: polski/);
    await page.click('#sndMute');assert.ok((await snd(page)).cancel>0,'Wycisz stops speech');assert.ok(await page.locator('#sndMute').isDisabled());
    // In the background the confirmed contact becomes a notification that never calls contact help.
