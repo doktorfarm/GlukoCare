@@ -881,11 +881,12 @@ async function handle(request,env){
     return new Response(themed("desk",DESK_PAGE,PASTEL_PAGES.desk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
-  // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls.
+  // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls of its
+  // own; its live guide frames /pulpit from this origin (frame-src 'self') and drives it by postMessage.
   if(u.pathname==="/start"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(themed("landing",LANDING_PAGE,PASTEL_PAGES.landing),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
-      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // Glucagon in the city (lib/city-glucagon.mjs): public kits like an AED on the schematic; computed in the page, no API.
   if(u.pathname==="/glukagon"){
