@@ -4,7 +4,8 @@
 // what the module does, and that nothing reads the phone's position.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import {DISTRICTS,TARGETS,PLAN_HOURS,CAP,project,unproject,metresBetween,walkMin,isOpenAt,inSea,demandPoints,candidateSites,planKits,nearestKit} from '../lib/gdansk.mjs';
+import {GDANSK_DATA_SOURCE} from '../lib/gdansk-data.mjs';
+import {DISTRICTS,districtPolygons,inside,detour,TARGETS,PLAN_HOURS,CAP,project,unproject,metresBetween,walkMin,isOpenAt,inSea,demandPoints,candidateSites,planKits,nearestKit} from '../lib/gdansk.mjs';
 import {GDANSK_PAGE,GDANSK_SCRIPT_MARK} from '../lib/gdansk-page.mjs';
 import {siteNav,NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import worker from '../worker/index.js';
@@ -15,13 +16,18 @@ const at=id=>{const d=DISTRICTS.find(x=>x.id===id);return project(d.lat,d.lon);}
 const km=metresBetween(at('srodmiescie'),at('oliwa'))/1000;
 assert.ok(km>8&&km<10,'Śródmieście–Oliwa about 9 km in a straight line, got '+km);
 const back=unproject(...Object.values(project(54.35,18.65)));assert.ok(Math.abs(back.lat-54.35)<1e-4&&Math.abs(back.lon-18.65)<1e-4);
-for(const d of DISTRICTS)assert.ok(!inSea(project(d.lat,d.lon)),d.name+' is on land');
+const polys=districtPolygons();
+assert.equal(DISTRICTS.length,35,'all 35 districts of Gdańsk');
+DISTRICTS.forEach((d,i)=>assert.ok(inside(project(d.lat,d.lon),polys[i]),d.name+': centre inside its boundary'));
+assert.equal(DISTRICTS.reduce((a,d)=>a+d.pop,0),GDANSK_DATA_SOURCE.total,'residents add up to the city data');
 assert.ok(inSea(project(54.44,18.75)),'the gulf is sea');
 assert.equal(walkMin({x:0,y:0},{x:0,y:0}),0);
 const D=demandPoints(),C=candidateSites();
 assert.ok(D.every(p=>!inSea(p)),'nobody lives in the sea');assert.ok(C.every(c=>!inSea(c)),'no kit in the sea');
-const pop=DISTRICTS.reduce((a,d)=>a+d.pop*1000,0),spread=D.reduce((a,p)=>a+p.w,0);
-assert.ok(Math.abs(spread-pop)/pop<0.01,'every district keeps its people on the grid');
+for(const d of DISTRICTS){const mine=D.filter(p=>p.district===d.id);assert.ok(mine.length>0,d.name+' has people');
+  assert.ok(Math.abs(mine.reduce((a,p)=>a+p.w,0)-d.pop)<=mine.length,d.name+' keeps its residents on the grid');
+  const i=DISTRICTS.indexOf(d);if(mine.length>1)assert.ok(mine.every(p=>inside(p,polys[i])),d.name+': its cells lie inside its boundary');}
+assert.equal(detour('srodmiescie','nieznana'),detour(),'no measurement → the default factor');
 assert.equal(new Set(C.map(c=>c.id)).size,C.length,'candidate ids are unique');
 
 // 2. Opening hours: past midnight and all day.
