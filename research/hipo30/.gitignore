@@ -1,0 +1,7 @@
+# Dane źródłowe i pośrednie nigdy nie trafiają do repozytorium.
+*.parquet
+*.zip
+*.txt
+!requirements.txt
+data/
+out/

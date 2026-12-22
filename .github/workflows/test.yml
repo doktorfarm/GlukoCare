@@ -24,19 +24,37 @@ jobs:
 
   browsers:
     # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
-    name: Przeglądarki (Chromium i WebKit)
+    # One job per engine, side by side: both in one job took 14-15 of its 20 minutes, too close to the limit.
+    name: Przeglądarki (${{ matrix.engine }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium webkit
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ matrix.engine }}
+      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
+      # retried; with the browsers from the cache only the system packages are installed.
+      - name: Install ${{ matrix.engine }}
+        timeout-minutes: 10
+        run: |
+          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
+          for try in 1 2 3; do timeout 180 npx playwright $what ${{ matrix.engine }} && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
+          exit 1
       - run: node tests/browsers.mjs
         env:
-          BROWSERS: chromium,webkit
+          BROWSERS: ${{ matrix.engine }}
 
   popups:
     # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
@@ -49,7 +67,20 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
+      # retried; with the browsers from the cache only the system packages are installed.
+      - name: Install chromium
+        timeout-minutes: 10
+        run: |
+          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
+          for try in 1 2 3; do timeout 180 npx playwright $what chromium && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
+          exit 1
       - run: node tests/desk-popups.mjs
       - run: node tests/assistant-browser.mjs
 
@@ -64,7 +95,20 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      # The install sometimes hung until the job's limit (PR 54, PR 59: no test ran). Each try is cut at 3 minutes (a normal one takes under 1) and
+      # retried; with the browsers from the cache only the system packages are installed.
+      - name: Install chromium
+        timeout-minutes: 10
+        run: |
+          what="install --with-deps"; [ "${{ steps.pwcache.outputs.cache-hit }}" = "true" ] && what="install-deps"
+          for try in 1 2 3; do timeout 180 npx playwright $what chromium && exit 0; echo "::warning::playwright $what: try $try did not finish"; done
+          exit 1
       - run: node tests/variant-pages.mjs
 
   smoke:
