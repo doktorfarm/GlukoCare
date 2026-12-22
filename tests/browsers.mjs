@@ -640,6 +640,46 @@ const SCENARIOS={
     await q.goto(base+'/start');await q.click('#navLogin');await q.waitForURL(/\/logowanie$/);
     await d.close();
   },
+  // The top bar (lib/site-nav.mjs, 2026-12-22): on a phone only the logo, the page's own button and "Menu" stay in the bar,
+  // nothing overlaps or is cut; the menu holds every page, closes on Escape (focus back on "Menu") and on a click outside.
+  async 'górny pasek: menu na telefonie i laptopie, bez nakładania'({ctx,watch,base}){
+    const bar=async(p,where)=>{const r=await p.evaluate(()=>{const w=innerWidth,boxes=[];
+      for(const el of document.querySelector('.gcn-in').children){const cs=getComputedStyle(el);if(cs.display==='none'||el.classList.contains('gcn-sp'))continue;
+        const b=el.getBoundingClientRect();if(!b.width)continue;boxes.push({n:el.id||el.className,l:b.left,r:b.right,clip:el.scrollWidth>el.clientWidth+1&&el.tagName!=='DETAILS'});}
+      const s=document.querySelector('#navMore summary').getBoundingClientRect();return {w,boxes,tap:s.height,sumW:s.width};});
+      for(const b of r.boxes){assert.ok(b.l>=0&&b.r<=r.w+0.5,where+': '+b.n+' inside the screen');assert.ok(!b.clip,where+': '+b.n+' text not cut');}
+      for(let i=1;i<r.boxes.length;i++)assert.ok(r.boxes[i].l>=r.boxes[i-1].r-0.5,where+': '+r.boxes[i-1].n+' and '+r.boxes[i].n+' do not overlap');
+      assert.ok(r.tap>=44,where+': "Menu" is a full tap target');return r;};
+    for(const width of [320,390]){
+      const c=await ctx.browser().newContext({viewport:{width,height:740},hasTouch:true});const p=watch(await c.newPage(),'pasek '+width);
+      for(const u of ['/start','/pulpit','/komunikator','/','/sciezka','/logowanie'])
+        {await p.goto(base+u);await bar(p,u+' @'+width);}
+      await p.goto(base+'/start');
+      for(const id of ['#navHome','#navShow','#navAi','#navLogin'])assert.equal(await p.isVisible(id),false,id+' moves into the menu on a phone');
+      assert.equal(await p.isVisible('#navEnter'),true,'the main button stays in the bar');
+      await p.click('#navMore summary');assert.equal(await p.isVisible('#navTech'),true);
+      assert.equal(await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).isVisible(),true,'Zaloguj is in the phone menu');
+      assert.equal(await p.locator('.gcn-mob a[aria-current="page"]').textContent(),'Start','the menu marks the page');
+      const box=await p.locator('.gcn-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.y+box.height<=740+1,'the menu fits the screen');
+      await p.keyboard.press('Escape');assert.equal(await p.isVisible('#navTech'),false,'Escape closes the menu');
+      assert.equal(await p.evaluate(()=>document.activeElement===document.querySelector('#navMore summary')),true,'focus goes back to "Menu"');
+      await p.click('#navMore summary');await p.mouse.click(width/2,700);assert.equal(await p.isVisible('#navTech'),false,'a click outside closes it');
+      await p.click('#navMore summary');await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).click();await p.waitForURL(/\/logowanie$/);
+      assert.equal(await p.getAttribute('#navMore','open'),null,'the menu is closed on the new page');
+      await c.close();
+    }
+    const d=await ctx.browser().newContext({viewport:{width:1366,height:800}});const q=watch(await d.newPage(),'pasek laptop');
+    for(const u of ['/start','/pulpit','/przychodnia-sor'])await (async()=>{await q.goto(base+u);await bar(q,u+' laptop');})();
+    await q.goto(base+'/start');
+    for(const id of ['#navHome','#navShow','#navAi','#navLogin','#navEnter'])assert.equal(await q.isVisible(id),true,id+' in the bar on a laptop');
+    await q.keyboard.press('Tab');for(let i=0;i<8&&!(await q.evaluate(()=>document.activeElement?.matches('#navMore summary')));i++)await q.keyboard.press('Tab');
+    await q.keyboard.press('Enter');assert.equal(await q.isVisible('#navGdansk'),true,'the menu opens from the keyboard');
+    assert.equal(await q.isVisible('.gcn-mob'),false,'no copies of the bar links on a laptop');
+    await q.keyboard.press('Escape');assert.equal(await q.isVisible('#navGdansk'),false);
+    await q.click('#navMore summary');await q.click('#navGdansk');await q.waitForURL(/\/gdansk$/);
+    assert.equal(await q.getAttribute('#navMore summary','data-here'),'1','"Menu" marks a page from the menu');
+    await d.close();
+  },
   async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
     const base=hosted();const p=watch(await ctx.newPage(),'logowanie.html');
     await p.goto(base+'/logowanie.html');await p.click('#lv-opiekunowie');await p.click('#det-opiekunowie .go');
