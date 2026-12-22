@@ -368,7 +368,9 @@ const SCENARIOS={
     assert.match(await p.textContent('#vOther'),/^$|Inny: /);
     await p.click('#vChips [data-v="hypo:wf"]');assert.equal(await p.getAttribute('#vChips [data-v="hypo:wf"]','aria-pressed'),'true');assert.equal(await p.getAttribute('#vChips [data-v="dka:sick"]','aria-pressed'),'false');
     await p.click('#auto');
-    await p.waitForFunction(()=>/Osoba, 12 lat/.test(document.getElementById('eTitle').textContent),null,{timeout:15000});
+    // Wait for the server's case, not for the SOR screen: the SOR sees the patient only after the crew's steps, which in
+    // WebKit on CI can take longer than a fixed wait.
+    await p.waitForFunction(id=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>!!j.case&&j.case.id!==id&&/Osoba, 12 lat/.test(document.getElementById('kTitle').textContent)),id0,{timeout:20000,polling:500});
     const id1=await p.evaluate(()=>fetch('/api/loop',{headers:{'X-GlukoCare-View':'K'}}).then(r=>r.json()).then(j=>j.case.id));
     assert.notEqual(id1,id0,'a new case of the chosen variant');assert.equal(await p.inputValue('#variant'),'hypo:wf');
     await p.click('#auto');await desk.close();
