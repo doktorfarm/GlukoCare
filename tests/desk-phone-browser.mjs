@@ -54,8 +54,9 @@ try{
         await ctx.close();}
       // Wider system fonts (the CI runner's fallback font is wider than the local one): still no sideways scroll.
       for(const dev of ['iPhone SE','iPhone SE landscape']){const ctx=await browser.newContext({...devices[dev],reducedMotion:'reduce'});const p=await ctx.newPage();
-        await p.goto(origin+'/pulpit');await p.addStyleTag({content:'*{font-family:"DejaVu Sans",Verdana,sans-serif!important;letter-spacing:.05em!important}'});await p.waitForTimeout(500);
+        await p.goto(origin+'/pulpit');await p.addStyleTag({content:'*{font-family:"DejaVu Sans",Verdana,sans-serif!important;letter-spacing:.1em!important}'});await p.waitForTimeout(500);
         assert.ok(await wide(p)<=0,`${name} ${dev}: no sideways scroll with a wide font`);
+        {const H=await p.evaluate(()=>innerHeight),m=await box(p,'main');assert.ok(m.top<=H*0.6,`${name} ${dev}: dashboard in the upper part with a wide font (top ${Math.round(m.top)} of ${H})`);}
         {const W=await p.evaluate(()=>innerWidth);for(const q of ['#auto','#opts>summary']){const b=await box(p,q);assert.ok(b.left>=0&&b.right<=W+1,`${name} ${dev}: ${q} on screen with a wide font (${Math.round(b.left)}..${Math.round(b.right)} of ${W})`);}}
         await p.click('#opts>summary');await p.waitForTimeout(300);assert.ok(await wide(p)<=0,`${name} ${dev}: no sideways scroll with a wide font, Więcej open`);
         await ctx.close();}
