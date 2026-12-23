@@ -28,8 +28,6 @@ import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
 import {themed,lookLight,PASTEL_PAGES} from "../lib/pastel.mjs";
-import {assistantPage} from "../lib/assistant-page.mjs";
-const ASSISTANT_PAGE=assistantPage(NAV_WORKER);
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -900,11 +898,12 @@ async function handle(request,env){
     return new Response(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
-  // "Komunikator AI" (lib/assistant-page.mjs): a rule-based guide to the show around a living sphere; no API, nothing sent.
+  // One communicator (2026-12-22): "Komunikator AI" is now the guide on Start, which answers questions and tells the
+  // case. Old links (/komunikator?pytanie=…, the "Zapytaj AI" buttons) land there with the question asked.
   if(u.pathname==="/komunikator"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(lookLight("ai",ASSISTANT_PAGE),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
-      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+    const q=(u.searchParams.get("pytanie")||"").slice(0,300);
+    return new Response(null,{status:302,headers:{...headers,"Location":"/start"+(q?"?pytanie="+encodeURIComponent(q):"")+"#przewodnik"}});
   }
   // The step-by-step pathway (lib/pathway-page.mjs): the decision tree behind the variants; computed in the page, no API.
   if(u.pathname==="/sciezka"){
@@ -1316,7 +1315,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
 </section>
 </div></div>
-<a class="aiask" id="aiAsk" href="/komunikator?pytanie=Kto%20dostaje%20alarm%20i%20w%20jakiej%20kolejno%C5%9Bci%3F"><i aria-hidden="true"></i><span><b>Zapytaj Komunikator AI</b><small>„Kto dostaje alarm i w jakiej kolejności?” · bez dawek, niczego nie wysyła</small></span></a>
+<a class="aiask" id="aiAsk" href="/komunikator?pytanie=Kto%20dostaje%20alarm%20i%20w%20jakiej%20kolejno%C5%9Bci%3F"><i aria-hidden="true"></i><span><b>Zapytaj Przewodnika AI</b><small>„Kto dostaje alarm i w jakiej kolejności?” · bez dawek, niczego nie wysyła</small></span></a>
 <details class="tools" id="toolsBox"><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>
 <section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK</p><h2>Obliczenia przy cukrzycy</h2>
 <p class="sub">Wynik opisuje stan lub posiłek. Aplikacja nie podaje dawek insuliny ani leków.</p>

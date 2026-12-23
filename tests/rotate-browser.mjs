@@ -27,13 +27,15 @@ const markUnderBar=()=>{
     const e=document.elementFromPoint(innerWidth/2,y);let low=0,pick=null;
     for(let a=e;a&&a!==document.body;a=a.parentElement){const p=getComputedStyle(a).position;if(p==='sticky'||p==='fixed'){low=Math.max(low,a.getBoundingClientRect().bottom);pick=null;}
       else if(!pick&&a.getBoundingClientRect().height<innerHeight*.8&&(a.textContent||'').trim())pick=a;}
-    if(pick){document.querySelectorAll('[data-rot]').forEach(x=>x.removeAttribute('data-rot'));pick.setAttribute('data-rot','1');return (pick.textContent||'').trim().slice(0,50);}
+    if(pick){document.querySelectorAll('[data-rot]').forEach(x=>x.removeAttribute('data-rot'));pick.setAttribute('data-rot','1');window.__rotText=(pick.textContent||'').trim().slice(0,50);return window.__rotText;}
     if(!low||low>innerHeight-30)break;y=low+12;
   }
   return null;
 };
 /** Is the marked block on screen below the top bar? */
-const markOnScreen=()=>{const e=document.querySelector('[data-rot]');if(!e)return 'zgubiony';const r=e.getBoundingClientRect(),nav=document.querySelector('.gcn'),top=nav?nav.getBoundingClientRect().bottom:0;
+// A page that redraws a list (the technical view's steps) replaces the marked element: then the smallest element with
+// the same text stands in for it.
+const markOnScreen=()=>{let e=document.querySelector('[data-rot]');if(!e){const t=window.__rotText;e=[...document.querySelectorAll('body *')].filter(x=>(x.textContent||'').trim().startsWith(t)&&x.getBoundingClientRect().height>0).sort((a,b)=>a.getBoundingClientRect().height-b.getBoundingClientRect().height)[0];}if(!e)return 'zgubiony';const r=e.getBoundingClientRect(),nav=document.querySelector('.gcn'),top=nav?nav.getBoundingClientRect().bottom:0;
   return r.bottom>top+4&&r.top<innerHeight-4?'ok':'poza ekranem: '+Math.round(r.top)+'..'+Math.round(r.bottom)+' przy oknie '+innerHeight;};
 
 async function turn(p,size){await p.setViewportSize(size);await p.waitForTimeout(1900);}
@@ -57,7 +59,7 @@ for(const engine of wanted){
         const what=await p.evaluate(markUnderBar);
         if(!what)continue;
         // On a miss, also what the page's place keeper last did (lib/site-nav.mjs), to see why from the CI log.
-        const why=()=>p.evaluate(()=>JSON.stringify({last:window.__gckLast,stop:window.__gckStop,y:Math.round(scrollY),h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
+        const why=()=>p.evaluate(()=>JSON.stringify({mark:(e=>e?e.tagName+'.'+e.className+' '+getComputedStyle(e).display+' '+Math.round(e.getBoundingClientRect().top)+'..'+Math.round(e.getBoundingClientRect().bottom):null)(document.querySelector('[data-rot]')),last:window.__gckLast,stop:window.__gckStop,y:Math.round(scrollY),h:document.documentElement.scrollHeight,vw:innerWidth,vh:innerHeight}));
         await turn(p,FLAT);assert.equal(await p.evaluate(markOnScreen),'ok',engine+' '+path+' '+f+': lying, still "'+what+'" '+await why());
         await turn(p,UP);assert.equal(await p.evaluate(markOnScreen),'ok',engine+' '+path+' '+f+': upright again, still "'+what+'" '+await why());
       }
@@ -99,7 +101,7 @@ for(const engine of wanted){
       assert.ok(cover<FLAT.height*.4,engine+': lying, the panel does not cover the screen ('+Math.round(cover)+' of '+FLAT.height+')');
       await turn(p,UP);await p.evaluate(()=>scrollTo(0,900));await p.waitForTimeout(400);assert.ok((await panel()).belowBar,engine+': upright, the pinned panel sits below the top bar');await p.close();}
     // 6. Every main page: no sideways scroll lying, and no script errors from turning.
-    for(const path of ['/start','/pulpit','/','/przychodnia-sor','/sfera','/komunikator','/logowanie','/razem']){
+    for(const path of ['/start','/pulpit','/','/przychodnia-sor','/sfera','/logowanie','/razem']){
       const {p}=await open(path);await turn(p,FLAT);
       const over=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert.ok(over<=2,engine+' '+path+': no sideways scroll lying ('+over+' px)');await turn(p,UP);await p.close();

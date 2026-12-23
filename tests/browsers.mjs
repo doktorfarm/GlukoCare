@@ -525,7 +525,8 @@ const SCENARIOS={
     const p=watch(await desk.newPage(),'przychodnia-sor');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
     await p.click('#navMore summary');await p.click('#navTech');await p.waitForURL(/przychodnia-sor\.html$/);
     await p.click('#auto');
-    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:120000});
+    // In real time the show holds each stage explanation until it can be read (lib/read-time.mjs), so the run is longer.
+    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('who').textContent),null,{timeout:240000});
     assert.match(await p.textContent('#log'),/Nadzór przekazał zadanie „Wizyta kontrolna”/,'the autopilot shows an escalation');
     assert.match(await p.textContent('#sDet'),/Rozpoznanie systemu/,'the run starts from the sensor detection');
     assert.match(await p.textContent('#rNear'),/Glukagon na miejscu \(Szkoła\) jest przeterminowany\. Najbliższy ważny glukagon: glukagon w torbie zespołu/,'the expired school kit is never offered');
@@ -660,14 +661,14 @@ const SCENARIOS={
       assert.ok(r.tap>=44,where+': "Menu" is a full tap target');return r;};
     for(const width of [320,390]){
       const c=await ctx.browser().newContext({viewport:{width,height:740},hasTouch:true});const p=watch(await c.newPage(),'pasek '+width);
-      for(const u of ['/start','/pulpit','/komunikator','/','/sciezka','/logowanie'])
+      for(const u of ['/start','/pulpit','/','/sciezka','/logowanie'])
         {await p.goto(base+u);await bar(p,u+' @'+width);}
       await p.goto(base+'/start');
-      for(const id of ['#navHome','#navShow','#navAi','#navLogin'])assert.equal(await p.isVisible(id),false,id+' moves into the menu on a phone');
+      for(const id of ['#navHome','#navShow','#navPhone','#navLogin'])assert.equal(await p.isVisible(id),false,id+' moves into the menu on a phone');
       assert.equal(await p.isVisible('#navEnter'),true,'the main button stays in the bar');
       await p.click('#navMore summary');assert.equal(await p.isVisible('#navTech'),true);
       assert.equal(await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).isVisible(),true,'Zaloguj is in the phone menu');
-      assert.equal(await p.locator('.gcn-mob a[aria-current="page"]').textContent(),'Start','the menu marks the page');
+      assert.equal(await p.locator('.gcn-mob a[aria-current="page"] b').textContent(),'Start','the menu marks the page');
       const box=await p.locator('.gcn-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.y+box.height<=740+1,'the menu fits the screen');
       await p.keyboard.press('Escape');assert.equal(await p.isVisible('#navTech'),false,'Escape closes the menu');
       assert.equal(await p.evaluate(()=>document.activeElement===document.querySelector('#navMore summary')),true,'focus goes back to "Menu"');
@@ -679,7 +680,7 @@ const SCENARIOS={
     const d=await ctx.browser().newContext({viewport:{width:1366,height:800}});const q=watch(await d.newPage(),'pasek laptop');
     for(const u of ['/start','/pulpit','/przychodnia-sor'])await (async()=>{await q.goto(base+u);await bar(q,u+' laptop');})();
     await q.goto(base+'/start');
-    for(const id of ['#navHome','#navShow','#navAi','#navLogin','#navEnter'])assert.equal(await q.isVisible(id),true,id+' in the bar on a laptop');
+    for(const id of ['#navHome','#navShow','#navPhone','#navLogin','#navEnter'])assert.equal(await q.isVisible(id),true,id+' in the bar on a laptop');
     await q.keyboard.press('Tab');for(let i=0;i<8&&!(await q.evaluate(()=>document.activeElement?.matches('#navMore summary')));i++)await q.keyboard.press('Tab');
     await q.keyboard.press('Enter');assert.equal(await q.isVisible('#navGdansk'),true,'the menu opens from the keyboard');
     assert.equal(await q.isVisible('.gcn-mob'),false,'no copies of the bar links on a laptop');
@@ -692,7 +693,7 @@ const SCENARIOS={
   // with violet text on an iPhone) and no text reads below 3.2:1 against the solid background behind it.
   async 'ciemny wygląd: bez jasnych kart, czytelny tekst na telefonie'({ctx,watch,base}){
     const c=await ctx.browser().newContext({viewport:{width:390,height:844}});const p=watch(await c.newPage(),'ciemny wygląd');
-    for(const u of ['/start','/pulpit','/','/?widok=opiekun','/przychodnia-sor','/glukagon','/gdansk','/sciezka','/sfera','/komunikator','/logowanie']){
+    for(const u of ['/start','/pulpit','/','/?widok=opiekun','/przychodnia-sor','/glukagon','/gdansk','/sciezka','/sfera','/logowanie']){
       await p.goto(base+u);await p.waitForTimeout(400);await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
       const bad=await p.evaluate(()=>{const parse=c=>(c.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},out=[];
         for(const el of document.querySelectorAll('body *')){if(el.closest('svg,canvas,.gcn'))continue;const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')continue;const rc=el.getBoundingClientRect();if(rc.width<20||rc.height<10)continue;

@@ -1,12 +1,12 @@
-// "Komunikator AI" (lib/assistant.mjs, lib/assistant-page.mjs): answers about the show, never a dose, never sends,
-// alarm only for a real emergency; the page is light by itself, carries the logic and links to real pages; every page's
-// bar leads to it; the site-wide motion layer stays switchable off and under the content.
+// The answers of the one communicator (lib/assistant.mjs): about the show, never a dose, never sends, alarm only for a
+// real emergency. Since 2026-12-22 ("może powinien być jeden… do opowiadania") they live in the guide on Start, which
+// also tells the case; /komunikator and every "Zapytaj AI" lead there with the question. The site-wide motion layer
+// stays switchable off and under the content.
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import worker from '../worker/index.js';
 import {answer,answerFor,ASSISTANT_KB,ASSISTANT_CHIPS,ASSISTANT_TOPICS,ASSISTANT_GUARDS} from '../lib/assistant.mjs';
-import {assistantPage,ASSISTANT_SCRIPT_MARK} from '../lib/assistant-page.mjs';
-import {lookLight,darkFromLight,DARK_PAGES} from '../lib/pastel.mjs';
+import {guideLinks} from '../lib/landing.mjs';
 import {NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import {pastelPage,PASTEL_BASE} from '../lib/pastel.mjs';
 
@@ -51,34 +51,27 @@ assert.match(ASSISTANT_TOPICS.find(t=>t.id==='stale').text,/utrata serwera to co
 const copy=new Function('return '+answerFor.toString())();
 for(const q of [...ASSISTANT_CHIPS,'Ile insuliny?','nieprzytomny','xyz'])assert.deepEqual(copy(q,ASSISTANT_KB),answer(q),q);
 
-// 5. The page: light by itself (pastel leaves it), logic inside, links only to real pages, nothing sent.
-for(const [p,name] of [[NAV_WORKER,'worker'],[NAV_PAGES,'pages']]){
-  const html=assistantPage(p);
-  assert.ok(!html.includes('color-scheme:dark'),'light by itself');
-  assert.equal(pastelPage(html),html,'pastel leaves the page as it is');
-  assert.ok(html.includes(ASSISTANT_SCRIPT_MARK));
-  assert.ok(html.includes('id="navAi" href="'+p.ai+'" aria-current="page"'),name+': bar marks the page');
-  assert.doesNotMatch(html,/fetch\(|XMLHttpRequest|sendBeacon|localStorage|WebSocket/,'sends and keeps nothing');
-  assert.match(html,/bez modelu językowego/);assert.match(html,/dzwoń 112/);
-  const links=JSON.parse(html.match(/var LINKS=(\{.*?\});/)[1]);
-  for(const t of all)for(const l of t.links)assert.ok(links[l.to],name+': link '+l.to+' of '+t.id);
-  assert.equal(links.step,p.show+'&tempo=krok');
-  assert.match(html,/prefers-reduced-motion:reduce/);
-}
+// 5. One communicator: the guide on Start carries the answers and the voice, links only to real pages, sends nothing.
+const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'assistant-test'}}),{});return r;};
+const start=await (await get('/start')).text();
+assert.ok(start.includes('var answerFor='),'the guide answers with the same rules');assert.ok(start.includes('id="sndOn"'),'voice and sound in the guide');
+assert.match(start,/searchParams\.get\("pytanie"\)/,'a question from an old link is asked');
+const guideJs=start.slice(start.indexOf('/* guide */'),start.indexOf('window.__guide'));
+assert.doesNotMatch(guideJs,/fetch\(|XMLHttpRequest|sendBeacon|localStorage|WebSocket/,'sends and keeps nothing');
+const links=guideLinks(NAV_WORKER);for(const t of all)for(const l of t.links)assert.ok(links[l.to],'link '+l.to+' of '+t.id);
 
-// 6. The worker serves it with a strict CSP; every page's bar links to it; the static build writes it.
-const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'assistant-test'}}),{});assert.equal(r.status,200,path);return r;};
-const r=await get('/komunikator');
-assert.match(r.headers.get('Content-Security-Policy'),/default-src 'none'/);
-assert.doesNotMatch(r.headers.get('Content-Security-Policy'),/connect-src/,'the page may not call anything');
-assert.equal(await r.text(),lookLight('ai',assistantPage(NAV_WORKER)));
+// 6. Old addresses land in the guide with their question; the bar on every page leads to it; the static build too.
+const r=await get('/komunikator?pytanie='+encodeURIComponent('Kto prowadzi sprawę?'));
+assert.equal(r.status,302);assert.equal(r.headers.get('Location'),'/start?pytanie='+encodeURIComponent('Kto prowadzi sprawę?')+'#przewodnik');
+assert.equal((await get('/komunikator')).headers.get('Location'),'/start#przewodnik');
+assert.equal((await get('/komunikator?pytanie='+'x'.repeat(500))).headers.get('Location').length,'/start?pytanie=#przewodnik'.length+300,'question cut to 300 characters');
 for(const path of ['/start','/pulpit','/','/razem','/glukagon','/sciezka','/przychodnia-sor'])
-  assert.ok((await (await get(path)).text()).includes('id="navAi" href="/komunikator"'),'bar on '+path+' leads to the guide');
+  assert.ok((await (await get(path)).text()).includes('id="navAi" href="/start#przewodnik"'),'bar on '+path+' leads to the guide');
 const dist=new URL('../hosted/dist/',import.meta.url);
 if(existsSync(new URL('komunikator.html',dist))){
-  assert.equal(readFileSync(new URL('komunikator.html',dist),'utf8'),darkFromLight(assistantPage(NAV_PAGES),DARK_PAGES.ai));
+  assert.match(readFileSync(new URL('komunikator.html',dist),'utf8'),/location\.replace\("\.\/"\+location\.search\+"#przewodnik"\)/);
   for(const f of ['index.html','pulpit.html','telefon.html','glukagon.html','sciezka.html'])
-    assert.ok(readFileSync(new URL(f,dist),'utf8').includes('id="navAi" href="komunikator.html"'),f);
+    assert.ok(readFileSync(new URL(f,dist),'utf8').includes('id="navAi" href="./#przewodnik"'),f);
 }
 
 // 7. Site-wide motion: layers under the content and without clicks, transform/opacity only, off for reduced motion.
@@ -88,4 +81,4 @@ assert.match(PASTEL_BASE,/animation:gcRise [^;]*backwards/,'card entry leaves no
 assert.match(PASTEL_BASE,/@keyframes gcRise\{from\{opacity:0\}\}/,'card entry only fades: layout stands still (presenter columns measured in the first frames)');
 for(const k of PASTEL_BASE.matchAll(/@keyframes \w+\{(.*?)\}\}/g))assert.doesNotMatch(k[1],/(width|height|top|left|margin|padding):/,'keyframes animate only cheap properties');
 
-console.log('PASS: komunikator: answers, no dose, emergency → 112 and nothing sent, page light and self-contained, bar link everywhere, motion switchable');
+console.log('PASS: one communicator: answers, no dose, emergency → 112 and nothing sent, carried by the guide on Start with voice, old /komunikator links land there with their question, bar link everywhere, motion switchable');

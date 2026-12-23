@@ -352,7 +352,9 @@ assert.ok(!/href="\//.test(siteNav(NAV_PAGES,'show')),'the static copy only uses
 for(const h of Object.keys(NAV_WORKER)){const n=siteNav(NAV_WORKER,/** @type {any} */(h)),ids=[...n.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);
  assert.equal(new Set(ids).size,ids.length,h+': ids unique');assert.doesNotMatch(n.match(/<div class="gcn-mob">[\s\S]*?<\/div>/)[0],/ id=/,h+': copies without ids');
  assert.equal(n.includes('<script data-gcn>'),h!=='all',h+': closing script');}
-for(const id of ['navTech','navPhone','navAll','navPath','navCity','navGdansk','navSphere']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
+{const n=siteNav(NAV_WORKER,'show'),m=n.indexOf('class="gcn-menu"');for(const id of ['navHome','navShow','navPhone'])assert.ok(n.indexOf('id="'+id+'"')<m,id+': one of the three main places in the bar');
+ assert.deepEqual([...n.slice(m).matchAll(/class="gcn-h">([^<]+)</g)].map(x=>x[1]),['Glukagon w mieście','Szczegóły'],'the menu: two groups');}
+for(const id of ['navTech','navAi','navAll','navPath','navCity','navGdansk','navSphere']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
 assert.ok(main.includes(siteNav(NAV_WORKER,'phone')),'the phone app carries the bar');assert.ok(html.includes(siteNav(NAV_WORKER,'tech')),'the technical view carries the bar');
 assert.doesNotMatch(main,/id="twoSystems"|id="landing"|id="pulpity"|href="\/jak-to-dziala"/,'the main page no longer lists the pages itself');
 assert.doesNotMatch(html,/jak-to-dziala|id="back"/,'no link from the technical view to the old story');
@@ -387,7 +389,7 @@ assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: th
 // AI in view on every role screen (2026-12-22, "a gdzie AI"): the SOR summary marked AI stays unfolded; each role has a
 // link to the Komunikator AI with its own question, and that question gets a topic answer, not the fallback.
 {assert.match(deskHtml,/<span class="aitag">AI<\/span>Podsumowanie sprawy dla SOR/);
- const asks=[...deskHtml.matchAll(/<a class="aiq" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
+ const asks=[...deskHtml.matchAll(/<a class="aiq" target="_top" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
  assert.equal(asks.length,4,'poradnia, SOR, ZRM and patient each ask the assistant');
  const {answerFor,ASSISTANT_KB}=await import('../lib/assistant.mjs');
  assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm','stale'],'each role question has its own answer');
