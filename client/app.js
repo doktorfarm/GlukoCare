@@ -106,10 +106,40 @@ function controls(){
  const cut=el("serverLoss");cut.hidden=!outage()&&(!online||!p||p==="idle");cut.disabled=busy&&!outage();
  cut.textContent=outage()?"Przywróć połączenie z serwerem":"Symuluj brak serwera ("+SERVER_LOSS_MS/1000+" s)";
  const r=el("restart"); r.hidden=carer||!p||p==="idle";r.textContent=playing?"Uruchom tryb ręczny":"Uruchom od nowa";b.disabled=r.disabled=failed.disabled=busy||!online;
+ pilot(p,playing);
+}
+// The patient's own controls (lib/patient-trend.mjs): which way the fictional reading goes, and "Widzę alarm".
+// At idle a trend starts the manual run with it; during a manual run it changes the reading from the next sample on.
+/** @param {string|undefined} p @param {boolean} playing */
+function pilot(p,playing){
+ const card=el("pilotCard");card.hidden=carer;if(carer)return;
+ const canStart=p==="idle"||p==null,canSteer=!playing&&!!model?.steerable;
+ for(const [key] of TREND_KEYS){
+  const btn=el("trend-"+key);btn.disabled=busy||!online||!(canStart||canSteer);
+  const on=String(!canStart&&!playing&&model?.trend===key);
+  if(btn.getAttribute?.("aria-pressed")!==on)btn.setAttribute?.("aria-pressed",on);
+ }
+ el("pilotNote").textContent=!online?"Brak połączenia z serwerem. Kierunek zmienisz, gdy serwer wróci.":
+  playing?"Trwa gotowy scenariusz: kierunek jest w nim ustalony. „Uruchom tryb ręczny”, aby sterować odczytem.":
+  canStart?"Dotknij kierunku: symulacja ruszy, a opiekunowie A, B i dyżur zobaczą te same liczby. W trakcie możesz zmienić kierunek.":
+  canSteer?"Zmień kierunek w każdej chwili. Nowy kierunek obowiązuje od następnej próbki; próbki już wysłane zostają.":
+  model?.sensorLost!=null?"Czujnik odłączony: nie ma nowych odczytów, więc kierunku nie zmienisz. „Uruchom od nowa”, aby zacząć jeszcze raz.":
+  "Seria odczytów demo się skończyła. „Uruchom od nowa”, aby wybrać kierunek jeszcze raz.";
+ const open=!playing&&model?.received!=null&&p!=="contacted"&&model?.deskPhase!=="confirmed"&&model?.safety?.closedAt==null;
+ const seen=el("patientSeen");seen.hidden=!open||model?.patientSeen!=null;seen.disabled=busy||!online;
+}
+const TREND_KEYS=/** @type {const} */ ([["fall_fast"],["fall_slow"],["steady"],["rise"]]);
+// The vertical scale: 110 at the top and 55 at the bottom (1.8 px per mg/dL) as long as the readings fit, wider when
+// the patient sends them higher or lower, so a rising line never leaves the chart.
+/** @param {number[]} vals */
+function scaleOf(vals){
+ const hi=Math.max(110,Math.ceil(Math.max(...vals,0)/10)*10),lo=Math.min(55,Math.floor(Math.min(...vals,999)));
+ return {hi,lo,k:99/(hi-lo)};
 }
 /** @param {number[]} vals @param {number} total */
 function makeTrend(vals,total){
- const pts=vals.map((y,i)=>/** @type {[number, number]} */ ([34+i*(352/Math.max(1,total-1)),19+(110-y)*1.8]));
+ const {hi,k}=scaleOf(vals);
+ const pts=vals.map((y,i)=>/** @type {[number, number]} */ ([34+i*(352/Math.max(1,total-1)),19+(hi-y)*k]));
  const delta=pts.slice(1).map((p,i)=>p[1]-pts[i][1]);
  const slope=pts.map((_,i)=>{
    if(i===0)return delta[0]??0;
@@ -125,6 +155,15 @@ function makeTrend(vals,total){
  const line=pts.length?"M"+pts[0].join(" ")+segments.map(s=>" C"+s.slice(1).map(p=>p.join(" ")).join(" ")).join(""):"";
  return {pts,segments,line};
 }
+/** Axis labels and the 70 mg/dL guide for the current scale. @param {number[]} vals @param {number} total @param {number} ms */
+function axes(vals,total,ms){
+ const {hi,lo,k}=scaleOf(vals),y=/** @param {number} g */ g=>19+(hi-g)*k;
+ const five=/** @param {number} n */ n=>Math.round(n/5)*5,mid=five((hi+lo+5)/2);
+ for(const [id,g] of /** @type {const} */ ([["yTop",hi],["yMid",mid],["yLow",five(lo+5)]])){el(id).textContent=String(g);el(id).setAttribute("y",String(Math.round(y(g)+4)));el(id).setAttribute("x",g>=100?"1":"8");}
+ const low=el("lowLine"),show=vals.length>0&&70<=hi&&70>=lo;low.setAttribute("visibility",show?"visible":"hidden");
+ if(show){low.setAttribute("y1",String(y(70)));low.setAttribute("y2",String(y(70)));}
+ const end=Math.round((total-1)*ms/1000);el("xEnd").textContent=(total===23?8:end)+" s";el("xMid").textContent=(total===23?4:Math.round(end/2))+" s";
+}
 /** @param {LiveState} v */
 function plot(v){
  const vals=v.samples;
@@ -134,6 +173,7 @@ function plot(v){
  if(frame!==null){cancelAnimationFrame(frame);frame=null;}
  if(activeRun!==v.run){activeRun=v.run;drawIndex=-1;}
  const {pts,segments,line}=makeTrend(vals,v.totalSamples||23);
+ axes(vals,v.totalSamples||23,v.sampleMs||400);
  const last=pts.at(-1),first=pts[0];
  el("history").setAttribute("d",line);
  el("trendFill").setAttribute("d",last?line+" L"+last[0]+" 132 L"+first[0]+" 132 Z":"");
@@ -196,7 +236,8 @@ function stages(v){
 function render(v){
  model=v;
  const variant=v.scenario||"";
- const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant].join(":");
+ const steady=v.phase==="monitoring"&&!variant&&v.alertAt==null&&v.trend!=null&&v.level?v.level.key:"";
+ const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant,steady].join(":");
  if(el("statusCard").dataset.copyKey!==copyKey){
    el("statusCard").dataset.copyKey=copyKey;el("statusCard").dataset.phase=v.phase;
    const [heading,detail]=copy[v.phase]||copy.idle;
@@ -206,6 +247,9 @@ function render(v){
    el("detail").textContent=v.phase==="backup"&&v.deliveryA==="failed"?"Kanał zgłosił błąd dostawy. W symulacji od razu próbujemy u B.":
      v.phase==="backup"&&v.deliveryA==="unknown"?"Nie wiemy, czy A otrzymał alert. System próbuje u B.":
      v.phase==="monitoring"&&v.sensorLost?"Brak nowej próbki z sensora. Czekamy, zanim uznamy odczyt za nieaktualny.":
+     steady==="high"||steady==="very_high"?"Wysoki odczyt demo. W tym pokazie alarm do opiekunów powstaje tylko przy niskim odczycie, więc nikt nie jest wzywany.":
+     steady==="in_range"?"Odczyt w zakresie. Alarm nie powstaje, opiekunowie widzą tylko bieżące liczby.":
+     steady==="low"||steady==="very_low"?"Odczyt poniżej 70 mg/dL. Jeśli zostanie niski przez 3 próbki, serwer zapisze alarm.":
      v.phase==="alert"&&v.deliveryA?"Trwa próba dostarczenia alertu. Odbiór nie jest jeszcze potwierdzony.":
      v.phase==="accepted"&&v.acceptedBy===role&&carer&&!variant?"Zapisz wynik próby kontaktu.":
      v.phase==="backup"&&v.failedA?"Opiekun A nie nawiązał kontaktu. Alert czeka teraz na B.":
@@ -224,6 +268,16 @@ function render(v){
    }
  }
  el("statusCard").dataset.desk=v.deskPhase||"";
+ const seenNode=el("patientSeenInfo");seenNode.hidden=!v.patientSeen;
+ if(v.patientSeen)seenNode.textContent=(role?"Pacjent potwierdził na telefonie, że widzi alarm":"Potwierdziłeś na telefonie, że widzisz alarm")+" ("+tz.format(v.patientSeen)+"). To nie jest kontakt z opiekunem i nie zamyka sprawy.";
+ const back=v.received!=null&&v.level?.key==="in_range"&&v.phase!=="contacted"&&v.deskPhase!=="confirmed"&&v.safety?.closedAt==null;
+ el("recoverNote").hidden=!back;
+ const arrow=el("arrow");arrow.hidden=!v.direction;if(v.direction){arrow.textContent=v.direction.arrow;arrow.setAttribute("title",v.direction.label);arrow.setAttribute("aria-label","Kierunek: "+v.direction.label);}
+ const level=el("level");level.hidden=!v.level;if(v.level){level.textContent=v.level.text;level.dataset.level=v.level.key;}
+ // The same reading inside the patient's controls, so the effect of a tap is seen without scrolling.
+ const now=el("pilotNow"),last=v.samples?.at(-1);now.hidden=last==null||carer;
+ if(last!=null)now.textContent="Teraz: "+last+" mg/dL"+(v.direction?" "+v.direction.arrow:"")+(v.level?" · "+v.level.text:"")+(v.sensorStale?" · ostatni dostępny odczyt":"");
+ now.dataset.level=v.level?.key??"";
  const loop=el("safety");loop.hidden=!v.safety;
  if(v.safety){loop.dataset.state=v.safety.closedAt!=null?"closed":"open";loop.textContent=v.safety.text;}
  const sm=v.summary,mNode=el("metrics");
@@ -344,29 +398,37 @@ function toggleServerLoss(){
  outageUntil=outage()?0:Date.now()+SERVER_LOSS_MS;nextPoll=0;
  if(outage())network(false);else{controls();sync();}
 }
-/** @param {string} [action] @param {string} [scenario] @returns {Promise<LiveState>} */
-async function request(action,scenario){
+/** @param {string} [action] @param {string} [scenario] @param {string} [trend] @returns {Promise<LiveState>} */
+async function request(action,scenario,trend){
  /** @type {RequestInit & {headers: Record<string, string>}} */
  const opts={cache:"no-store",signal:AbortSignal.timeout(4500),headers:{...viewHeader}};
- if(action){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify({run:model?.run??null,role,scenario});}
+ if(action){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify({run:model?.run??null,role,scenario,trend});}
  const res=await liveFetch("/api/"+(action||"state"),opts);
  if(outage())throw new TypeError("Symulowany brak serwera (demo)"); // an answer that lands after the cut is not shown
- if(res.status===409)return request();
+ if(res.status===409){if(action==="trend"||action==="patient-seen")throw Error("409T");return request();}
  if(!res.ok)throw Error(String(res.status));
  return res.json();
 }
 let polling=false;
-/** @param {string} [action] @param {string} [scenario] */
-async function sync(action,scenario){
+/** @param {string} [action] @param {string} [scenario] @param {string} [trend] */
+async function sync(action,scenario,trend){
  if(role==="R")return; // the researcher view never reads the live simulation
  if(action&&busy)return;
  if(action){busy=true;controls();}else{if(busy||polling)return;polling=true;}
- try{const v=await request(action,scenario);if(!action&&busy)return; if(!model || v.now>=model.now){lastServerAt=v.now;network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
- catch{if(action||!busy)network(false);}
+ try{const v=await request(action,scenario,trend);if(!action&&busy)return; if(!model || v.now>=model.now){lastServerAt=v.now;network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
+ catch(e){if(action&&e instanceof Error&&e.message==="409T")pilotMessage("Ten krok nie jest już dostępny: stan symulacji się zmienił.");else if(action||!busy)network(false);}
  finally{if(action){busy=false;controls();}else{polling=false;}}
 }
 el("primary").onclick=()=>sync(el("primary").dataset.action);
-el("restart").onclick=()=>sync("start");
+el("restart").onclick=()=>sync("start",undefined,model?.scenario?undefined:model?.trend??undefined);
+for(const [key] of TREND_KEYS)el("trend-"+key).onclick=()=>{
+ pilotMessage("");
+ const p=model?.phase;
+ return p==="idle"||p==null?sync("start",undefined,key):sync("trend",undefined,key);
+};
+el("patientSeen").onclick=()=>sync("patient-seen");
+/** @param {string} text */
+function pilotMessage(text){const m=el("pilotMsg");m.hidden=!text;m.textContent=text;}
 el("sensorLoss").onclick=()=>sync("sensor-loss");
 /** @param {ResearchAnswer} d */
 function showResearch(d){
