@@ -16,6 +16,10 @@ try{
   for(const [name,opts] of [['laptop',{viewport:{width:1280,height:820}}],['phone',{...devices['iPhone 13']}]]){
     const ctx=await browser.newContext(opts);const page=await ctx.newPage();
     page.on('pageerror',e=>errors.push(name+': '+e.message));
+    // What moved the page, printed when the chat head is lost (CI only lost it, 2026-12-23).
+    await page.addInitScript(()=>{const t0=Date.now(),log=window.__scrollLog=[];const w=(o,n,who)=>{const f=o[n];o[n]=function(...a){log.push((Date.now()-t0)+'ms '+n+' '+(who?who(this):'')+' '+JSON.stringify(a).slice(0,60)+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,90));return f.apply(this,a);};};
+      w(window,'scrollTo');w(Element.prototype,'scrollIntoView',e=>e.className||e.id);
+      addEventListener('scroll',()=>{if(log.length<200)log.push((Date.now()-t0)+'ms scroll y='+Math.round(scrollY));},{passive:true});});
     await page.goto(origin+'/komunikator?pytanie='+encodeURIComponent('Dlaczego ZRM nie jedzie?'));
     assert.match(page.url(),/\/start\?pytanie=.*#przewodnik$/,name+': old address leads to the guide');
     await page.locator('#gLog li.me',{hasText:'Dlaczego ZRM nie jedzie?'}).waitFor();
@@ -24,6 +28,7 @@ try{
     // The chat itself is on screen (not the frame below it), also after the page above has settled.
     await page.waitForTimeout(2800);
     const at=await page.evaluate(()=>{const h=document.querySelector('#przewodnik .ghead').getBoundingClientRect();return {top:Math.round(h.top),h:innerHeight};});
+    if(!(at.top>=0&&at.top<at.h*0.4))console.log(name+' scroll log:\n'+(await page.evaluate(()=>window.__scrollLog.join('\n')))+'\nkeep-place: '+JSON.stringify(await page.evaluate(()=>[window.__gckLast,window.__gckStop,innerWidth,innerHeight,document.documentElement.scrollHeight])));
     assert.ok(at.top>=0&&at.top<at.h*0.4,name+': the chat head is in view at the top, top='+at.top);
     await page.fill('#gQ','dziecko jest nieprzytomne');await page.press('#gQ','Enter');
     const alarm=page.locator('#gLog li.alarm').last();await alarm.waitFor();
