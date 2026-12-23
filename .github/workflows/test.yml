@@ -90,6 +90,8 @@ jobs:
       - run: node tests/read-time-browser.mjs
       - run: node tests/assistant-browser.mjs
       - run: node tests/guide-browser.mjs
+      # Pause pressed while the dashboard reads the server holds the case (tests/desk-pause-browser.mjs).
+      - run: node tests/desk-pause-browser.mjs
       - run: node tests/screens-browser.mjs
       - run: node tests/alert-sound-browser.mjs
 
