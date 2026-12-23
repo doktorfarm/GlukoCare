@@ -16,7 +16,7 @@ Spis:
 
 | Parametr | Wartość | Znaczenie |
 |---|---|---|
-| `DELAY` | 6,4 s | od startu symulacji do zapisania alertu na serwerze |
+| `DELAY` | 6,4 s | od startu symulacji do zapisania alertu na serwerze (stała seria odczytów; gdy pacjent sam wybiera kierunek odczytu, alert powstaje przy trzeciej z rzędu próbce poniżej 70 mg/dL albo wcale, `lib/patient-trend.mjs`) |
 | `DEMO_WINDOW` | 10 s | czas na przejęcie alertu przez wskazanego opiekuna (najpierw A, potem B) |
 | `FAMILY_CONTACT_WINDOW` | 12 s | czas od przejęcia do zapisania wyniku kontaktu przez opiekuna |
 | `DESK_WINDOW` | 20 s | czas dyżuru na każdy krok: przejęcie, próbę kontaktu, wynik |
@@ -201,6 +201,8 @@ flowchart LR
         UC2(["Uruchom symulację: /api/start"])
         UC3(["Podgląd FHIR z odczytami"])
         UC4(["Symuluj utratę sensora: /api/sensor-loss"])
+        UC22(["Zmień kierunek odczytu: /api/trend"])
+        UC23(["Widzę alarm (pacjent): /api/patient-seen"])
         UC5(["Przejmij alert: /api/accept"])
         UC6(["Potwierdź kontakt: /api/contact"])
         UC7(["Zapisz brak kontaktu: /api/failed-contact"])
@@ -228,7 +230,7 @@ flowchart LR
         UC20(["Pokaz odpowiedzi dyspozytora: /api/zrm/dispatcher-accept"])
     end
 
-    P --- UC1 & UC2 & UC3 & UC4
+    P --- UC1 & UC2 & UC3 & UC4 & UC22 & UC23
     A --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     B --- UC1 & UC2 & UC3 & UC5 & UC6 & UC7
     D --- UC1 & UC2 & UC3 & UC8 & UC9 & UC10
