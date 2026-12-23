@@ -59,6 +59,11 @@ jobs:
       - run: node tests/guide-phone-browser.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
+      # The show dashboard on iPhone upright and sideways: controls leave room for the dashboard, the step window
+      # leaves the site bar free (tests/desk-phone-browser.mjs).
+      - run: node tests/desk-phone-browser.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
 
   popups:
     # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
@@ -85,6 +90,8 @@ jobs:
       - run: node tests/read-time-browser.mjs
       - run: node tests/assistant-browser.mjs
       - run: node tests/guide-browser.mjs
+      # Pause pressed while the dashboard reads the server holds the case (tests/desk-pause-browser.mjs).
+      - run: node tests/desk-pause-browser.mjs
       - run: node tests/screens-browser.mjs
       - run: node tests/alert-sound-browser.mjs
 
