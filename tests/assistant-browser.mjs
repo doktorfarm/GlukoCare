@@ -21,6 +21,10 @@ try{
     await page.locator('#gLog li.me',{hasText:'Dlaczego ZRM nie jedzie?'}).waitFor();
     assert.ok(await page.locator('#gLog li.ai').count()>=2,name+': the question is answered');
     assert.ok(await page.locator('#gQ').isVisible(),name+': the question box is in view');
+    // The chat itself is on screen (not the frame below it), also after the page above has settled.
+    await page.waitForTimeout(2800);
+    const at=await page.evaluate(()=>{const h=document.querySelector('#przewodnik .ghead').getBoundingClientRect();return {top:Math.round(h.top),h:innerHeight};});
+    assert.ok(at.top>=0&&at.top<at.h*0.4,name+': the chat head is in view at the top, top='+at.top);
     await page.fill('#gQ','dziecko jest nieprzytomne');await page.press('#gQ','Enter');
     const alarm=page.locator('#gLog li.alarm').last();await alarm.waitFor();
     assert.match(await alarm.textContent(),/112/,name+': emergency says 112');
@@ -38,7 +42,8 @@ try{
   await page.locator('#navMore summary').click();
   const ai=page.locator('#navAi');assert.ok(await ai.isVisible(),'Przewodnik AI in the menu');
   assert.equal(await ai.getAttribute('href'),'/start#przewodnik');
-  await ai.click();await page.waitForURL(/\/start#przewodnik$/);
+  await ai.click();await page.waitForURL(/\/start#przewodnik$/);await page.waitForTimeout(2800);
+  {const t=await page.evaluate(()=>Math.round(document.querySelector('#przewodnik .ghead').getBoundingClientRect().top));assert.ok(t>=0&&t<400,'menu → chat head in view, top='+t);}
   await page.locator('#gLog li.ai').first().waitFor();
   await ctx.close();
 }finally{await browser.close();server.kill();}
