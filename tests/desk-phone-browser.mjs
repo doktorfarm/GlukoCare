@@ -64,6 +64,8 @@ try{
       const ctx=await browser.newContext({...devices['iPhone SE'],reducedMotion:'reduce'});const p=await ctx.newPage();
       await p.goto(origin+'/przychodnia-sor');await p.waitForTimeout(800);
       assert.ok(await wide(p)<=0,`${name} iPhone SE: technical view without sideways scroll`);
+      await p.addStyleTag({content:'*{font-family:"DejaVu Sans",Verdana,sans-serif!important;letter-spacing:.1em!important}'});await p.waitForTimeout(300);
+      assert.ok(await wide(p)<=0,`${name} iPhone SE: technical view without sideways scroll with a wide font (stage dots)`);
       await ctx.close();
     }finally{await browser.close();}}
 }finally{server.kill();}
