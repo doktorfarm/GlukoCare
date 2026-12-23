@@ -154,4 +154,5 @@ jobs:
       - run: node tests/assistant.mjs
       - run: node tests/guide.mjs
       - run: node tests/sphere.mjs
+      - run: node tests/patient-trend.mjs
       - run: node hosted/build.mjs

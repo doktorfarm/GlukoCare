@@ -28,6 +28,7 @@ import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
 import {themed,lookLight,PASTEL_PAGES} from "../lib/pastel.mjs";
+import {isTrend,parseLog,writeLog,seriesOf,alertIndex,directionOf,levelOf,TREND_SAMPLES,MAX_STEPS} from "../lib/patient-trend.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -170,15 +171,29 @@ function stateOf(row,now){
   if(safety)state.safety={...safety,text:safetyLine(safety)};
   return state;
 }
+// When the server raises the alert of a manual run, in ms after its start: the fixed trace keeps DELAY; a run the
+// patient steers raises it at the ALERT_RUN-th low sample in a row, or never when the reading stays at or above low.
+/** @param {DemoRow} row @returns {number|null} */
+function alertOffset(row){
+  const steps=parseLog(row.trend_log);
+  if(!steps.length)return DELAY;
+  const i=alertIndex(seriesOf(steps,values),DEFINITIONS.thresholds["mg/dL"].low);
+  return i===null?null:i*interval;
+}
 /** @param {DemoRow|null} row @param {number} now @returns {LiveState} */
 function caseState(row,now){
   if(!row) return {phase:"idle",samples:[],sampleMs:interval,totalSamples:values.length,now};
   // A manual alert is raised by the server at started+DELAY whether or not anyone reads the state then (the sensor can
   // only be lost before that moment), so every later phase counts from it even if nobody had a tab open.
-  if(row.scenario==="manual"&&row.received===null&&row.sensor_lost==null&&now>=row.started+DELAY)row={...row,received:row.started+DELAY};
+  const offset=alertOffset(row);
+  if(row.scenario==="manual"&&row.received===null&&row.sensor_lost==null&&offset!=null&&now>=row.started+offset)row={...row,received:row.started+offset};
   const lostIndex=row.sensor_lost==null?values.length-1:Math.floor((row.sensor_lost-row.started)/interval);
   const since=Math.max(0,now-row.started), index=Math.min(values.length-1,lostIndex,Math.floor(since/interval));
   if(Object.hasOwn(catalog,row.scenario))return scripted(row,now,since,index);
+  // The manual run: the fixed trace, or the series the patient steers (lib/patient-trend.mjs).
+  const series=seriesOf(parseLog(row.trend_log),values);
+  const sIndex=Math.min(series.length-1,row.sensor_lost==null?series.length-1:Math.floor((row.sensor_lost-row.started)/interval),Math.floor(since/interval));
+  const samples=series.slice(0,sIndex+1),g=DEFINITIONS.thresholds["mg/dL"],steps=parseLog(row.trend_log);
   const backupStarts=row.received===null?null:(row.failed_a??row.timed_a??(row.received+DEMO_WINDOW));
   const acceptedBy=row.accepted===null?null:(row.accepted_by||"A");
   const target=backupStarts===null||acceptedBy||row.failed_b!==null?null:
@@ -200,8 +215,10 @@ function caseState(row,now){
     deskDeadline,safetyConfirmed:row.safety_confirmed??null,safetyBy:row.safety_by??null,
     timedA:row.timed_a,timedB:row.timed_b,familySeconds:familyDeadline===null?null:Math.max(0,Math.ceil((familyDeadline-now)/1000)),
     deskSeconds:/** @type {(string|null)[]} */ (["waiting","owned","attempted"]).includes(deskPhase)?Math.max(0,Math.ceil((deskDeadline-now)/1000)):null,
-    run:row.run,now,started:row.started,sampleObservedAt:row.started+index*interval,samples:values.slice(0,index+1),sampleMs:interval,totalSamples:values.length,
-    alertAt:row.received===null?null:row.started+DELAY,received:row.received,
+    run:row.run,now,started:row.started,sampleObservedAt:row.started+sIndex*interval,samples,sampleMs:interval,totalSamples:series.length,
+    direction:directionOf(samples),level:levelOf(samples.at(-1),g),trend:steps.at(-1)?.trend??null,trendSteps:steps.length,
+    steerable:row.sensor_lost==null&&sIndex<series.length-1&&steps.length<MAX_STEPS,patientSeen:row.patient_seen??null,
+    alertAt:row.received===null?null:row.started+/** @type {number} */ (offset),received:row.received,
     accepted:row.accepted,contacted:row.contacted,acceptedBy,phase,target,backupAt,failedA:row.failed_a,firstAccepted:row.failed_a_accepted,failedB:row.failed_b,
     secondsLeft:target?Math.max(0,Math.ceil((/** @type {number} */ (backupStarts)+(target==="A"?0:DEMO_WINDOW)-now)/1000)):null
   };
@@ -989,11 +1006,12 @@ async function handle(request,env){
   if(u.pathname==="/api/state" && request.method==="GET"){
     const no=denied(view,"live");if(no)return no;
     let row=await advanced();
-    if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && now>=row.started+DELAY){
+    const offset=row?alertOffset(row):null;
+    if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && offset!=null && now>=row.started+offset){
       // The alert is stored with the time the server raised it, not the time someone first looked: with every tab
       // closed the escalation still runs from that moment (see caseState).
       await db.prepare("UPDATE demo SET received=? WHERE owner=? AND run=? AND received IS NULL AND sensor_lost IS NULL")
-        .bind(row.started+DELAY,owner,row.run).run();
+        .bind(row.started+offset,owner,row.run).run();
       row=await get();
     }
     return json(response(row,now));
@@ -1037,7 +1055,7 @@ async function handle(request,env){
       contentType:args.format==="csv"?"text/csv; charset=utf-8":"application/fhir+json; charset=utf-8",body,...auditView(await researchRow(db,owner))});
   }
   const action=/** @type {string} */ (u.pathname.split("/").pop());
-  if(u.pathname!=="/api/"+action || !["start","sensor-loss","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail","safety-confirm"].includes(action))return error("Brak takiego adresu.",404);
+  if(u.pathname!=="/api/"+action || !["start","sensor-loss","trend","patient-seen","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail","safety-confirm"].includes(action))return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
     return error("Niedozwolone źródło żądania.",403);
@@ -1052,8 +1070,11 @@ async function handle(request,env){
     const run=crypto.randomUUID();
     const scenario=args?.scenario??"manual";
     if(typeof scenario!=="string"||(scenario!=="manual"&&!Object.hasOwn(catalog,scenario)))return error("Nieznany scenariusz demo.",400);
-    await db.prepare("INSERT INTO demo(owner,run,started,scenario) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL")
-      .bind(owner,run,now,scenario).run();
+    // The patient may say at the start which way the fictional reading goes; only the patient's own manual run.
+    const trend=args?.trend??null;
+    if(trend!==null&&(!isTrend(trend)||scenario!=="manual"||view!=="P"))return error("Kierunek odczytu wybiera widok pacjenta w trybie ręcznym.",400);
+    await db.prepare("INSERT INTO demo(owner,run,started,scenario,trend_log) VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,trend_log=excluded.trend_log,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL,patient_seen=NULL")
+      .bind(owner,run,now,scenario,trend===null?null:writeLog([{trend,at:0}])).run();
   } else {
     if(typeof args?.run!=="string" || !/^[0-9a-f-]{36}$/.test(args.run)) return error("Brak identyfikatora symulacji.",400);
     const role=args.role;
@@ -1062,8 +1083,32 @@ async function handle(request,env){
     let updated;
     if(action==="sensor-loss"){
       if(role!=null)return error("Utratę sensora symuluje widok pacjenta.",403);
+      // Before the alert only; a run that never raises one may lose its sensor until the series ends.
+      const offset=alertOffset(row)??(seriesOf(parseLog(row.trend_log),values).length-1)*interval;
       updated=await db.prepare("UPDATE demo SET sensor_lost=? WHERE owner=? AND run=? AND scenario='manual' AND received IS NULL AND sensor_lost IS NULL AND ?<started+?")
-        .bind(now,owner,args.run,now,DELAY).run();
+        .bind(now,owner,args.run,now,offset).run();
+    }else if(action==="trend"){
+      // The patient changes which way the fictional reading goes from the next sample on. Samples already sent stay;
+      // an alert already raised stays raised, so a reading that comes back up does not close the case.
+      if(role!=null)return error("Kierunek odczytu zmienia widok pacjenta.",403);
+      if(!isTrend(args?.trend))return error("Nieznany kierunek odczytu.",400);
+      const state=response(row,now);
+      if(!state.steerable)return error(row.sensor_lost!=null?"Czujnik jest odłączony: nie ma nowych odczytów do zmiany.":"Seria odczytów demo już się skończyła.",409);
+      const steps=parseLog(row.trend_log),at=Math.floor((now-row.started)/interval);
+      if(steps.at(-1)?.trend===args.trend)return json(state);
+      // A run started on the fixed trace keeps it up to now; the patient's trend shapes what comes after.
+      const log=writeLog([...steps.filter(s=>s.at<at),{trend:args.trend,at}]);
+      updated=await db.prepare("UPDATE demo SET trend_log=? WHERE owner=? AND run=? AND scenario='manual' AND sensor_lost IS NULL AND COALESCE(trend_log,'')=?")
+        .bind(log,owner,args.run,row.trend_log??"").run();
+    }else if(action==="patient-seen"){
+      // The patient says on the phone that the alarm is seen. Recorded for every view; it is not contact with a carer,
+      // does not change who owns the case and does not close it.
+      if(role!=null)return error("To potwierdza widok pacjenta.",403);
+      const state=response(row,now);
+      const open=state.received!=null&&state.phase!=="contacted"&&state.deskPhase!=="confirmed"&&!(state.safety&&state.safety.closedAt!=null);
+      if(!open)return error("Nie ma otwartego alarmu do potwierdzenia.",409);
+      updated=await db.prepare("UPDATE demo SET patient_seen=? WHERE owner=? AND run=? AND scenario='manual' AND patient_seen IS NULL AND received IS NOT NULL")
+        .bind(now,owner,args.run).run();
     }else if(action==="safety-confirm"){
       // Anyone the loop raises may record contact; the loop then stops. It does not say that help was given.
       if(role!=="A"&&role!=="B"&&role!=="D")return error("Kontakt w pętli bezpieczeństwa zapisuje opiekun A, B albo dyżur.",403);
@@ -1232,6 +1277,11 @@ details.more{margin-top:12px}details.more>summary{cursor:pointer;display:inline-
 /*pastel:keep*/@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}/*pastel:end*/
 .room-join{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.room-join label{font-size:.875rem;font-weight:700;color:var(--muted)}.room-join input{flex:1;min-width:8rem;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:8px 12px;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase;background:transparent;color:inherit}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
+/* Patient controls (lib/patient-trend.mjs): four trend buttons, the arrow and level next to the number. */
+.trend-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.trend-pick button{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left}.trend-pick b{font-size:1.2rem;min-width:1.6em}.trend-pick button[aria-pressed="true"]{outline:2px solid #60a5fa;background:#2563eb;color:#fff}
+.pilot-foot{margin:10px 0 0;font-size:.8rem;color:var(--muted);line-height:1.4}.pilot-actions:has(> :not([hidden])){margin-top:12px}
+.value .arrow{font-size:1.9rem;letter-spacing:0;margin-left:4px}.level{margin:6px 0 0;font-size:.875rem;font-weight:720;color:var(--muted)}.level[data-level="low"],.level[data-level="very_low"]{color:#fda4af}.level[data-level="high"],.level[data-level="very_high"]{color:#fcd34d}.level[data-level="in_range"]{color:#86efac}
+.pilot-now{font-size:1.05rem;margin-top:10px}.chart .low-line{stroke:#fb7185;stroke-dasharray:4 5;stroke-width:1.2}.owner.seen{background:#60a5fa24;color:#bfdbfe}
 /* The shared top bar (lib/site-nav.mjs); a page inside /razem (?osadzony=1) drops it with the rest of the chrome. */
 ${SITE_NAV_CSS}
 html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
@@ -1273,13 +1323,19 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 
 
 
-<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p><p class="owner safety" id="safety" hidden></p></div>
+<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p><p class="owner safety" id="safety" hidden></p><p class="owner seen" id="patientSeenInfo" data-state="info" hidden></p><p class="notice" id="recoverNote" hidden>Odczyt wrócił do zakresu, ale sprawa zostaje otwarta, dopóki ktoś nie potwierdzi kontaktu.</p></div>
 <ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
 <p class="scenario-tag" id="scenarioTag" hidden></p>
 <p class="notice" id="lateA" hidden>Spóźniony alert: sprawa jest już u opiekuna B. Nie możesz jej przejąć.</p>
 <p class="demo-timer" id="demoTimer" hidden></p><p class="network" id="network" role="status" hidden></p><div class="actions" id="actions"><button id="primary" hidden></button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="serverLoss" class="secondary" hidden>Symuluj brak serwera (8 s)</button><button id="failedContact" class="secondary" hidden>Nie udało się skontaktować</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button></div>
 <div id="showTimeline" hidden><h3>Oś zdarzeń</h3><ol class="timeline" id="timeline"></ol></div>
 <ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
+<section class="card pilot" id="pilotCard" aria-label="Twój czujnik: sterowanie symulacją" hidden><p class="label">TWÓJ CZUJNIK · SYMULACJA</p><h2>Jak zmienia się odczyt?</h2>
+<p class="sub" id="pilotNote">Dotknij kierunku: symulacja ruszy, a opiekunowie A, B i dyżur zobaczą te same liczby. W trakcie możesz zmienić kierunek.</p>
+<p class="level pilot-now" id="pilotNow" aria-live="polite" hidden></p>
+<div class="trend-pick" id="trendPick" role="group" aria-label="Kierunek fikcyjnego odczytu"><button class="secondary" id="trend-fall_fast" data-trend="fall_fast" aria-pressed="false"><b aria-hidden="true">↓↓</b>Spada szybko</button><button class="secondary" id="trend-fall_slow" data-trend="fall_slow" aria-pressed="false"><b aria-hidden="true">↘</b>Spada powoli</button><button class="secondary" id="trend-steady" data-trend="steady" aria-pressed="false"><b aria-hidden="true">→</b>Stabilnie</button><button class="secondary" id="trend-rise" data-trend="rise" aria-pressed="false"><b aria-hidden="true">↗</b>Rośnie</button></div>
+<div class="actions pilot-actions"><button id="patientSeen" hidden>Widzę alarm: potwierdzam na telefonie</button></div>
+<p class="pilot-foot">Tylko kierunek fikcyjnego odczytu. Żadnych porad co do jedzenia ani leków. Alarm do opiekunów powstaje przy niskim odczycie (3 próbki poniżej 70 mg/dL).</p><p class="network" id="pilotMsg" role="status" hidden></p></section>
 <section class="card casecard" id="caseCard" aria-label="Przebieg sprawy" hidden><h2>Przebieg sprawy</h2><p class="sub">Każdy krok osobno: alert, przekazanie, przejęcie, próba kontaktu i wynik. Do omówienia pokazu albo zapisania jako PDF.</p>
 <div class="actions"><button id="caseShow" class="secondary">Pokaż przebieg sprawy</button><button id="casePrint" class="secondary" hidden>Drukuj albo zapisz jako PDF</button></div>
 <div id="caseOut" hidden><p class="owner" id="caseStatus"></p><p class="sub" id="caseMeta"></p><ol class="case-rows" id="caseRows"></ol><ul class="case-notes" id="caseNotes"></ul></div><p class="sub" id="caseMsg" role="alert" hidden></p></section>
@@ -1292,11 +1348,11 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <rect class="eq-core" x="42" y="42" width="36" height="36" rx="13"/><path class="eq-wave" d="M47 61h6l4-7 5 13 4-6h7"/>
 </svg></section>
 </div><div class="col">
-<section class="card reading-card" id="readingCard" aria-label="Odczyt demonstracyjny" data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"></canvas><div class="row"><div><p class="label" id="readingLabel">Odczyt z symulatora</p><div class="value"><span id="value">—</span> <small>mg/dL</small></div></div><span class="pill" id="networkBadge">Łączenie…</span></div>
+<section class="card reading-card" id="readingCard" aria-label="Odczyt demonstracyjny" data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"></canvas><div class="row"><div><p class="label" id="readingLabel">Odczyt z symulatora</p><div class="value"><span id="value">—</span> <small>mg/dL</small> <span class="arrow" id="arrow" hidden></span></div><p class="level" id="level" hidden></p></div><span class="pill" id="networkBadge">Łączenie…</span></div>
 <svg id="trendChart" class="chart" viewBox="0 0 400 155" role="img" aria-label="Wykres fikcyjnych odczytów">
 <defs><clipPath id="reveal"><rect id="trendReveal" x="30" y="0" width="0" height="135"/></clipPath><linearGradient id="trendArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c084fc" stop-opacity=".34"/><stop offset="1" stop-color="#7c3aed" stop-opacity=".02"/></linearGradient></defs>
-<line x1="33" x2="390" y1="19" y2="19"/><line x1="33" x2="390" y1="64" y2="64"/><line x1="33" x2="390" y1="109" y2="109"/>
-<g class="axis"><text x="1" y="23">110</text><text x="8" y="68">85</text><text x="8" y="113">60</text><text x="34" y="145">0 s</text><text x="196" y="145">4 s</text><text x="360" y="145">8 s</text></g>
+<line x1="33" x2="390" y1="19" y2="19"/><line x1="33" x2="390" y1="64" y2="64"/><line x1="33" x2="390" y1="109" y2="109"/><line class="low-line" id="lowLine" x1="33" x2="390" y1="100" y2="100" visibility="hidden"/>
+<g class="axis"><text id="yTop" x="1" y="23">110</text><text id="yMid" x="8" y="68">85</text><text id="yLow" x="8" y="113">60</text><text x="34" y="145">0 s</text><text id="xMid" x="196" y="145">4 s</text><text id="xEnd" x="360" y="145">8 s</text></g>
 <g clip-path="url(#reveal)"><path id="trendFill" class="trend-fill"/><path id="history"/><g id="sampleMarkers"></g></g><circle id="point" r="4.3" visibility="hidden"/></svg>
 <p class="trend-meta"><span id="sampleInfo">Nowa próbka demo co 0,4 s</span><span>Kropki to próbki</span></p><p class="notice" id="sampleClock" hidden></p>
 <p class="metrics" id="metrics" aria-label="Podsumowanie odczytów demo" hidden></p>

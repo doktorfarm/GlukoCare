@@ -37,6 +37,7 @@ interface DemoRow {
   desk_taken: number | null; desk_attempt: number | null; desk_result: string | null; desk_ended: number | null;
   sensor_lost: number | null;
   safety_confirmed?: number | null; safety_by?: string | null;  // drizzle/0011
+  trend_log?: string | null; patient_seen?: number | null;  // drizzle/0012, lib/patient-trend.mjs
 }
 /** One row of `research` (drizzle/0006): pseudonym and the append-only access log as JSON. */
 interface ResearchRow { owner: string; pseudonym: string; created: number; audit: string }
@@ -65,6 +66,10 @@ type LiveState = {
   safety?: import("../lib/safety-loop.mjs").SafetyLoop & { text: string };
   timeline?: { at: number; offset: number; actor: string; label: string }[]; scenarioComplete?: boolean;
   summary?: ReturnType<typeof import("../lib/cgm-metrics.mjs").cgmMetrics>;
+  // Manual run only (lib/patient-trend.mjs): which way the reading goes, where it falls, the patient's controls.
+  direction?: ReturnType<typeof import("../lib/patient-trend.mjs").directionOf>;
+  level?: ReturnType<typeof import("../lib/patient-trend.mjs").levelOf>;
+  trend?: import("../lib/patient-trend.mjs").Trend | null; trendSteps?: number; steerable?: boolean; patientSeen?: number | null;
 };
 /** One person of the fixed synthetic cohort as /api/research/synthetic and its CSV use it. */
 type CohortMember = {
