@@ -52,6 +52,12 @@ try{
         assert.ok(ok.top>=card.top&&ok.bottom<=Math.min(card.bottom,H)+1,`${name} ${dev}: "Rozumiem" visible without scrolling (${Math.round(ok.top)}..${Math.round(ok.bottom)}, card to ${Math.round(card.bottom)}, screen ${H})`);
         await p.click('#popOk');
         await ctx.close();}
+      // Wider system fonts (the CI runner's fallback font is wider than the local one): still no sideways scroll.
+      for(const dev of ['iPhone SE','iPhone SE landscape']){const ctx=await browser.newContext({...devices[dev],reducedMotion:'reduce'});const p=await ctx.newPage();
+        await p.goto(origin+'/pulpit');await p.addStyleTag({content:'*{font-family:"DejaVu Sans",Verdana,sans-serif!important}'});await p.waitForTimeout(500);
+        assert.ok(await wide(p)<=0,`${name} ${dev}: no sideways scroll with a wide font`);
+        await p.click('#opts>summary');await p.waitForTimeout(300);assert.ok(await wide(p)<=0,`${name} ${dev}: no sideways scroll with a wide font, Więcej open`);
+        await ctx.close();}
       // Technical view on the smallest phone: the variant list fits.
       const ctx=await browser.newContext({...devices['iPhone SE'],reducedMotion:'reduce'});const p=await ctx.newPage();
       await p.goto(origin+'/przychodnia-sor');await p.waitForTimeout(800);
