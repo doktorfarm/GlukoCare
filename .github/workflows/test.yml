@@ -51,6 +51,10 @@ jobs:
       - run: node tests/browsers.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
+      # Turning the phone keeps the place, tab, role and step (tests/rotate-browser.mjs), in both engines.
+      - run: node tests/rotate-browser.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
 
   popups:
     # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
