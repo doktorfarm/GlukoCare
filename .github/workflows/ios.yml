@@ -1,0 +1,127 @@
+name: iOS
+
+# The native app in ios/. Runs only when ios/ or this file changes. The core logic is tested on Linux; the app itself
+# is compiled for the iOS simulator on macOS, without signing (no Apple account, no keys).
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: Logika sprawy (Swift, Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+        working-directory: ios
+
+  app:
+    name: Aplikacja iOS (symulator, bez podpisu)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+        working-directory: ios
+      - name: Build
+        working-directory: ios
+        shell: bash
+        run: |
+          set -o pipefail
+          # -quiet prints only warnings and errors, so a failure shows its cause in the log.
+          xcodebuild -project GlukoCare.xcodeproj -scheme GlukoCare \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO -quiet build
+
+  screens:
+    # Screenshots and a short recorded tour of the app in the iOS simulator, kept as a build artifact.
+    name: Zrzuty ekranu iOS (symulator)
+    runs-on: macos-15
+    timeout-minutes: 40
+    needs: app
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen ffmpeg
+      - run: xcodegen generate
+        working-directory: ios
+      - name: Pick and boot an iPhone simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | test("^iPhone 1[5-7]( Pro)?$"))] | sort_by(.name) | last | .udid')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4
+          xcrun simctl ui "$UDID" appearance light
+      - name: Build for that simulator
+        working-directory: ios
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild -project GlukoCare.xcodeproj -scheme GlukoCare -destination "id=$UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/GlukoCare.app
+      - name: Screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          shot() { # name, then launch arguments
+            local name=$1; shift
+            xcrun simctl launch --terminate-running-process "$UDID" demo.glukocare.app "$@" >/dev/null
+            sleep 4
+            xcrun simctl io "$UDID" screenshot "shots/$name.png"
+          }
+          shot 1-pacjent-monitorowanie -scenario quick -offset 4 -tab P
+          shot 2-opiekun-a-alert -scenario desk -offset 7.5 -tab A
+          shot 3-opiekun-b-prowadzi -scenario delivery -offset 13 -tab B
+          shot 4-dyzur-przejmuje -scenario desk -offset 19 -tab D
+          shot 5-razem-sprawa-otwarta -scenario desk_fail -offset 45 -tab razem
+          shot 6-pacjent-utrata-sensora -scenario sensor_loss -offset 8 -tab P
+          shot 7-pacjent-kontakt-potwierdzony -scenario quick -offset 14 -tab P
+      - name: Recorded tour as GIF
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl terminate "$UDID" demo.glukocare.app || true
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force shots/przeglad.mov &
+          REC=$!
+          sleep 2
+          xcrun simctl launch "$UDID" demo.glukocare.app -showcase YES >/dev/null
+          sleep 32
+          kill -INT "$REC"; wait "$REC" || true
+          ffmpeg -y -loglevel error -i shots/przeglad.mov -vf "fps=8,scale=360:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer" shots/przeglad.gif
+          rm shots/przeglad.mov
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glukocare-ios-zrzuty
+          path: shots/
+          retention-days: 14
+      - name: Keep the pictures in the pull request branch (ios/docs/media)
+        # Same-repository pull requests only. A push made with GITHUB_TOKEN starts no new workflow run.
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "${{ github.head_ref }}"
+          git checkout -B "${{ github.head_ref }}" "origin/${{ github.head_ref }}"
+          mkdir -p ios/docs/media
+          cp shots/* ios/docs/media/
+          git add ios/docs/media
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898099+github-actions[bot]@users.noreply.github.com" \
+            commit -m "iOS: zrzuty ekranu i GIF z symulatora (CI)"
+          git push origin "HEAD:${{ github.head_ref }}"
