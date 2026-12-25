@@ -9,7 +9,7 @@ import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
-import { LANDING_PAGE, GUIDE_LINKS_WORKER, guideLinks } from "../lib/landing.mjs";
+import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
 import { GDANSK_PAGE, GDANSK_SOURCES } from "../lib/gdansk-page.mjs";
 import { LANDING_CITY } from "../lib/landing-city.mjs";
@@ -83,11 +83,9 @@ let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");
 let desk = nav(DESK_PAGE, "show");
 // The landing page /start becomes index.html, the address in every e-mail; its buttons lead into pulpit.html.
 let landing = nav(LANDING_PAGE, "start");
-landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 9);
-// The live guide frames pulpit.html and links to the files beside it.
+landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 8);
 landing = swap(landing, 'id="toGdansk" href="/gdansk"', 'id="toGdansk" href="gdansk.html"');
 landing = swap(landing, 'id="toCity" href="/glukagon"', 'id="toCity" href="glukagon.html"');
-landing = swap(landing, GUIDE_LINKS_WORKER, "var LINKS=" + JSON.stringify(guideLinks(NAV_PAGES)) + ";");
 // An old link to the phone app (./#opiekun, ./?widok=dyzur) still opens the app, now telefon.html.
 landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|opiekun|rezerwowy|dyzur|badacz)$/.test(location.hash)||/[?&]widok=/.test(location.search))location.replace("telefon.html"+location.search+location.hash);</script>\n<script>\n/* landing */');
 // Old addresses keep working: start.html and the slide story (now the dashboards' "Krok po kroku") forward.
@@ -127,11 +125,11 @@ writeFileSync(new URL("miasto/planer.html", out), sitePage(lookPage("gdansk", GD
 writeFileSync(new URL("miasto/zestaw.html", out), sitePage(lookPage("city", CITY_PAGE), siteNav(NAV_WORKER, "city"), "kit", SITE_PAGES));
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), lookPage("path", nav(PATHWAY_PAGE, "path")));
-// The guide "Komunikator AI" answers in the page itself, light already; only its links point at the files.
-// One communicator: old links to komunikator.html (with ?pytanie=…) land on the guide of the main page.
-writeFileSync(new URL("komunikator.html", out), '<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Przewodnik AI · GlukoCare</title>' +
-  '<meta http-equiv="refresh" content="0;url=./#przewodnik"><script>location.replace("./"+location.search+"#przewodnik")</script></head>' +
-  '<body style="background:#070b16;color:#e8eefc;font-family:system-ui,sans-serif"><p><a href="./#przewodnik" style="color:#8fb3ff">Przewodnik AI</a></p></body></html>');
+// No communicator page: old links to komunikator.html (with ?pytanie=…) open the clinic dashboard, where "Zapytaj AI"
+// answers the question.
+writeFileSync(new URL("komunikator.html", out), '<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Zapytaj AI · GlukoCare</title>' +
+  '<meta http-equiv="refresh" content="0;url=pulpit.html?rola=poradnia"><script>var q=new URLSearchParams(location.search).get("pytanie");location.replace("pulpit.html?rola=poradnia"+(q?"&pytanie="+encodeURIComponent(q.slice(0,300)):""))</script></head>' +
+  '<body style="background:#070b16;color:#e8eefc;font-family:system-ui,sans-serif"><p><a href="pulpit.html?rola=poradnia" style="color:#8fb3ff">Pulpit poradni</a></p></body></html>');
 // The sphere reads the live case, so it gets the same worker and glue as the dashboards.
 writeFileSync(new URL("sfera.html", out), swap(nav(lightLook("sphere", SPHERE_PAGE), "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 // The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).

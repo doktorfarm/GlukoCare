@@ -354,7 +354,8 @@ for(const h of Object.keys(NAV_WORKER)){const n=siteNav(NAV_WORKER,/** @type {an
  assert.equal(n.includes('<script data-gcn>'),h!=='all',h+': closing script');}
 {const n=siteNav(NAV_WORKER,'show'),m=n.indexOf('class="gcn-menu"');for(const id of ['navHome','navShow','navPhone'])assert.ok(n.indexOf('id="'+id+'"')<m,id+': one of the three main places in the bar');
  assert.deepEqual([...n.slice(m).matchAll(/class="gcn-h">([^<]+)</g)].map(x=>x[1]),['Glukagon w mieście','Szczegóły'],'the menu: two groups');}
-for(const id of ['navTech','navAi','navAll','navPath','navCity','navGdansk','navSphere']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
+assert.doesNotMatch(siteNav(NAV_WORKER,'show'),/navAi|Przewodnik AI/,'no communicator in the menu (2026-12-25)');
+for(const id of ['navTech','navAll','navPath','navCity','navGdansk','navSphere']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
 assert.ok(main.includes(siteNav(NAV_WORKER,'phone')),'the phone app carries the bar');assert.ok(html.includes(siteNav(NAV_WORKER,'tech')),'the technical view carries the bar');
 assert.doesNotMatch(main,/id="twoSystems"|id="landing"|id="pulpity"|href="\/jak-to-dziala"/,'the main page no longer lists the pages itself');
 assert.doesNotMatch(html,/jak-to-dziala|id="back"/,'no link from the technical view to the old story');
@@ -386,14 +387,15 @@ assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: th
  fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ']);
  for(const id of ['kG','kChart','kMsgs','eD','eCr','eSum','eSumBtn','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');
  for(const r of ['K','E','M'])assert.match(deskHtml,new RegExp('id="d'+r+'"[^>]*data-empty="1"'),r+': no case until the first answer');}
-// AI in view on every role screen (2026-12-22, "a gdzie AI"): the SOR summary marked AI stays unfolded; each role has a
-// link to the Komunikator AI with its own question, and that question gets a topic answer, not the fallback.
+// AI in view on the work screens (2026-12-22 "a gdzie AI"; 2026-12-25 help moved from a separate communicator onto the
+// dashboards): the SOR summary marked AI stays unfolded; clinic, SOR and ZRM each have "Zapytaj AI" with their own
+// question, answered in place; the patient screen stays simple without it.
 {assert.match(deskHtml,/<span class="aitag">AI<\/span>Podsumowanie sprawy dla SOR/);
- const asks=[...deskHtml.matchAll(/<a class="aiq" target="_top" href="\/komunikator\?pytanie=([^"]+)"/g)].map(m=>decodeURIComponent(m[1]));
- assert.equal(asks.length,4,'poradnia, SOR, ZRM and patient each ask the assistant');
+ const asks=[...deskHtml.matchAll(/<button type="button" class="aiq" data-ai="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(asks.length,3,'poradnia, SOR and ZRM each have the help');
  const {answerFor,ASSISTANT_KB}=await import('../lib/assistant.mjs');
- assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm','stale'],'each role question has its own answer');
- assert.match(deskHtml,/function aiLinks\(\)\{[^}]*komunikator\.html/,'on Pages the links lead to komunikator.html');}
+ assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm'],'each role question has its own answer');
+ assert.doesNotMatch(deskHtml,/function aiLinks|href="\/komunikator/,'no link away from the dashboard');}
 // Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
 assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
 assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');

@@ -55,10 +55,6 @@ jobs:
       - run: node tests/rotate-browser.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
-      # The guide on a phone: chat fits one screen, the next scene does not cover the dashboard (tests/guide-phone-browser.mjs).
-      - run: node tests/guide-phone-browser.mjs
-        env:
-          BROWSERS: ${{ matrix.engine }}
       # The show dashboard on iPhone upright and sideways: controls leave room for the dashboard, the step window
       # leaves the site bar free (tests/desk-phone-browser.mjs).
       - run: node tests/desk-phone-browser.mjs
@@ -66,8 +62,8 @@ jobs:
           BROWSERS: ${{ matrix.engine }}
 
   popups:
-    # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
-    name: Okna na pulpicie i komunikator (Chromium)
+    # Desk pop-up windows (school flow) and "Zapytaj AI" on the dashboards. Own job: with it the browser job went past 15 minutes.
+    name: Okna na pulpicie i Zapytaj AI (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -89,7 +85,6 @@ jobs:
       - run: node tests/desk-popups.mjs
       - run: node tests/read-time-browser.mjs
       - run: node tests/assistant-browser.mjs
-      - run: node tests/guide-browser.mjs
       # Pause pressed while the dashboard reads the server holds the case (tests/desk-pause-browser.mjs).
       - run: node tests/desk-pause-browser.mjs
       - run: node tests/screens-browser.mjs
@@ -160,7 +155,7 @@ jobs:
       - run: node tests/pastel.mjs
       - run: node tests/one-look.mjs
       - run: node tests/assistant.mjs
-      - run: node tests/guide.mjs
+      - run: node tests/start-city.mjs
       - run: node tests/sphere.mjs
       - run: node tests/patient-trend.mjs
       - run: node hosted/build.mjs

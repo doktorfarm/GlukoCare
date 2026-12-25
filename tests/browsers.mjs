@@ -457,7 +457,7 @@ const SCENARIOS={
     assert.equal(await a.evaluate(()=>document.getElementById('toolsBox').open),false,'tools folded for the parent');
     assert.equal(await a.isVisible('#calcCard'),false);assert.equal(await a.isVisible('#chatCard'),true,'messages stay in view');
     assert.ok(await a.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the alert comes before the demo room');
-    assert.equal(await a.isVisible('#aiAsk'),true,'the parent sees the AI assistant');assert.match(await a.getAttribute('#aiAsk','href'),/^\/komunikator\?pytanie=/);await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
+    assert.equal(await a.locator('#aiAsk').count(),0,'no AI button in the phone app (2026-12-25)');await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
     // The role bar: five tabs on one line, each one row of text, the same height.
     const tabs=await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].map(x=>{const r=x.getBoundingClientRect();return {top:Math.round(r.top),h:Math.round(r.height),lines:Math.round(r.height/parseFloat(getComputedStyle(x).lineHeight||'16'))}}));
     assert.equal(new Set(tabs.map(t=>t.top)).size,1,'one row of tabs');assert.equal(new Set(tabs.map(t=>t.h)).size,1,'the same height');
