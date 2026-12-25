@@ -26,6 +26,8 @@ interface Env {
   ANTHROPIC_API_KEY?: string;
   /** Optional model name for that summary; defaults are in lib/sor-summary.mjs. */
   AI_MODEL?: string;
+  /** Static assets of wrangler.toml [assets] (media/: the landing film); local.mjs gives the same from disk. */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
 /** One row of `demo` (drizzle/0000–0005): the run of the alert demo. Times are ms since epoch. */

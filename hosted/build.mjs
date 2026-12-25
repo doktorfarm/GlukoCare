@@ -3,7 +3,7 @@
 //   telefon.html the worker's own page (the phone app), with view tabs on #hash and the glue inlined
 //   worker.js   worker/index.js as a classic script (window.glukoWorker)
 // Usage: node hosted/build.mjs
-import { readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import worker from "../worker/index.js";
 import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
@@ -127,4 +127,7 @@ writeFileSync(new URL("sfera.html", out), swap(nav(lightLook("sphere", SPHERE_PA
 // The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
 writeFileSync(new URL("logowanie.html", out), nav(lightLook("login", loginPage("pages")), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
+// The landing film beside the pages (media/: loop, full version with sound, poster); the page asks for "media/…".
+mkdirSync(new URL("media/", out), { recursive: true });
+for (const f of readdirSync(new URL("media/", root))) copyFileSync(new URL("media/" + f, root), new URL("media/" + f, out));
 console.log("hosted/dist: index.html " + landing.length + " B, telefon.html " + html.length + " B, worker.js " + source.length + " B");
