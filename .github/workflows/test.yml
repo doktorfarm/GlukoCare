@@ -55,8 +55,6 @@ jobs:
       - run: node tests/rotate-browser.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
-        env:
-          BROWSERS: ${{ matrix.engine }}
       # The show dashboard on iPhone upright and sideways: controls leave room for the dashboard, the step window
       # leaves the site bar free (tests/desk-phone-browser.mjs).
       - run: node tests/desk-phone-browser.mjs
@@ -64,7 +62,7 @@ jobs:
           BROWSERS: ${{ matrix.engine }}
 
   popups:
-    # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
+    # Desk pop-up windows (school flow) and "Zapytaj AI" on the dashboards. Own job: with it the browser job went past 15 minutes.
     name: Okna na pulpicie i Zapytaj AI (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 15
