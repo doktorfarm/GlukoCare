@@ -11,7 +11,9 @@ import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
 import { LANDING_PAGE } from "../lib/landing.mjs";
 import { CITY_PAGE } from "../lib/city-glucagon.mjs";
-import { GDANSK_PAGE } from "../lib/gdansk-page.mjs";
+import { GDANSK_PAGE, GDANSK_SOURCES } from "../lib/gdansk-page.mjs";
+import { LANDING_CITY } from "../lib/landing-city.mjs";
+import { SITE_PAGES, siteHome, sitePage } from "../lib/city-site.mjs";
 import { PATHWAY_PAGE } from "../lib/pathway-page.mjs";
 import { SPHERE_PAGE, SPHERE_SCRIPT_MARK } from "../lib/sphere-page.mjs";
 import { loginPage } from "../lib/login.mjs";
@@ -115,6 +117,12 @@ writeFileSync(new URL("pulpit.html", out), desk);
 writeFileSync(new URL("glukagon.html", out), lookPage("city", nav(CITY_PAGE, "city")));
 // Glucagon in Gdańsk too: the page runs the placement plan itself.
 writeFileSync(new URL("gdansk.html", out), lookPage("gdansk", swap(nav(GDANSK_PAGE, "gdansk"), 'href="/glukagon" id="toCity"', 'href="glukagon.html" id="toCity"')));
+// "Glukagon w mieście" as its own small site in the folder miasto/ (lib/city-site.mjs): its links are relative to the
+// folder, so it can later be served on its own address; "GlukoCare" leads back to ../ (the landing page).
+mkdirSync(new URL("miasto/", out), { recursive: true });
+writeFileSync(new URL("miasto/index.html", out), siteHome(SITE_PAGES, LANDING_CITY, GDANSK_SOURCES));
+writeFileSync(new URL("miasto/planer.html", out), sitePage(lookPage("gdansk", GDANSK_PAGE), siteNav(NAV_WORKER, "gdansk"), "plan", SITE_PAGES));
+writeFileSync(new URL("miasto/zestaw.html", out), sitePage(lookPage("city", CITY_PAGE), siteNav(NAV_WORKER, "city"), "kit", SITE_PAGES));
 // The pathway too: the page walks the tree itself.
 writeFileSync(new URL("sciezka.html", out), lookPage("path", nav(PATHWAY_PAGE, "path")));
 // No communicator page: old links to komunikator.html (with ?pytanie=…) open the clinic dashboard, where "Zapytaj AI"

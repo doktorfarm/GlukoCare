@@ -18,7 +18,9 @@ import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
-import {GDANSK_PAGE} from "../lib/gdansk-page.mjs";
+import {GDANSK_PAGE,GDANSK_SOURCES} from "../lib/gdansk-page.mjs";
+import {LANDING_CITY} from "../lib/landing-city.mjs";
+import {SITE_WORKER,siteHome,sitePage} from "../lib/city-site.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
 import {SPHERE_PAGE} from "../lib/sphere-page.mjs";
 import {LOGIN_PAGE} from "../lib/login.mjs";
@@ -924,6 +926,17 @@ async function handle(request,env){
     return new Response(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
+  // "Glukagon w mieście" as its own small site (lib/city-site.mjs): home, the placement planner and the nearest kit,
+  // under the site's own header with a link back to GlukoCare. Computed in the pages, no API, no GPS.
+  if(u.pathname==="/miasto"||u.pathname==="/miasto/planer"||u.pathname==="/miasto/zestaw"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    const page=u.pathname==="/miasto"?siteHome(SITE_WORKER,LANDING_CITY,GDANSK_SOURCES)
+      :u.pathname==="/miasto/planer"?sitePage(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),siteNav(NAV_WORKER,"gdansk"),"plan",SITE_WORKER)
+      :sitePage(themed("city",CITY_PAGE,PASTEL_PAGES.city),siteNav(NAV_WORKER,"city"),"kit",SITE_WORKER);
+    return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  if(u.pathname==="/miasto/")return new Response(null,{status:302,headers:{...headers,"Location":"/miasto"}});
   // No communicator page (2026-12-25, owner: "nie rozumiem potrzeby tego komunikatora na stronie… potrzebny bardziej na
   // podstronach poradni"): "Zapytaj AI" answers on the clinic, SOR and ZRM dashboards. Old links land on the clinic
   // dashboard with their question answered there.
