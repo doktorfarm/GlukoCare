@@ -409,10 +409,11 @@ assert.match(deskHtml,/if\(k>1&&\(n\|\|0\)<3\)return fetchSet/,'views from two v
 assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start",b\)|api\(pick\[0\],"\/api\/loop\/step"/g,''),/\/api\/loop\/(step|start)/,'only the three known writers');
 assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
 assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
-// The landing page /start: static (no API calls, no connect-src), nothing external, every button leads into /pulpit,
+// The landing page /start: static (no API calls, no connect-src), nothing external (the film and its poster come from
+// this origin, media-src/img-src 'self'), every button leads into /pulpit,
 // and it says the model is a retrospective test, not a clinical tool.
 const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
-assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'");
+assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; media-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'");
 const landHtml=await land.text();assert.equal(landHtml,themed('landing',LANDING_PAGE,PASTEL_PAGES.landing));assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
 assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
