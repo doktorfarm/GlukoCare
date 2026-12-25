@@ -21,8 +21,6 @@ const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox")),roomCard=el(
 if(role==="D"&&tools)tools.open=true;
 // The demo room (joining from another phone) sits below the alert in every view: the alert is the first thing seen.
 if(roomCard&&chatCard&&typeof chatCard.before==="function")chatCard.before(roomCard);
-// On GitHub Pages the assistant is komunikator.html next to telefon.html.
-const aiAsk=el("aiAsk");if(aiAsk&&/\.html$/.test(location.pathname)&&typeof aiAsk.setAttribute==="function")aiAsk.setAttribute("href",String(aiAsk.getAttribute("href")).replace("/komunikator","komunikator.html"));
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
