@@ -86,7 +86,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8'],'/miasto/':['miasto/index.html','text/html; charset=utf-8'],'/miasto/index.html':['miasto/index.html','text/html; charset=utf-8'],'/miasto/planer.html':['miasto/planer.html','text/html; charset=utf-8'],'/miasto/zestaw.html':['miasto/zestaw.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -551,6 +551,24 @@ const SCENARIOS={
     assert.match(await p.textContent('#where'),/Wybrane miejsce na schemacie/);
     assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
     assert.equal(await p.getAttribute('#navCity','href'),'glukagon.html');
+    await phone.close();
+  },
+  async 'serwis Glukagon w mieście (Pages, telefon): podgląd planu, planer, zestaw, powrót do GlukoCare'({ctx,watch}){
+    const base=hosted();
+    const phone=await ctx.browser().newContext({viewport:{width:390,height:844},hasTouch:true});
+    const p=watch(await phone.newPage(),'miasto/');await p.goto(base+'/miasto/');
+    assert.equal(await p.isVisible('.figs[data-n="30"]'),true);assert.equal(await p.isVisible('.figs[data-n="60"]'),false);
+    await p.tap('.seg button[data-n="60"]');
+    assert.equal(await p.isVisible('.figs[data-n="60"]'),true,'60 kits: its figures show');assert.equal(await p.locator('#planMap .kits[data-n="60"] circle').first().isVisible(),true);
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no sideways scroll on a phone');
+    const hdr=await p.locator('.gwm').boundingBox();assert.ok(hdr.height<120,'the site header stays small on a phone');
+    await p.tap('#gwPlan');await p.waitForURL(/\/miasto\/planer\.html$/);
+    await p.waitForFunction(()=>/\d/.test(document.getElementById('kpis').textContent));
+    assert.equal(await p.getAttribute('#gwPlan','aria-current'),'page');assert.equal(await p.locator('.gcn').count(),0,'no GlukoCare bar on the site');
+    assert.equal(await p.getAttribute('#toCity','href'),'zestaw.html');
+    await p.tap('#gwKit');await p.waitForURL(/\/miasto\/zestaw\.html$/);
+    assert.match(await p.textContent('#steps li'),/^Zadzwoń pod 112/);
+    assert.equal(await p.getAttribute('#gwApp','href'),'../');
     await phone.close();
   },
   async 'ścieżka krok po kroku (Pages, telefon): wariant, przejęcia, inny wybór, zablokowany wypis'({ctx,watch}){
