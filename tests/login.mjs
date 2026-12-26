@@ -11,13 +11,13 @@ const H={'oai-authenticated-user-id':'login'};
 const level=id=>LOGIN_LEVELS.find(l=>l.id===id);
 
 // 1. The levels the owner asked for, with the patient's three devices and the carers' phones.
-assert.deepEqual(LOGIN_LEVELS.map(l=>l.id),['przychodnia','sor','poradnia','zrm','pacjent','opiekunowie']);
+assert.deepEqual(LOGIN_LEVELS.map(l=>l.id),['poz','sor','poradnia','zrm','pacjent','opiekunowie']);
 assert.deepEqual(level('pacjent').entries.map(e=>e.id),['czujnik','telefon','opaska']);
 assert.deepEqual(level('opiekunowie').entries.map(e=>e.id),['a','b','dyzur'],'carers A and B, and the demo duty desk, each on a phone');
 assert.ok(level('opiekunowie').entries.every(e=>/telefon/.test(e.device)));
 for(const l of LOGIN_LEVELS){assert.ok(l.sees.length&&l.not.length,l.id+' says what it sees and what it does not');assert.ok(l.entries.length,l.id);}
 // Raw sensor readings go only to the clinic: SOR and POZ say they do not see them.
-for(const id of ['sor','przychodnia'])assert.ok(level(id).not.some(s=>/surowych odczytów czujnika/.test(s)),id);
+for(const id of ['sor','poz'])assert.ok(level(id).not.some(s=>/surowych odczytów czujnika/.test(s)),id);
 // The band: no real GPS, and it says that it has no view of its own yet.
 assert.match(level('pacjent').entries.find(e=>e.id==='opaska').note,/Bez rzeczywistego GPS.*fikcyjnym schemacie.*Osobnego widoku opaski jeszcze nie ma/s);
 
@@ -33,7 +33,7 @@ for(const l of LOGIN_LEVELS)for(const e of l.entries){
 }
 // The roles reach the dashboards and technical views they name.
 assert.equal(level('sor').entries[0].worker,'/pulpit?rola=sor');assert.equal(level('poradnia').entries[0].worker,'/pulpit?rola=poradnia');
-assert.equal(level('zrm').entries[0].worker,'/pulpit?rola=zrm');assert.equal(level('przychodnia').entries[0].worker,'/przychodnia-sor?system=punkt');
+assert.equal(level('zrm').entries[0].worker,'/pulpit?rola=zrm');assert.equal(level('poz').entries[0].worker,'/przychodnia-sor?system=punkt');
 assert.equal(level('opiekunowie').entries[1].worker,'/?widok=rezerwowy','carer B is the stand-by view');
 
 // 3. The page: a mock-up. No password, no form, no inputs, nothing external, nothing sent.
