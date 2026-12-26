@@ -29,6 +29,7 @@ import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
+import {sorMonitor} from "../lib/sor-monitor.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
 import {themed,lookLight,PASTEL_PAGES} from "../lib/pastel.mjs";
 import {isTrend,parseLog,writeLog,seriesOf,alertIndex,directionOf,levelOf,TREND_SAMPLES,MAX_STEPS} from "../lib/patient-trend.mjs";
@@ -738,6 +739,13 @@ function loopView(k,now,who){
       criteria:k.sor.assessed!=null?criteriaOf("sor",k.sor.findings??null,k):null,
       // The crew's card comes with the child: what it found on the scene and why it brought the child in.
       zrm:k.sor.arrived!=null&&k.zrm&&k.zrm.findings?{criteria:criteriaOf("zrm",k.zrm.findings,k),decision:k.zrm.decision,decisionText:k.zrm.decision?DECISION_TEXT[k.zrm.decision]:null}:null};
+    // "Monitor ZRM" (lib/sor-monitor.mjs): the crew's pre-notification from the transport decision on, and the ambulance on the
+    // drawn map to the SOR. Before that only the stage; never the child's place, never the raw sensor stream.
+    {const st=sensorState(k,c),place=(/** @type {string} */ id)=>DISTRICT.places.find(p=>p.id===id);
+     /** @type {any} */ (sorOut).monitor=sorMonitor({scenario:k.scenario,now,adultPatient:!!variant.adultPatient,detected:st.detected?{at:st.detected.at,mgdl:st.detected.mgdl}:null,
+      zrm:k.zrm?{arrived:k.zrm.arrived,assessed:k.zrm.assessed,decided:k.zrm.decided,decision:k.zrm.decision,findings:k.zrm.findings??null}:null,sorArrived:k.sor.arrived,
+      glucagonPlan:variant.glucagon,by:trip.by,scene:place(trip.at),sor:place(trip.dest),route:trip.route,destination:variant.siteE??SITES.E,avpuText:AVPU,causeText:EPISODE_CAUSES,
+      kind:mgdl=>c.glucose?glucoseKind(mgdl,c.glucose):null,kindText:SENSOR_KIND_TEXT});}
     if(sorOut.criteria)ids.push(...sorOut.criteria.evidence);
     if(sorOut.zrm&&sorOut.zrm.criteria)ids.push(...sorOut.zrm.criteria.evidence);
     out.sor=sorOut;
