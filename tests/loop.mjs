@@ -353,9 +353,17 @@ for(const h of Object.keys(NAV_WORKER)){const n=siteNav(NAV_WORKER,/** @type {an
  assert.equal(new Set(ids).size,ids.length,h+': ids unique');assert.doesNotMatch(n.match(/<div class="gcn-mob">[\s\S]*?<\/div>/)[0],/ id=/,h+': copies without ids');
  assert.equal(n.includes('<script data-gcn>'),h!=='all',h+': closing script');}
 {const n=siteNav(NAV_WORKER,'show'),m=n.indexOf('class="gcn-menu"');for(const id of ['navHome','navShow','navPhone'])assert.ok(n.indexOf('id="'+id+'"')<m,id+': one of the three main places in the bar');
- assert.deepEqual([...n.slice(m).matchAll(/class="gcn-h">([^<]+)</g)].map(x=>x[1]),['Glukagon w mieście','Szczegóły'],'the menu: two groups');}
+ assert.deepEqual([...n.slice(m).matchAll(/class="gcn-h">([^<]+)</g)].map(x=>x[1]),['Ekrany produktu','Glukagon w mieście','Wiedza','Dla zespołu'],'the menu: four groups by what a page is (2026-12-26)');}
+// 2026-12-26 ("trochę tu zamieszania" → "Tak uprość"): the product screens are named by role and device, show tools sit
+// under "Dla zespołu", and each product screen opens its own dashboard tab, also on the static copy.
+{const n=siteNav(NAV_WORKER,'show'),pg=siteNav(NAV_PAGES,'show'),grp=(/** @type {string} */ h)=>{const a=n.indexOf('class="gcn-h">'+h+'<');const b=n.indexOf('class="gcn-h"',a+1);return n.slice(a,b<0?undefined:b);};
+ assert.match(grp('Ekrany produktu'),/id="navClinic" href="\/pulpit\?rola=poradnia"><b>Pulpit poradni<\/b>[\s\S]*id="navSor" href="\/pulpit\?rola=sor"><b>Pulpit SOR<\/b>[\s\S]*id="navZrm" href="\/pulpit\?rola=zrm"><b>Tablet ZRM<\/b>/);
+ assert.match(grp('Dla zespołu'),/id="navTech"[^>]*><b>Integracja poradnia ⇄ SOR<\/b>[\s\S]*id="navAll"[^>]*><b>Tryb prezentera<\/b>[\s\S]*id="navResearch" href="\/\?widok=badacz"><b>Eksport do badania<\/b>/);
+ assert.match(grp('Wiedza'),/navPath[\s\S]*navSphere"[^>]*><b>Koncept alarmu<\/b>/);
+ assert.match(n,/id="navPhone" href="\/">Aplikacja rodziny<\/a>/);
+ assert.match(pg,/id="navClinic" href="pulpit\.html\?rola=poradnia"/);assert.match(pg,/id="navResearch" href="telefon\.html#badacz"/);}
 assert.doesNotMatch(siteNav(NAV_WORKER,'show'),/navAi|Przewodnik AI/,'no communicator in the menu (2026-12-25)');
-for(const id of ['navTech','navAll','navPath','navCity','navGdansk','navSphere']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
+for(const id of ['navTech','navAll','navPath','navCity','navGdansk','navSphere','navClinic','navSor','navZrm','navResearch']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
 assert.ok(main.includes(siteNav(NAV_WORKER,'phone')),'the phone app carries the bar');assert.ok(html.includes(siteNav(NAV_WORKER,'tech')),'the technical view carries the bar');
 assert.doesNotMatch(main,/id="twoSystems"|id="landing"|id="pulpity"|href="\/jak-to-dziala"/,'the main page no longer lists the pages itself');
 assert.doesNotMatch(html,/jak-to-dziala|id="back"/,'no link from the technical view to the old story');
@@ -377,7 +385,7 @@ assert.match(deskHtml,/id="kCust"[^>]*>Dostosuj</);assert.match(deskHtml,/id="kR
 {const uses=deskHtml.match(/localStorage\.\w+\([^)]*\)/g)||[];assert.ok(uses.length>=3,'layout is stored');
  for(const u of uses)assert.match(u,/^localStorage\.(getItem|setItem|removeItem)\(KEY_LAYOUT(\)|,JSON\.stringify\(lay\))$/,'only the layout key: '+u);
  assert.equal((deskHtml.match(/localStorage/g)||[]).length,uses.length,'no other storage use');}
-for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+for(const t of ['Przebieg','Poradnia','SOR','ZRM','Czytnik'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
 assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
 // Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
 {const o=deskHtml.indexOf('<details class="opts" id="opts">'),oe=deskHtml.indexOf('</details>',o);
