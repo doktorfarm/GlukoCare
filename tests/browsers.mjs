@@ -625,10 +625,11 @@ const SCENARIOS={
     await p.goto(base+'/jak-to-dziala.html');await p.waitForURL(/pulpit\.html\?.*tempo=krok/);
     await p.goto(base+'/');assert.match(await p.locator('h1').first().textContent(),/Nowa era\s*szybkiej pomocy\./);
     await p.waitForTimeout(1500);
-    // With WebGL the Three.js scene draws the devices; without it the HTML devices turn instead.
+    // With WebGL the Three.js scene draws the devices; without it the HTML devices turn instead. The film band sits
+    // above the opening (2026-12-26), so the scroll is counted from the opening's own top.
     const gl=await p.evaluate(()=>!!(window.__landing&&window.__landing.gl));
     if(gl){assert.equal(await p.evaluate(()=>getComputedStyle(document.getElementById('gl')).display),'block');
-      await p.evaluate(()=>scrollTo(0,document.getElementById('top').offsetHeight*.42));await p.waitForFunction(()=>window.__landing.state.phase>=2,null,{timeout:15000});
+      await p.evaluate(()=>{const t=document.getElementById('top');scrollTo(0,t.offsetTop+t.offsetHeight*.42);});await p.waitForFunction(()=>window.__landing.state.phase>=2,null,{timeout:15000});
       assert.match(await p.textContent('#chap li.on'),/Poradnia widzi to samo|SOR dostaje/,'the caption follows the one case state');
       await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(800);}
     else assert.ok(await p.evaluate(()=>getComputedStyle(document.querySelector('.rig')).transform!=='none'),'the HTML devices turn');
