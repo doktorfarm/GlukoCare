@@ -66,12 +66,13 @@ const glue = mini + "\n" + host;
 if (/<\/script|<!--/i.test(glue)) throw new Error("hosted/build.mjs: inline glue must not contain </script or <!--");
 
 // 4. Hosted-only page changes: views on #hash (no query strings here) and the glue.
-for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
-html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
-  'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
+// The bar first: its menu links to the researcher view too ("Eksport do badania"), so the tab swap below sees only the tabs.
 // Every page carries the same top bar (lib/site-nav.mjs); here it points at the files beside it.
 const nav = (page, here) => swap(page, siteNav(NAV_WORKER, here), siteNav(NAV_PAGES, here));
 html = nav(html, "phone");
+for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
+html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
+  'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
 // The presenter page /razem becomes razem.html. Its frames are telefon.html with the view by #hash; they share the demo
 // state through this browser's storage, like tabs. The artifact host in Claude has no second address (hosted/host.js).
 let razem = nav(ALL_ROLES_PAGE, "all");

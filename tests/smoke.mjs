@@ -1122,7 +1122,7 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  const frames=[...all.payload.matchAll(/<iframe src="([^"]+)" title="([^"]+)"><\/iframe>/g)].map(m=>[m[1],m[2]]);
  assert.deepEqual(frames,[['/?widok=pacjent&amp;osadzony=1','Widok: Pacjent'],['/?widok=opiekun&amp;osadzony=1','Widok: Opiekun A'],
   ['/?widok=rezerwowy&amp;osadzony=1','Widok: Opiekun B'],['/?widok=dyzur&amp;osadzony=1','Widok: Dyżur demo']]);
- assert.doesNotMatch(all.payload,/badacz|<script/);
+ assert.doesNotMatch(all.payload,/<iframe[^>]*badacz|<script/);
  assert.match(all.payload,/fikcyjnych danych/);
  const res=await worker.fetch(new Request('https://demo.invalid/razem',{headers:{'oai-authenticated-user-id':'test'}}),env);
  assert.equal(res.headers.get('content-security-policy'),"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'");
@@ -1131,7 +1131,7 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.equal((await call('/razem',{method:'POST',body:{}})).status,405);
  const html=(await call('/')).payload;
  // The shared top bar (lib/site-nav.mjs) leads to /razem from the "Więcej" menu; nothing else on the page lists pages.
- assert.match(html,/<a id="navAll" href="\/razem"><b>Wszystkie role naraz<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
+ assert.match(html,/<a id="navAll" href="\/razem"><b>Tryb prezentera<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
  assert.doesNotMatch(html,/class="allroles"|id="allRoles"/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');
