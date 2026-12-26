@@ -93,6 +93,8 @@ jobs:
       - run: node tests/desk-pause-browser.mjs
       - run: node tests/screens-browser.mjs
       - run: node tests/alert-sound-browser.mjs
+      # The mock-up page /makieta: three devices without scroll, one case, late and lost answers (tests/mockup-browser.mjs).
+      - run: node tests/mockup-browser.mjs
 
   variants:
     # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold
@@ -163,4 +165,5 @@ jobs:
       - run: node tests/start-city.mjs
       - run: node tests/sphere.mjs
       - run: node tests/patient-trend.mjs
+      - run: node tests/mockup.mjs
       - run: node hosted/build.mjs

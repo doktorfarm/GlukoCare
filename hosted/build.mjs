@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import worker from "../worker/index.js";
 import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
+import { MOCKUP_PAGE, MOCKUP_SCRIPT_MARK } from "../lib/mockup.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
@@ -76,6 +77,11 @@ html = nav(html, "phone");
 // state through this browser's storage, like tabs. The artifact host in Claude has no second address (hosted/host.js).
 let razem = nav(ALL_ROLES_PAGE, "all");
 for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem, `src="/?widok=${v}&amp;osadzony=1"`, `src="telefon.html?osadzony=1#${v}"`);
+// The mock-up page /makieta becomes makieta.html: its two frames are pulpit.html (the same worker and glue, so the
+// same in-browser server), and the parent's phone asks that server itself, so the page gets the glue too.
+let mockup = nav(MOCKUP_PAGE, "mock");
+mockup = swap(mockup, 'src="/pulpit?rola=pacjent&amp;osadzony=1"', 'src="pulpit.html?rola=pacjent&amp;osadzony=1"');
+mockup = swap(mockup, 'src="/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E"', 'src="pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E"');
 // The technical page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue, so its two columns
 // talk to the same in-browser server and share its state with the other pages of this browser.
 let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");
@@ -92,6 +98,7 @@ landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|opiek
 const forward = (to, title) => '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title +
   '</title><meta http-equiv="refresh" content="0; url=' + to + '"><link rel="canonical" href="' + to + '"><script>location.replace("' + to +
   '")</script><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f8ff;color:#16264a;font-family:system-ui,sans-serif}a{color:#3b4fd8}</style></head><body><p>Strona przeniesiona: <a href="' + to + '">' + title + "</a></p></body></html>";
+mockup = swap(mockup, MOCKUP_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + MOCKUP_SCRIPT_MARK);
 desk = swap(desk, DESK_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + DESK_SCRIPT_MARK);
 // The artifact host serves only index.html and worker.js: no manifest, icons or service worker.
 html = swap(html, '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">', "");
@@ -110,6 +117,7 @@ writeFileSync(new URL("index.html", out), landing);
 writeFileSync(new URL("telefon.html", out), html);
 writeFileSync(new URL("worker.js", out), source);
 writeFileSync(new URL("razem.html", out), razem);
+writeFileSync(new URL("makieta.html", out), lookPage("mock", mockup));
 writeFileSync(new URL("przychodnia-sor.html", out), twoSystems);
 writeFileSync(new URL("jak-to-dziala.html", out), forward("pulpit.html?start=1&tempo=krok", "GlukoCare: pokaz krok po kroku"));
 writeFileSync(new URL("pulpit.html", out), desk);
