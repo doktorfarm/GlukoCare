@@ -10,6 +10,7 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
+import {MOCKUP_PAGE} from "../lib/mockup.mjs";
 import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf,needsGuardian,lastGuardian} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations,zrmCriteria,sorCriteria,contextRecommendations,AVPU,EPISODE_CAUSES} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
@@ -762,6 +763,26 @@ const STAGE_TEXT={
     home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
   dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia wysłała tam kartę.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."}};
+// The same steps told to the family on the mock-up page /makieta (lib/mockup.mjs): the parent's phone reads the
+// child's own read-only view (no more data than the child sees), only the words are for the parent. An adult patient's
+// family gets "pacjent" instead of "dziecko". No step claims help was given: contact is only contact, and without it the
+// case stays open.
+/** @param {string} key @param {boolean} adult */
+function familyText(key,adult){
+  const d=adult?{n:"pacjent",g:"pacjenta",a:"pacjenta",l:"pacjentem",o:"go"}:{n:"dziecko",g:"dziecka",a:"dziecko",l:"dzieckiem",o:"je"};
+  const N=d.n[0].toUpperCase()+d.n.slice(1);
+  return ({watch:"Czujnik działa. Odczyty trafiają do poradni.",
+    onway:"Alarm z czujnika: glikemia "+d.g+" bardzo niska (hipoglikemia). Karetkę wysyła dyspozytor 112, poza systemem.",
+    onwayDka:"Glikemia "+d.g+" bardzo wysoka (hiperglikemia). Jedziecie na SOR; poradnia wysłała tam kartę.",
+    scene:"Ratownicy są przy "+(adult?"pacjencie":"dziecku")+". Oceniają stan i zdecydują, czy trzeba jechać do szpitala.",
+    transport:"Karetka wiezie "+d.a+" na SOR. Ratownicy przekażą tam, co zbadali.",
+    hospital:N+" jest pod opieką SOR. Lekarz zdecyduje o wypisie albo przyjęciu na oddział.",
+    admitted:N+" zostaje w szpitalu na obserwacji i leczeniu. Poradnia dostanie kartę ze szpitala.",
+    family:"Szpital nie nawiązał kontaktu z rodziną. "+N+" zostaje pod opieką szpitala, a sprawa pozostaje otwarta.",
+    stay:"Ratownicy zostawili "+d.a+" na miejscu z dorosłym, który "+d.o+" obserwuje. Poradnia dostanie kartę od ratowników.",
+    home:N+" wraca do domu. Poradnia przygotuje nowy plan razem z rodziną.",
+    closed:"Nowy plan gotowy, zadania po epizodzie potwierdzone. Sprawa zamknięta."})[key]??"";
+}
 /**
  * What the ambulance crew (M) or the child of the case (C) sees: read-only, without messages, plan, labs or the shared log.
  * @param {LoopCase} k @param {ReturnType<typeof loopClock>} c @param {"M"|"C"} who @param {{name:string, age:number, story:string}} patient
@@ -776,7 +797,8 @@ function readerView(k,c,who,patient){
   const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
   const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
   // The stage texts speak of parents; an adult patient plans with their family (contextOfCase), never "z rodzicami".
-  if(who==="C")return {...common,patient:{name:patient.name},stageText:(((textKey==="onway"||(variant.newOnset&&textKey==="watch"))&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])).replace("z rodzicami",contextOfCase(k).withFamily)};
+  const adult=contextOfCase(k).adult,famKey=k.scenario==="dka"&&textKey==="onway"?"onwayDka":textKey;
+  if(who==="C")return {...common,patient:{name:patient.name},familyText:familyText(famKey,adult),stayed:!!(z&&z.decision==="stay"),stageText:(((textKey==="onway"||(variant.newOnset&&textKey==="watch"))&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])).replace("z rodzicami",contextOfCase(k).withFamily)};
   const place=DISTRICT.places.find(p=>p.id===trip.at);
   return {...common,patient:{name:patient.name,age:patient.age,story:patient.story},context:{...contextOfCase(k),placeName:place?place.name:trip.at},involved:k.scenario==="hypo",variantLabel:variant.label,location:locationOf(k,st),by:trip.by,at:trip.at,atName:place?place.name:trip.at,
     detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:variant.siteE??SITES.E,dest:trip.dest,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
@@ -894,6 +916,13 @@ async function handle(request,env){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
     return new Response(themed("all",ALL_ROLES_PAGE,PASTEL_PAGES.all),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
+  // One case on three drawn devices (lib/mockup.mjs): the patient's and the crew/SOR dashboards framed from this origin,
+  // the parent's phone drawn by the page from the child's read-only view.
+  if(u.pathname==="/makieta"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(themed("mock",MOCKUP_PAGE,""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // The old slide story is now the dashboards' "Krok po kroku" mode: an old link lands there instead of on a 404.
   if(u.pathname==="/jak-to-dziala"){

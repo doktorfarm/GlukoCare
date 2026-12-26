@@ -321,7 +321,8 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   assert.ok(ks.readings.every(r=>['hypo2','hypo1','range','hyper1','hyper2'].includes(r.kind)),'each reading carries its ATTD band from the server');
   if(ks.detected)assert.equal(ks.readings.find(r=>r.at===ks.detected.at).kind,'hypo2','the detected reading is the level-2 low');else assert.ok(ks.readings.every(r=>r.kind!=='hypo2'),'no level-2 low before detection');
   const ch=(await call('/api/loop',{view:'C',who})).j;assert.equal(ch.network,null);
-  assert.deepEqual(Object.keys(ch.case).sort(),['id','open','patient','reading','scenario','stage','stageText','version'],'the child sees only its own state');
+  // familyText and stayed (the parent's phone on /makieta) are words and a flag about the same steps, no more data.
+  assert.deepEqual(Object.keys(ch.case).sort(),['familyText','id','open','patient','reading','scenario','stage','stageText','stayed','version'],'the child sees only its own state');
   assert.deepEqual(Object.keys(ch.case.patient),['name']);assert.ok(['watch','onway'].includes(ch.case.stage));assert.match(ch.case.stageText,/poradni|Karetka/);
   for(const v of ['M','C']){
     assert.equal((await call('/api/loop/step',{view:v,who,body:{step:'arrive',version:ev,role:v}})).status,403,v+' cannot change the case');
