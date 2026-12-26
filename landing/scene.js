@@ -246,8 +246,10 @@ function reveals() {
   gsap.utils.toArray(".role").forEach((el, i) => gsap.from(el, { y: 50, opacity: 0, rotateX: -14, duration: 1.1, ease: "expo.out", delay: (i % 3) * .08, scrollTrigger: { trigger: el, start: "top 92%", once: true } }));
   gsap.utils.toArray("b[data-to]").forEach((b) => { const o = { v: 0 }, to = +b.getAttribute("data-to"); gsap.to(o, { v: to, duration: 1.6, ease: "power3.out", onUpdate() { b.textContent = String(Math.round(o.v)); }, scrollTrigger: { trigger: b, start: "top 92%", once: true } }); });
   gsap.utils.toArray(".bar .fi").forEach((f, i) => gsap.from(f, { scaleX: 0, transformOrigin: "left", duration: 1.6, ease: "expo.out", delay: .2 + i * .2, scrollTrigger: { trigger: f, start: "top 92%", once: true } }));
-  gsap.from(".hero .w", { yPercent: 60, opacity: 0, filter: "blur(12px)", duration: 1.3, ease: "expo.out", stagger: .12, delay: .1 });
-  gsap.from(".hero .fade", { y: 24, opacity: 0, duration: 1.2, ease: "expo.out", stagger: .12, delay: .7 });
+  // The film band comes first (2026-12-26): the headline animates when it comes into view, not unseen on load.
+  const heroIn = { trigger: "#heroTxt", start: "top 85%", once: true };
+  gsap.from(".hero .w", { yPercent: 60, opacity: 0, filter: "blur(12px)", duration: 1.3, ease: "expo.out", stagger: .12, delay: .1, scrollTrigger: heroIn });
+  gsap.from(".hero .fade", { y: 24, opacity: 0, duration: 1.2, ease: "expo.out", stagger: .12, delay: .7, scrollTrigger: heroIn });
 }
 // ---------------------------------------------------------------- the case line (seven stations, a moving pulse)
 function caseLine() {
