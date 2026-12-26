@@ -1,4 +1,4 @@
-// The film on Start (2026-12-25, owner: "jak jest w innych przypadkach w podobnym produkcie gdzie taki film jest
+// The film on Start (2026-12-25; 2026-12-26 sharper files and the band moved above the opening, owner: "jak jest w innych przypadkach w podobnym produkcie gdzie taki film jest
 // umieszczony na stronie?" → plan approved: a silent looping clip without a frame under the opening, and "Obejrzyj film"
 // opening the full version with sound in a window). Checked here:
 //  - the files: small enough for the repository and Pages, MP4 with the index first (Safari starts before the end
@@ -23,8 +23,19 @@ const file=n=>new URL('media/'+n,root);
 
 // 1. The files.
 const MB=1024*1024;
-assert.ok(statSync(file('start-film-petla.mp4')).size<3*MB,'loop under 3 MB');
-assert.ok(statSync(file('start-film.mp4')).size<7*MB,'full film under 7 MB');
+// 2026-12-26 ("film bardzo nieostry"): the first files were 1280×544 at 0.5 Mb/s and 1080p at 1.3 Mb/s, too soft for
+// this film's fine type and particles. Now full width and enough bits, still small enough for Pages and a phone.
+assert.ok(statSync(file('start-film-petla.mp4')).size<5*MB,'loop under 5 MB');
+assert.ok(statSync(file('start-film.mp4')).size<10*MB,'full film under 10 MB');
+// Picture size from the video track header (tkhd: 16.16 width and height in its last 8 bytes).
+const size=(/** @type {string} */ n)=>{const b=readFileSync(file(n));let t=b.indexOf('tkhd');const out=[];
+  while(t>0){const at=t+(b[t+4]===1?92:80);const w=b.readUInt32BE(at)>>>16,h=b.readUInt32BE(at+4)>>>16;if(w)out.push([w,h]);t=b.indexOf('tkhd',t+4);}
+  return out[0];};
+assert.deepEqual(size('start-film-petla.mp4'),[1920,816],'the loop is full width (the film without its black bars)');
+assert.deepEqual(size('start-film.mp4'),[1920,816],'the full film is full width too');
+const kbps=(/** @type {string} */ n)=>statSync(file(n)).size*8/28.37/1000;
+assert.ok(kbps('start-film-petla.mp4')>800,'the loop has enough bits to stay sharp (not the 0.5 Mb/s of the first try)');
+assert.ok(kbps('start-film.mp4')>1800,'the full film has enough bits to stay sharp');
 assert.ok(statSync(file('start-film-plakat.jpg')).size<150*1024,'poster under 150 KB');
 for(const n of ['start-film-petla.mp4','start-film.mp4']){
   const b=readFileSync(file(n)),moov=b.indexOf('moov'),mdat=b.indexOf('mdat');
@@ -41,10 +52,14 @@ assert.match(LANDING_PAGE,/<source src="media\/start-film-petla\.mp4" type="vide
 const fullTag=/<video[^>]*id="filmFull"[^>]*>/.exec(LANDING_PAGE)?.[0]||'';
 for(const a of ['controls','playsinline','preload="none"'])assert.ok(fullTag.includes(a),'full film: '+a);
 assert.doesNotMatch(fullTag,/src=|muted|autoplay/,'the full film loads only when asked for, with sound');
-assert.match(LANDING_PAGE,/id="filmHero" href="media\/start-film\.mp4"/,'the opening has "Obejrzyj film"');
 assert.match(LANDING_PAGE,/id="filmOpen" href="media\/start-film\.mp4"/,'the film band has its button');
+assert.doesNotMatch(LANDING_PAGE,/id="filmHero"/,'one film button: the band right above the opening has it, no second one');
 assert.match(LANDING_PAGE,/Dane i osoby są fikcyjne/,'the film says it is fictional');
-assert.ok(LANDING_PAGE.indexOf('id="top"')<LANDING_PAGE.indexOf('id="film"')&&LANDING_PAGE.indexOf('id="film"')<LANDING_PAGE.indexOf('id="czas"'),'the film comes right after the opening');
+// Order (2026-12-26): the film opens the page and ends on the opening's headline, so the opening follows it.
+const at=(/** @type {string} */ x)=>LANDING_PAGE.indexOf(x);
+assert.ok(at('</nav>')<at('id="film"')&&at('id="film"')<at('id="top"')&&at('id="top"')<at('id="czas"'),'top bar, then the film, then the opening, then the rest');
+assert.equal(LANDING_PAGE.slice(at('id="film"'),at('id="top"')).search(/<h[1-6]/),-1,'no heading above the page\'s h1 in the film band');
+assert.match(LANDING_PAGE,/<section class="film" id="film" aria-label="Film GlukoCare, 28 sekund">/,'the band is named for screen readers');
 assert.match(LANDING_PAGE,/prefers-reduced-motion: reduce/,'the script asks for reduced motion');
 
 // 3. The worker.
@@ -96,10 +111,13 @@ try{
         const ctx=await browser.newContext({...e.device,reducedMotion:motion});const page=await ctx.newPage();
         const errors=[];page.on('pageerror',x=>errors.push(String(x)));
         await page.addInitScript(spy);
-        await page.goto(origin+'/start',{waitUntil:'load'});
+        // Off screen first: open further down (the band is now at the top), then come back up to it.
+        await page.goto(origin+'/start#czas',{waitUntil:'load'});
         await page.waitForTimeout(400);
         assert.equal(await page.evaluate(()=>window.__plays.filmLoop||0),0,name+'/'+motion+': the loop does not start off screen');
-        await page.locator('#film').scrollIntoViewIfNeeded();await page.waitForTimeout(600);
+        await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(600);
+        const band=await page.locator('#filmLoop').boundingBox();
+        assert.ok(band&&band.y<120&&band.y+band.height<=844,name+': the film is the first thing on the phone screen, whole');
         const plays=await page.evaluate(()=>window.__plays.filmLoop||0);
         if(motion==='reduce')assert.equal(plays,0,name+': no loop with reduced motion, the poster stays');
         else assert.ok(plays>=1,name+': the loop starts on screen');
@@ -109,13 +127,12 @@ try{
         assert.equal(await page.evaluate(()=>/** @type {HTMLDialogElement} */(document.getElementById('filmDlg')).open),true,name+': window open');
         const full=await page.evaluate(()=>{const v=/** @type {HTMLVideoElement} */(document.getElementById('filmFull'));return {src:v.getAttribute('src'),muted:v.muted,plays:window.__plays.filmFull||0,loop:/** @type {HTMLVideoElement} */(document.getElementById('filmLoop')).paused};});
         assert.deepEqual(full,{src:'media/start-film.mp4',muted:false,plays:1,loop:true},name+'/'+motion+': film with sound, loop paused');
-        assert.equal(page.url(),origin+'/start','the button opens the window, not the file');
+        assert.equal(page.url(),origin+'/start#czas','the button opens the window, not the file');
         await page.keyboard.press('Escape');await page.waitForTimeout(200);
         assert.deepEqual(await page.evaluate(()=>({open:/** @type {HTMLDialogElement} */(document.getElementById('filmDlg')).open,paused:/** @type {HTMLVideoElement} */(document.getElementById('filmFull')).paused})),{open:false,paused:true},name+': Esc closes and stops the film');
-        // The opening's button and the × close button.
-        await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(300);
-        await page.locator('#filmHero').click();
-        assert.equal(await page.evaluate(()=>/** @type {HTMLDialogElement} */(document.getElementById('filmDlg')).open),true,name+': "Obejrzyj film" in the opening opens the window');
+        // Again, then the × close button.
+        await page.locator('#filmOpen').click();
+        assert.equal(await page.evaluate(()=>/** @type {HTMLDialogElement} */(document.getElementById('filmDlg')).open),true,name+': the window opens again');
         const box=await page.locator('#filmFull').boundingBox(),vp=page.viewportSize();
         assert.ok(box&&vp&&box.x>=-1&&box.x+box.width<=vp.width+1,name+': the film fits the phone width');
         await page.locator('#filmClose').click();
