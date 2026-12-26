@@ -15,8 +15,12 @@ assert.doesNotMatch(LANDING_PAGE,/id="przewodnik"|id="toGuide"|id="gDock"|id="gF
 assert.doesNotMatch(LANDING_PAGE,/postMessage|fetch\(|XMLHttpRequest|sendBeacon|localStorage|WebSocket|speechSynthesis|Notification/,'the landing page calls and keeps nothing');
 assert.match(LANDING_PAGE,/id="enter" href="\/pulpit\?start=1"/,'the one way in stays');
 assert.ok(LANDING_PAGE.indexOf('id="top"')<LANDING_PAGE.indexOf('id="czas"'),'"Każda minuta" follows the opening directly');
-// The dashboards obey no other page any more.
-assert.doesNotMatch(DESK_PAGE,/wbudowany|addEventListener\("message"|window\.parent\.postMessage/,'no remote control of the dashboards');
+// The dashboards obey no other page, except the mock-up page /makieta (2026-12-26, lib/mockup.mjs) that frames them with
+// ?osadzony=1: only then they listen, and only to their own parent window from this origin. Start frames nothing.
+assert.doesNotMatch(DESK_PAGE,/wbudowany/,'no old guide mode');
+assert.equal((DESK_PAGE.match(/addEventListener\("message"/g)||[]).length,1,'one listener');
+assert.match(DESK_PAGE,/if\(EMB\)\{[^\n]*\n window\.addEventListener\("message",function\(ev\)\{if\(ev\.origin!==location\.origin\|\|ev\.source!==window\.parent\)return;/,'listens only when framed by the mock-up page, same origin, own parent');
+assert.match(DESK_PAGE,/var EMB=q\.get\("osadzony"\)==="1"/);
 // The static copy: no guide links swapped in.
 const dist=new URL('../hosted/dist/index.html',import.meta.url);
 if(existsSync(dist))assert.doesNotMatch(readFileSync(dist,'utf8'),/id="przewodnik"|var LINKS=/,'Pages copy without the guide');
