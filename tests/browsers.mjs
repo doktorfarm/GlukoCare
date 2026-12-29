@@ -475,7 +475,7 @@ const SCENARIOS={
      await pt.waitForFunction(()=>document.getElementById('goDesk').getAttribute('aria-pressed')==='true',null,{timeout:10000});
      assert.equal(await pt.getAttribute('#goQuick','aria-pressed'),'false','only the running scenario is marked');await pt.close();}
     for(const [w,open] of [['dyzur',true],['',false]])
-     {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector('#headline');
+     {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector(READY);
       assert.equal(await d.evaluate(()=>document.getElementById('toolsBox').open),open,(w||'pacjent')+(open?': tools open (the desk prepares the ZRM hand-over there)':': tools folded'));
       if(!w){assert.ok(await d.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'patient: the alert before the demo room');
        assert.equal(await d.isVisible('#roomCodeInput'),false,'patient: joining a room waits under its line');assert.equal(await d.isVisible('#goSensor'),false,'patient: four scenarios in view, the rest folded');}
@@ -669,7 +669,7 @@ const SCENARIOS={
     // The band says it has no real GPS before anyone signs in with it.
     await p.goto(base+'/logowanie?poziom=pacjent');assert.equal(await p.isVisible('#det-pacjent'),true,'?poziom= opens the level');
     assert.equal(await p.isVisible('#det-pacjent .note'),false);await p.click('#en-pacjent-opaska');assert.match(await p.textContent('#det-pacjent .note'),/Bez rzeczywistego GPS/);
-    await p.click('#en-pacjent-telefon');await p.click('#det-pacjent .go');await p.waitForURL(/\/\?widok=pacjent$/);await p.waitForSelector('#statusCard');
+    await p.click('#en-pacjent-telefon');await p.click('#det-pacjent .go');await p.waitForURL(/\/\?widok=pacjent$/);await p.waitForSelector(READY);
     const d=await ctx.browser().newContext({viewport:{width:1440,height:900}});const q=watch(await d.newPage(),'logowanie laptop');
     await q.goto(base+'/logowanie');await q.click('#lv-sor');assert.equal(await q.getAttribute('#mp-sor','class'),'on','the map beside the phone marks the level');
     await q.click('#det-sor .go');await q.waitForURL(/\/pulpit\?rola=sor$/);assert.equal(await q.getAttribute('#tE','aria-selected'),'true','SOR lands on its dashboard');
