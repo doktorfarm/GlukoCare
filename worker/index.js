@@ -808,6 +808,60 @@ function readerView(k,c,who,patient){
       criteria:criteriaOf("zrm",z.findings,k),card:(()=>{const m=k.msgs.filter(x=>x.kind==="zrm").at(-1);if(!m)return null;const ms=msgStatus(m,c);return {status:ms,statusText:STATUS_TEXT[ms]};})()}:null,
     next:nextSteps(k,c,"M"),avpu:AVPU,causes:EPISODE_CAUSES,demoFindings:z?demoFindingsOf(k,"zrm"):null};
 }
+// ---- One case for every screen (2026-12-29 UX audit, stage 3) ----
+// The dashboards' case (/api/loop) leads. When its sensor first meets the hypo alarm level, the family alert of the same
+// case starts as the account's demo row, linked by the case id, with the alert time = the arrival of that reading. The
+// phones (patient, A, B, desk) then run A → B → desk by the very rules, windows and guards of the phone's own alert, and
+// show the case's reading and its next steps; the dashboards and the mock-up show who took the alarm. 112 is not waited
+// for: the dispatcher sends the ambulance outside the system, as before. A run started on the phone after the case (the
+// alert test bench in the demo panel) is never overwritten.
+/** @param {D1Database} db @param {string} owner @returns {Promise<LoopCase|null>} */
+async function loopCaseOf(db,owner){const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM loop WHERE owner=?").bind(owner).first());return row?JSON.parse(row.state):null;}
+/** @param {D1Database} db @param {string} owner @param {number} now @returns {Promise<LoopCase|null>} the case */
+async function linkFamily(db,owner,now){
+  const k=await loopCaseOf(db,owner);
+  if(!k||k.scenario!=="hypo")return k;
+  const det=sensorState(k,loopClock(now)).detected;
+  if(!det)return k;
+  const row=/** @type {{run:string,started:number,loop_id?:string|null}|null} */ (await db.prepare("SELECT run,started,loop_id FROM demo WHERE owner=?").bind(owner).first());
+  if(row&&(row.loop_id===k.id||row.started>=k.created))return k;
+  // Written once, at the moment it happened; a race only means another reader wrote it first (compare-and-swap on run).
+  if(!row)await db.prepare("INSERT INTO demo(owner,run,started,scenario,received,loop_id) VALUES(?,?,?,?,?,?) ON CONFLICT(owner) DO NOTHING")
+    .bind(owner,k.id,det.at-DELAY,"manual",det.at,k.id).run();
+  else await db.prepare("UPDATE demo SET run=?,started=?,scenario='manual',trend_log=NULL,received=?,loop_id=?,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL,patient_seen=NULL WHERE owner=? AND run=?")
+    .bind(k.id,det.at-DELAY,det.at,k.id,owner,row.run).run();
+  return k;
+}
+/**
+ * The phone's live state for a run linked to the case: the case's own readings (same numbers as the dashboards), its
+ * freshness, and the next step in the words for that phone (the patient's own, or the family's). Contact is never help.
+ * @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now @param {View|null} view @returns {LiveState}
+ */
+function liveState(row,k,now,view){
+  const state=stateOf(row,now);
+  if(!row||!k||row.loop_id!==k.id||!k.sensor)return summarize(state,now);
+  const c=loopClock(now),st=sensorState(k,c),rs=st.readings,mg=rs.map(r=>r.mgdl),g=DEFINITIONS.thresholds["mg/dL"];
+  const r=/** @type {any} */ (readerView(k,c,"C",patientOf(k)));
+  const end=Math.max((rs.at(-1)?.at??k.sensor.start)+LOOP_SENSOR_EVERY,Math.min(now,k.sensor.start+SENSOR_TRACES.hypo.length*LOOP_SENSOR_EVERY));
+  return {...state,started:k.sensor.start,samples:mg,sampleMs:LOOP_SENSOR_EVERY,totalSamples:SENSOR_TRACES.hypo.length,sampleObservedAt:rs.at(-1)?.at??state.sampleObservedAt,
+    direction:directionOf(mg),level:levelOf(mg.at(-1),g),steerable:false,sensorStale:st.stale||st.lost,
+    summary:mg.length?cgmMetrics(rs.map(x=>({t:x.at,value:x.mgdl})),{start:k.sensor.start,end,intervalMin:LOOP_SENSOR_EVERY/60000}):undefined,
+    linked:{caseId:k.id,variant:variantOf(k).label,stage:r.stage,open:r.open,text:view==="P"?r.stageText:r.familyText}};
+}
+/** Who took the family alarm, for the dashboards and the mock-up (read-only). @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now */
+function familyOf(row,k,now){
+  if(!row||!k||row.loop_id!==k.id)return null;
+  const v=stateOf(row,now),who=/** @type {Record<string,string>} */ ({A:"opiekun A (rodzic)",B:"opiekun B"});
+  const text=v.phase==="contacted"?"Kontakt potwierdził "+(who[String(v.acceptedBy)]??"opiekun")+". To nie jest potwierdzenie pomocy.":
+    v.deskPhase==="confirmed"?"Dyżur potwierdził kontakt. To nie jest potwierdzenie pomocy.":
+    v.deskPhase==="unresolved"||v.deskPhase==="unattended"||v.deskPhase==="no_result"?"Dyżur bez kontaktu. Sprawa zostaje otwarta.":
+    v.deskPhase?"Opiekunowie bez kontaktu: sprawa u dyżuru.":
+    v.phase==="accepted"?"Alarm przejął "+(who[String(v.acceptedBy)]??"opiekun")+". Kontakt nie jest jeszcze potwierdzony.":
+    v.phase==="alert"?"Alarm u opiekuna A (rodzic). Nikt go jeszcze nie przejął.":
+    v.phase==="backup"?"Opiekun A nie zareagował. Alarm u opiekuna B.":"Alarm do bliskich: brak przejęcia.";
+  return {phase:v.phase,deskPhase:v.deskPhase??null,acceptedBy:v.acceptedBy??null,contacted:v.contacted??null,text,
+    tone:v.phase==="contacted"||v.deskPhase==="confirmed"?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":"bad"};
+}
 // AI summaries already written, per account, case and case version: pressing the button again does not pay for a second
 // call. Lost with the isolate, which only means one more call.
 /** @type {Map<string, unknown>} */
@@ -825,7 +879,10 @@ async function careLoop(request,u,view,db,owner,now,env){
     // The clinic system's automatic answer is written once, at the moment it happened, so a later change of the link
     // cannot rewrite it. A lost race only means another reader wrote the same thing.
     if(kase){const settled=settle(kase,c);if(settled!==kase){await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(settled),owner,raw).run();({kase}=await read());}}
-    return json(loopView(kase,now,who));
+    if(kase)await linkFamily(db,owner,now);
+    const fam=kase?familyOf(/** @type {DemoRow|null} */ (await db.prepare("SELECT * FROM demo WHERE owner=?").bind(owner).first()),kase,now):null;
+    const view=loopView(kase,now,who);
+    return json(view&&typeof view==="object"?{...view,family:fam}:view);
   }
   if(u.pathname==="/api/loop/summary")return sorSummaryRoute(request,u,who,read,c,owner,env);
   const step=u.pathname==="/api/loop/start"?"start":u.pathname==="/api/loop/step"?"step":null;
@@ -1065,6 +1122,7 @@ async function handle(request,env){
   }
   if(u.pathname==="/api/state" && request.method==="GET"){
     const no=denied(view,"live");if(no)return no;
+    const kase=await linkFamily(db,owner,now);
     let row=await advanced();
     const offset=row?alertOffset(row):null;
     if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && offset!=null && now>=row.started+offset){
@@ -1074,7 +1132,7 @@ async function handle(request,env){
         .bind(row.started+offset,owner,row.run).run();
       row=await get();
     }
-    return json(response(row,now));
+    return json(liveState(row,kase,now,view));
   }
   if(u.pathname.startsWith("/api/research")){const no=denied(view,"research");if(no)return no;}
   if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
@@ -1133,7 +1191,7 @@ async function handle(request,env){
     // The patient may say at the start which way the fictional reading goes; only the patient's own manual run.
     const trend=args?.trend??null;
     if(trend!==null&&(!isTrend(trend)||scenario!=="manual"||view!=="P"))return error("Kierunek odczytu wybiera widok pacjenta w trybie ręcznym.",400);
-    await db.prepare("INSERT INTO demo(owner,run,started,scenario,trend_log) VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,trend_log=excluded.trend_log,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL,patient_seen=NULL")
+    await db.prepare("INSERT INTO demo(owner,run,started,scenario,trend_log) VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,trend_log=excluded.trend_log,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL,patient_seen=NULL,loop_id=NULL")
       .bind(owner,run,now,scenario,trend===null?null:writeLog([{trend,at:0}])).run();
   } else {
     if(typeof args?.run!=="string" || !/^[0-9a-f-]{36}$/.test(args.run)) return error("Brak identyfikatora symulacji.",400);
@@ -1141,6 +1199,7 @@ async function handle(request,env){
     const row=await advanced();
     if(!row||row.run!==args.run||row.scenario!=="manual")return error("Stan już się zmienił lub krok nie jest dostępny.",409);
     let updated;
+    if((action==="sensor-loss"||action==="trend")&&row.loop_id)return error("Odczyt prowadzi czujnik sprawy z pulpitów. Kierunek i utratę sensora zmienia się tam.",409);
     if(action==="sensor-loss"){
       if(role!=null)return error("Utratę sensora symuluje widok pacjenta.",403);
       // Before the alert only; a run that never raises one may lose its sensor until the series ends.
@@ -1403,6 +1462,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 
 </section>
 </div></div>
+<section class="card linkcard" id="caseLink" aria-label="Ta sama sprawa na pulpitach" aria-live="polite" hidden><p class="label">DALSZE KROKI · TA SAMA SPRAWA NA PULPITACH</p><h2 id="linkStage">Dalsze kroki</h2><p class="sub" id="linkText"></p><p class="sub" id="linkVariant"></p></section>
 <section class="card historycard" id="historyCard" aria-label="Historia zdarzeń"><h2>Historia zdarzeń</h2><div id="showTimeline" hidden><ol class="timeline" id="timeline"></ol></div>
 <ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
 <details class="tools" id="toolsBox"><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>

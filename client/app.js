@@ -119,9 +119,20 @@ function controls(){
 }
 // The patient's own controls (lib/patient-trend.mjs): which way the fictional reading goes, and "Widzę alarm".
 // At idle a trend starts the manual run with it; during a manual run it changes the reading from the next sample on.
+// One case for every screen (2026-12-29, stage 3): a run linked to the dashboards' case shows that case's next step in
+// this phone's words; its reading comes from the case's sensor, so the patient's trend controls step aside.
+const LINK_STAGES=/** @type {Record<string, string>} */ ({watch:"Czujnik działa",onway:"Alarm z czujnika",scene:"Ratownicy na miejscu",transport:"Karetka jedzie na SOR",hospital:"Na SOR",home:"W domu",closed:"Sprawa zamknięta"});
+/** @param {LiveState} v */
+function linkCard(v){
+ const card=el("caseLink");if(!card)return;
+ card.hidden=!v.linked;if(!v.linked)return;
+ el("linkStage").textContent=LINK_STAGES[v.linked.stage]??"Dalsze kroki";
+ el("linkText").textContent=v.linked.text;
+ el("linkVariant").textContent="Ta sama sprawa co na pulpitach poradni, SOR i ZRM: "+v.linked.variant.toLowerCase()+"."+(v.linked.open?" Sprawa otwarta.":"");
+}
 /** @param {string|undefined} p @param {boolean} playing */
 function pilot(p,playing){
- const card=el("pilotCard");card.hidden=carer;if(carer)return;
+ const card=el("pilotCard");card.hidden=carer||!!model?.linked;if(carer||model?.linked)return;
  const canStart=p==="idle"||p==null,canSteer=!playing&&!!model?.steerable;
  for(const [key] of TREND_KEYS){
   const btn=el("trend-"+key);btn.disabled=busy||!online||!(canStart||canSteer);
@@ -244,6 +255,7 @@ function stages(v){
 /** @param {LiveState} v */
 function render(v){
  model=v;
+ linkCard(v);
  const variant=v.scenario||"";
  const steady=v.phase==="monitoring"&&!variant&&v.alertAt==null&&v.trend!=null&&v.level?v.level.key:"";
  const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant,steady].join(":");
