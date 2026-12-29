@@ -64,7 +64,7 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4
-          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" appearance dark
       - name: Build for that simulator
         working-directory: ios
         shell: bash
@@ -84,13 +84,14 @@ jobs:
             sleep 4
             xcrun simctl io "$UDID" screenshot "shots/$name.png"
           }
-          shot 1-pacjent-monitorowanie -scenario quick -offset 4 -tab P
-          shot 2-opiekun-a-alert -scenario desk -offset 7.5 -tab A
-          shot 3-opiekun-b-prowadzi -scenario delivery -offset 13 -tab B
-          shot 4-dyzur-przejmuje -scenario desk -offset 19 -tab D
-          shot 5-razem-sprawa-otwarta -scenario desk_fail -offset 45 -tab razem
-          shot 6-pacjent-utrata-sensora -scenario sensor_loss -offset 8 -tab P
-          shot 7-pacjent-kontakt-potwierdzony -scenario quick -offset 14 -tab P
+          shot 1-wybor-roli -rola wybor
+          shot 2-dziecko-monitorowanie -rola dziecko -scenario quick -offset 4
+          shot 3-rodzic-alarm -rola rodzic -scenario desk -offset 7.5
+          shot 4-rodzic-jako-opiekun-a -rola opiekun -scenario desk -offset 7.5
+          shot 5-rodzic-sprawa-u-dyzuru -rola rodzic -scenario desk -offset 19
+          shot 6-dziecko-utrata-sensora -rola dziecko -scenario sensor_loss -offset 8
+          shot 7-rodzic-kontakt-potwierdzony -rola rodzic -scenario quick -offset 14
+          shot 8-pokaz-opiekun-b -rola rodzic -scenario delivery -offset 13 -tab B
       - name: Recorded tour as GIF
         shell: bash
         run: |

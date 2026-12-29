@@ -1,43 +1,62 @@
 import SwiftUI
 import GlukoCareCore
 
-/// One tab per person, as on four phones, plus all of them on one screen.
+/// Where the chosen role of this phone is kept (dziecko, rodzic, opiekun).
+let roleStorageKey = "glukocare.rola"
+
+/// One app, two family phones (2026-12-29): on the first start the app asks whose phone it is (child or parent) and then
+/// shows only that phone. The simulation and the other phones of the show live in the demo panel, opened on request.
 struct RootView: View {
     @EnvironmentObject private var store: SimulationStore
-    @State private var tab: String = Role.patient.rawValue
+    @AppStorage(roleStorageKey) private var storedRole: String = ""
+    @State private var demoOpen = false
+    /// A phone of the show opened by the launch arguments (-tab B, D or razem), for the CI screenshots.
+    @State private var showPhone: String? = nil
 
     var body: some View {
-        TabView(selection: $tab) {
-            ForEach(Role.allCases) { role in
-                NavigationStack { RoleScreen(role: role) }
-                    .tabItem { Label(role.name, systemImage: role.symbol) }
-                    .badge(store.view(for: role).state.needsAttention(of: role) ? 1 : 0)
-                    .tag(role.rawValue)
+        Group {
+            if let role = PhoneRole(rawValue: storedRole) {
+                NavigationStack {
+                    FamilyPhoneView(role: role)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button { demoOpen = true } label: { Label("Panel pokazu", systemImage: "slider.horizontal.3") }
+                                    .accessibilityIdentifier("panelPokazu")
+                            }
+                        }
+                        .navigationDestination(item: $showPhone) { tab in
+                            if tab == "razem" { AllRolesView(openRole: { _ in }) }
+                            else { RoleScreen(role: Role(rawValue: tab) ?? .caregiverB) }
+                        }
+                }
+                .sheet(isPresented: $demoOpen) { DemoPanelView() }
+            } else {
+                RoleChooserView()
             }
-            NavigationStack { AllRolesView(openRole: { tab = $0.rawValue }) }
-                .tabItem { Label("Razem", systemImage: "square.grid.2x2") }
-                .tag("razem")
         }
+        .preferredColorScheme(.dark)
         .task { await applyLaunchArguments() }
     }
 
     /// Launch arguments for screenshots and the recorded tour (CI only, see .github/workflows/ios.yml):
-    /// `-scenario desk -offset 19 -tab D` opens a fixed moment; `-showcase YES` plays the desk scenario across the tabs.
+    /// `-rola rodzic -scenario desk -offset 19` opens a fixed moment on the parent's phone; `-rola wybor` shows the first
+    /// question; `-tab B` (or D, razem) opens that phone of the show; `-showcase YES` plays the desk scenario.
     private func applyLaunchArguments() async {
         let d = UserDefaults.standard
+        if let r = d.string(forKey: "rola") { storedRole = r == "wybor" ? "" : r }
         if let name = d.string(forKey: "scenario"), let scenario = Scenario(rawValue: name) {
             store.start(scenario, offsetSeconds: d.double(forKey: "offset"))
         }
-        if let t = d.string(forKey: "tab") { tab = t }
+        if let t = d.string(forKey: "tab"), ["B", "D", "razem"].contains(t) { showPhone = t }
         guard d.bool(forKey: "showcase") else { return }
         store.start(.desk)
-        // Seconds after the start and the tab to show, following the scripted desk scenario.
-        let tour: [(Double, String)] = [(0, "P"), (7.2, "A"), (12, "B"), (16.6, "D"), (25.5, "razem"), (29, "P")]
+        // Seconds after the start and the role of this phone, following the scripted desk scenario.
+        let tour: [(Double, String)] = [(0, "dziecko"), (7.2, "rodzic"), (12, "opiekun"), (20, "rodzic"), (26, "dziecko")]
         var elapsed = 0.0
         for (at, next) in tour {
             try? await Task.sleep(nanoseconds: UInt64(max(0, at - elapsed) * 1_000_000_000))
             elapsed = at
-            withAnimation { tab = next }
+            withAnimation { storedRole = next }
         }
     }
 }
