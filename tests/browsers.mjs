@@ -267,6 +267,8 @@ const SCENARIOS={
     await patient.click('#toolsBox summary');await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
     await patient.waitForFunction(()=>/22,9/.test(document.getElementById('calcOut').textContent),null,{timeout:10000});
     const carer=watch(await ctx.newPage(),'opiekun');await carer.goto(base+'/#opiekun');
+    // The tabs are drawn by the page script; count them once drawn (count() does not wait, WebKit was caught at 0).
+    await carer.waitForFunction(()=>document.querySelectorAll('#calcTabs button').length>0,null,{timeout:10000});
     assert.equal(await carer.locator('#calcTabs button').count(),6);
   },
   // Two systems on two devices: the clinic and the SOR each on their own page. The SOR admits, a broken link makes the
