@@ -333,7 +333,7 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 /** @type {Record<string, View>} */
-const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E",karetka:"M",dziecko:"C",punkt:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
+const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",poradnia:"K",przychodnia:"K",sor:"E",karetka:"M",dziecko:"C",punkt:"Q",poz:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
 /** @type {Record<"live"|"zrm"|"research"|"calc"|"chat"|"loop", View[]>} */
 const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E","M","C","Q","Z","W","N"]};
 /** @param {Request} request @param {URL} u @returns {View|null} */

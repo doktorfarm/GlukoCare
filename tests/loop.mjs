@@ -9,7 +9,7 @@ import vm from 'node:vm';
 import worker from '../worker/index.js';
 import {EVIDENCE} from '../lib/evidence.mjs';
 import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations,zrmCriteria,sorCriteria} from '../lib/ebm.mjs';
-import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
+import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,FOLLOW_UP,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
 import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
@@ -96,6 +96,7 @@ assert.throws(()=>step('K','accept',T+7000+D),/Najpierw odczytaj/,'delivered is 
 step('K','read',T+7000+D);assert.equal(k.owner,'E','read is not taken over');
 const beforeAccept=k.version;
 step('K','accept',T+9000);assert.equal(k.owner,'K','only the explicit acceptance moves the lead back');
+assert.ok(k.log.at(-1).what.endsWith(FOLLOW_UP.hypo),'taking over plans the follow-up visit in the diabetes clinic, not in primary care');
 // A late request made on the version before the acceptance cannot move the lead or change anything.
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'resend',version:beforeAccept},assess),e=>e.status===409);
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'arrive',version:beforeAccept},assess),e=>e.status===409);
@@ -137,7 +138,7 @@ assert.throws(()=>step('K','close',T+11100),/nadzoru/,'no closing before the net
 // 3b. The care network: tasks after the hand-back, kept apart like messages; overdue goes to the supervisor, who moves
 // it on; a late answer from the withdrawn participant is refused; the volunteer gets nothing clinical.
 const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7,...SENS});
-const POINTS=[{id:'poz-klonowa',name:'Przychodnia Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'Przychodnia Brzozowa',openNow:true}];
+const POINTS=[{id:'poz-klonowa',name:'POZ Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'POZ Brzozowa',openNow:true}];
 const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess,undefined,checkF);return k;};
 assert.throws(()=>nstep('E','dispatch',T+12000),e=>e.status===403);
 nstep('K','dispatch',T+12000);
