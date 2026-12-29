@@ -74,7 +74,15 @@ for(const engine of wanted){
       assert.ok(y,'the minute scene exists');await p.evaluate(y=>scrollTo(0,y),y);await p.waitForTimeout(500);
       const vis=()=>p.evaluate(()=>{const h=[...document.querySelectorAll('h2')].find(h=>/Każda minuta/.test(h.textContent||''));const s=h.closest('section').getBoundingClientRect();return s.top<innerHeight*.5&&s.bottom>innerHeight*.5;});
       assert.ok(await vis(),'upright: in the minute scene');await turn(p,FLAT);assert.ok(await vis(),engine+': lying, still in the minute scene');
-      await turn(p,UP);assert.ok(await vis(),engine+': upright again, still in the minute scene');await p.close();}
+      await turn(p,UP);assert.ok(await vis(),engine+': upright again, still in the minute scene');
+      // 2026-12-29 (WebKit CI, sideways): near the end of the minute scene the next heading ("Jedna sprawa. Siedem stacji.")
+      // shows under the pinned scene; keeping only the scene's fraction put that heading just below the window lying.
+      const y2=await p.evaluate(()=>{const h=[...document.querySelectorAll('h2')].find(h=>/Jedna sprawa/.test(h.textContent||''));return h.getBoundingClientRect().top+scrollY-innerHeight+70;});
+      await p.evaluate(y=>scrollTo(0,y),y2);await p.waitForTimeout(500);
+      await p.evaluate(()=>{document.querySelectorAll('[data-rot]').forEach(x=>x.removeAttribute('data-rot'));const h=[...document.querySelectorAll('h2')].find(h=>/Jedna sprawa/.test(h.textContent||''));h.setAttribute('data-rot','1');window.__rotText='Jedna sprawa';});
+      assert.equal(await p.evaluate(markOnScreen),'ok','upright: the next heading under the scene');
+      await turn(p,FLAT);assert.equal(await p.evaluate(markOnScreen),'ok',engine+': lying, the heading after the scene stays in view');
+      await turn(p,UP);assert.equal(await p.evaluate(markOnScreen),'ok',engine+': upright again, the heading after the scene stays in view');await p.close();}
     // 3. The show (/pulpit): the SOR tab, the scenario and the running case stay after turning.
     {const {p,loads}=await open('/pulpit');
       await p.locator('.tabs button',{hasText:'SOR'}).first().click();await p.getByText('Noc po treningu').first().click();const before=loads();
