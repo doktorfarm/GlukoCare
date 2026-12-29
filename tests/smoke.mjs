@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql','0011_safety.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql','0010_loop.sql','0011_safety.sql','0012_patient.sql','0013_demo_loop.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -632,13 +632,20 @@ console.log('PASS: researcher view: pseudonym, audit list, export output and dow
  const viewport=html.match(/<meta name="viewport" content="([^"]*)">/)[1];
  assert.equal(viewport,"width=device-width, initial-scale=1");assert.doesNotMatch(viewport,/user-scalable|maximum-scale/);
  assert.doesNotMatch(html,/<script[^>]+src=|<link[^>]+stylesheet|cdn\.|https?:\/\/[^"']*\.(js|css)\b/);
- assert.match(html,/<meta name="theme-color" content="#0b0a18">/);
+ assert.match(html,/<meta name="theme-color" content="#070b16">/);
  assert.match(html,/<section class="card reading-card" id="readingCard"[^>]*data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"><\/canvas>/);
  assert.match(html,/\.reading-card>\.wave\{[^}]*pointer-events:none/);
  assert.doesNotMatch(html,/Live Touch|Audit Log|\bSLA\b|24\/7|SUKCES|Incydent zamknięty|wraca do normy/);
  // Each scenario button says what its script really does; no description claims help, resolution or messaging.
  const desc=Object.fromEntries([...html.matchAll(/<button id="(go\w+)">[^<]+<small>([^<]+)<\/small><\/button>/g)].map(m=>[m[1],m[2]]));
- assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goDeskFail","goQuick","goSensor"]);
+ assert.deepEqual(Object.keys(desc).sort(),["goContact","goDelivery","goDesk","goDeskFail","goQuick","goSensor","goUnknown"]);
+ assert.match(desc.goUnknown,/Brak potwierdzenia to nie odbiór/);
+ // Fewer options at once (2026-12-22): four scenarios in view, three under "Więcej scenariuszy"; the tools start folded
+ // (the desk opens them in the script); joining or creating a room waits under its own line.
+ {const fold=(box,ids)=>{const b=html.indexOf('id="'+box+'"'),e=html.indexOf('</details>',b);assert.ok(b>0&&/^<details/.test(html.slice(html.lastIndexOf('<',b),b)),box+' is a details');for(const id of ids){const i=html.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
+  fold('moreScenarios',['goSensor','goDeskFail','goUnknown']);fold('roomMore',['roomCodeInput','roomJoin','roomCreate']);
+  const m=html.indexOf('id="moreScenarios"');for(const id of ['goQuick','goDelivery','goContact','goDesk'])assert.ok(html.indexOf('id="'+id+'"')<m,id+' in view');
+  assert.match(html,/<details class="tools" id="toolsBox">/,'tools folded in the markup');assert.ok(html.indexOf('id="roomLeave"')>html.indexOf('</details>',html.indexOf('id="roomMore"')),'leaving a room stays in view');}
  for(const text of Object.values(desc))assert.doesNotMatch(text,/pomoc|rozwiąz|sukces|SMS|norm|służb/i,text);
  assert.match(desc.goContact,/otwarta/);assert.match(desc.goSensor,/nie powstaje z nieaktualnych/);
  assert.match(desc.goDelivery,/Błąd dostawy do A/);assert.match(desc.goDelivery,/tylko podgląda/);
@@ -1077,7 +1084,7 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  const d=await ui('https://demo.invalid/?widok=dyzur');
  assert.deepEqual(d.g('zrmPlaces').children.map(b=>[b.id,b.attributes['aria-pressed']]),[['place-dom','true'],['place-szkola','false'],['place-basen','false'],['place-dziadkowie','false']]);
  assert.equal(d.texts('zrmStations')[0],'Stacja ZRM Północ · 1,8 km');
- assert.equal(d.texts('zrmClinics')[0],'Przychodnia Klonowa · 1,0 km · zamknięta teraz (pn–pt 8:00–18:00)');
+ assert.equal(d.texts('zrmClinics')[0],'POZ Klonowa · 1,0 km · zamknięta teraz (pn–pt 8:00–18:00)');
  assert.match(d.texts('zrmClinics').find(t=>t.startsWith('Nocna')),/ · otwarta teraz \(/);
  assert.match(d.g('zrmNote').textContent,/fikcyjne/);
  assert.ok(d.g('zrmMap').children.some(n=>n.tag==='circle'&&n.attributes.class==='me'));
@@ -1115,7 +1122,7 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  const frames=[...all.payload.matchAll(/<iframe src="([^"]+)" title="([^"]+)"><\/iframe>/g)].map(m=>[m[1],m[2]]);
  assert.deepEqual(frames,[['/?widok=pacjent&amp;osadzony=1','Widok: Pacjent'],['/?widok=opiekun&amp;osadzony=1','Widok: Opiekun A'],
   ['/?widok=rezerwowy&amp;osadzony=1','Widok: Opiekun B'],['/?widok=dyzur&amp;osadzony=1','Widok: Dyżur demo']]);
- assert.doesNotMatch(all.payload,/badacz|<script/);
+ assert.doesNotMatch(all.payload,/<iframe[^>]*badacz|<script/);
  assert.match(all.payload,/fikcyjnych danych/);
  const res=await worker.fetch(new Request('https://demo.invalid/razem',{headers:{'oai-authenticated-user-id':'test'}}),env);
  assert.equal(res.headers.get('content-security-policy'),"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'");
@@ -1124,11 +1131,13 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.equal((await call('/razem',{method:'POST',body:{}})).status,405);
  const html=(await call('/')).payload;
  // The shared top bar (lib/site-nav.mjs) leads to /razem from the "Więcej" menu; nothing else on the page lists pages.
- assert.match(html,/<a id="navAll" href="\/razem"><b>Wszystkie role naraz<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
+ // The family app's menu (2026-12-29, second UX audit) holds only the phone's places and one way back to the site;
+ // the presenter page is listed in the menu of the site's other pages.
+ assert.doesNotMatch(html,/id="navAll"/);assert.match((await call('/makieta')).payload,/<a id="navAll" href="\/razem"><b>Tryb prezentera<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
  assert.doesNotMatch(html,/class="allroles"|id="allRoles"/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');
- assert.deepEqual(rule[1].split(','),['.gcn','header','.intro','.tabs','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer']);
+ assert.deepEqual(rule[1].split(','),['.gcn','header','.intro','.tabs','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer','.role-line','.demo-head','.demo-sub']);
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const run=async href=>{
   const root={dataset:{}};const urls=[];

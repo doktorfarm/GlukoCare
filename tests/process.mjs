@@ -30,7 +30,7 @@ assert.match(blocks[1],/attempted --> confirmed/);assert.match(blocks[1],/attemp
 
 // Every action address appears in the use-case diagram.
 const actions=JSON.parse(src.match(/!\[("start"[^\]]*)\]\.includes\(action\)/)[1].replace(/^/,'[').replace(/$/,']'));
-assert.equal(actions.length,10);
+assert.equal(actions.length,12);
 for(const a of actions)assert.ok(blocks[4].includes('/api/'+a),a+' in diagram 5');
 
 // The timing table matches the constants.

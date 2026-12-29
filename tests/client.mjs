@@ -36,7 +36,8 @@ const hostedScript=CLIENT_SCRIPT.replace(viewLine,'const view=location.hash.slic
 assert.ok(hosted.includes('<script>\n'+hostedScript+'</script>'),'the hosted page has the same script, view line aside');
 assert.ok(hosted.indexOf('<script src="worker.js"></script>')<hosted.indexOf(hostedScript),'the hosted glue comes first');
 // The presenter page: /razem when served, razem.html beside telefon.html in the static copy, frames named by #hash.
-assert.ok(html.includes('id="navAll" href="/razem"'));assert.ok(!hosted.includes('href="/razem"'));assert.ok(hosted.includes('id="navAll" href="razem.html"'));
+assert.ok(!html.includes('id="navAll"')&&!hosted.includes('href="/razem"'),'the family app\'s menu lists no site pages (2026-12-29)');
+assert.ok(readFileSync(new URL('../hosted/dist/makieta.html',import.meta.url),'utf8').includes('id="navAll" href="razem.html"'));
 const razem=readFileSync(new URL('../hosted/dist/razem.html',import.meta.url),'utf8');
 assert.deepEqual([...razem.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['telefon.html?osadzony=1#pacjent','telefon.html?osadzony=1#opiekun','telefon.html?osadzony=1#rezerwowy','telefon.html?osadzony=1#dyzur']);
 assert.ok(razem.includes('id="navStart" href="./"')&&!/(src|href)="\//.test(razem),'only relative addresses, so it works under a Pages subpath');

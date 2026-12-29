@@ -44,7 +44,7 @@ Najlepiej działa w Chrome, Edge albo Safari na komputerze z ekranem od 1280 px 
 3. Na dole wybierz:
    - **Wejdź do systemu i odtwórz sprawę**: otwiera pulpity i sam odtwarza sprawę od alarmu do zamknięcia;
    - **Wejdź do systemu**: otwiera pulpity bez odtwarzania;
-   - **Widok techniczny: poradnia i SOR**: ten sam serwer bez grafiki pulpitów.
+   - **Integracja poradnia ⇄ SOR** (widok techniczny): ten sam serwer bez grafiki pulpitów.
 
 Górne menu (Szybkość, Dla kogo, Jak działa, Role, Model) przewija do danej części strony.
 
@@ -67,7 +67,7 @@ Przyciski na pulpicie:
 - **Na żywo / Krok po kroku**: w trybie „Krok po kroku” odtwarzanie czeka po każdym kroku na przycisk **Dalej ▶**, a linia pod etapami mówi, na którym etapie jest sprawa. To zastępuje dawną opowieść w pojedynczych ekranach.
 - Górny pasek: **Start** wraca na stronę startową, **Więcej** otwiera widok techniczny, aplikację na telefon i wszystkie role naraz.
 
-Konkretną zakładkę można otworzyć adresem, na przykład `pulpit.html?rola=sor`. Dostępne nazwy: `centrum`, `poradnia`, `sor`, `zrm`, `pacjent` (stara nazwa `szkola` otwiera Centrum). Dopisek `&start=1` od razu odtwarza sprawę, a `&tempo=krok` włącza tryb krok po kroku.
+Konkretną zakładkę można otworzyć adresem, na przykład `pulpit.html?rola=sor`. Dostępne nazwy: `centrum` (zakładka „Przebieg”), `poradnia`, `sor`, `zrm`, `pacjent` (zakładka „Czytnik”); stara nazwa `szkola` otwiera Przebieg. Dopisek `&start=1` od razu odtwarza sprawę, a `&tempo=krok` włącza tryb krok po kroku.
 
 ### Jak czytać stany sprawy
 
@@ -101,7 +101,7 @@ Strona `telefon.html` (menu **Więcej → Aplikacja na telefon**) to widok telef
 3. Pod alertem karta **Przebieg sprawy** pokazuje kroki z godzinami. Przycisk „Drukuj albo zapisz jako PDF” drukuje tylko tę kartę.
 4. Przyciski **Symuluj utratę sensora** i **Symuluj brak serwera (8 s)** pokazują różnicę między utratą danych z czujnika a chwilowym brakiem połączenia.
 
-Strona `razem.html` (menu **Więcej → Wszystkie role naraz**) pokazuje wszystkie cztery role obok siebie, na jednej symulacji. Scenariusz uruchamia się w kolumnie „Pacjent”.
+Strona `razem.html` (**Menu → Dla zespołu → Tryb prezentera**) pokazuje wszystkie cztery role obok siebie, na jednej symulacji. Scenariusz uruchamia się w kolumnie „Pacjent”.
 
 ## Część 2. Wdrożenie na Cloudflare krok po kroku
 

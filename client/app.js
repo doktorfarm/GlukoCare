@@ -11,10 +11,48 @@ const view=new URL(location.href).searchParams.get("widok");
 // Inside the presenter page /razem each view sits in a frame with ?osadzony=1; the page then drops its own header, tabs
 // and the cards that do not belong to the alert flow (CSS on html[data-embedded]). Nothing else changes.
 if(new URL(location.href).searchParams.get("osadzony")==="1")document.documentElement.dataset.embedded="true";
-const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
+// The parent who watches (2026-12-29, second UX audit point 5) is apart from the carer who acts: the same case and the
+// same carer A account on the server, but this phone only shows it; the same person can switch to act as carer A.
+const observer=view==="rodzic";
+const role=view==="opiekun"||observer?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
-el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
+el(observer?"parentTab":role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
+// Every view sees the alert, the case and the reading first; the calculators and the help nearby stay folded until
+// opened (2026-12-22: fewer options at once). Only the desk opens them, because it prepares the ZRM hand-over there.
+const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox"));
+// Links to places on this page (the menu's "Ten telefon", "Panel pokazu") scroll there without touching the address:
+// on GitHub Pages the address's #hash names the view, so a #historyCard there would reload the page as the patient.
+// "Narzędzia" also opens the folded tools.
+if(typeof document.addEventListener==="function")document.addEventListener("click",e=>{
+ const a=/** @type {any} */ (e.target)?.closest?.('a[href^="#"]');if(!a)return;
+ const id=a.getAttribute("href").slice(1),target=id==="top"?document.body:el(id);if(!target)return;
+ e.preventDefault();if(id==="toolsBox"&&tools)tools.open=true;
+ const menu=/** @type {any} */ (document.getElementById("navMore"));if(menu)menu.open=false;
+ target.scrollIntoView({behavior:reduced?.matches?"auto":"smooth",block:"start"});});
+if(role==="D"&&tools)tools.open=true;
+// The demo room, the scenarios, the simulator controls and the role switch live in the demo panel below the app
+// (2026-12-29 UX audit: the phone shows what the person would see; the show's tools sit apart). Each view names itself
+// at the top, so a parent does not read "Jeden alert. Kto zareaguje?" over their child's reading.
+const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
+ P:["Moja glikemia","Twój odczyt z czujnika i to, kto reaguje na alarm. Nie musisz niczego potwierdzać.","Telefon pacjenta"],
+ A:["Zgłoszenie","Alarm przychodzi najpierw do Ciebie. Przejmij go i zapisz, czy udało się skontaktować.","Telefon opiekuna A (rodzic)"],
+ B:["Zgłoszenie","Alarm trafia do Ciebie, gdy opiekun A nie zareaguje.","Telefon opiekuna B (zastępczy)"],
+ D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
+ R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
+if(document.documentElement?.dataset)document.documentElement.dataset.role=observer?"O":role??"P";
+{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
+// The demo panel is a mode of its own, opened on request (second UX audit point 7): the phone shows only the app until
+// the person asks for the panel ("Panel pokazu"); the choice is kept in this browser. Inside /razem and the mock-up the
+// frames keep their own small part of it.
+const DEMO_KEY="glukocare-demo";
+/** @param {boolean} on */
+function demoMode(on){const de=document.documentElement;if(!de?.dataset)return;if(on)de.dataset.demo="1";else delete de.dataset.demo;
+ try{if(on)localStorage.setItem(DEMO_KEY,"1");else localStorage.removeItem(DEMO_KEY);}catch{/* private mode: only this page */}}
+{let on=false;try{on=localStorage.getItem(DEMO_KEY)==="1";}catch{/* none */}
+ if(on||location.hash==="#demoPanel"||new URL(location.href).searchParams.get("pokaz")==="1")demoMode(true);}
+for(const a of document.querySelectorAll?.('a[href="#demoPanel"]')??[])a.addEventListener("click",(/** @type {Event} */ e)=>{e.preventDefault();demoMode(true);el("demoPanel")?.scrollIntoView?.({block:"start"});document.getElementById("navMore")?.removeAttribute("open");});
+el("demoClose")?.addEventListener?.("click",()=>{demoMode(false);scrollTo?.(0,0);});
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
@@ -82,24 +120,105 @@ function controls(){
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
  el("showcase").hidden=carer;
- for(const id of Object.keys(presets))el(id).disabled=busy||!online;
+ // A running scenario from "Więcej scenariuszy" keeps that list open, so its marked button stays in view.
+ if(["sensor_loss","desk_fail","unknown"].includes(String(model?.scenario))&&!el("moreScenarios").open)el("moreScenarios").open=true;
+ for(const [id,[mode]] of Object.entries(presets)){el(id).disabled=busy||!online;const on=String(model?.scenario===mode);if(typeof el(id).setAttribute==="function"&&el(id).getAttribute?.("aria-pressed")!==on)el(id).setAttribute("aria-pressed",on);}
  const loopOpen=Boolean(model?.safety&&model.safety.closedAt==null);
  const action=playing?null:loopOpen&&["A","B","D"].includes(/** @type {string} */ (role))&&!(role==="D"&&model?.deskPhase==="no_result"&&model?.deskAttempt!=null)?"safety-confirm":role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
- const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
+ // The patient's main screen has no "start" (second UX audit point 2): the simulation starts in the demo panel.
+ const ds=el("demoStart");if(ds){ds.hidden=carer||!(p==="idle"||p==null)||playing;ds.disabled=busy||!online;}
+ const b=el("primary"); b.hidden=!action||(action==="start"&&!carer);if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
  const timer=el("demoTimer");
  const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft??(loopOpen?model?.safety?.nextSeconds:null);
  timer.hidden=!online||seconds==null;
  if(!timer.hidden)timer.textContent=(model?.deskSeconds==null&&model?.familySeconds==null&&model?.secondsLeft==null?"Następna runda pętli bezpieczeństwa za ":model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":/** @type {LiveState} */ (model).target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
- el("testHint").hidden=carer||p!=="idle";
+ el("testHint").hidden=true;
  const failed=el("failedContact");failed.hidden=action!=="contact"&&action!=="desk-confirm";
  const lose=el("sensorLoss");lose.hidden=carer||playing||p!=="monitoring"||model?.sensorLost!=null;lose.disabled=busy||!online;
  const cut=el("serverLoss");cut.hidden=!outage()&&(!online||!p||p==="idle");cut.disabled=busy&&!outage();
  cut.textContent=outage()?"Przywróć połączenie z serwerem":"Symuluj brak serwera ("+SERVER_LOSS_MS/1000+" s)";
  const r=el("restart"); r.hidden=carer||!p||p==="idle";r.textContent=playing?"Uruchom tryb ręczny":"Uruchom od nowa";b.disabled=r.disabled=failed.disabled=busy||!online;
+ pilot(p,playing);
+}
+// The patient's own controls (lib/patient-trend.mjs): which way the fictional reading goes, and "Widzę alarm".
+// At idle a trend starts the manual run with it; during a manual run it changes the reading from the next sample on.
+// One case for every screen (2026-12-29, stage 3): a run linked to the dashboards' case shows that case's next step in
+// this phone's words; its reading comes from the case's sensor, so the patient's trend controls step aside.
+const LINK_STAGES=/** @type {Record<string, string>} */ ({watch:"Czujnik działa",onway:"Alarm z czujnika",scene:"Ratownicy na miejscu",transport:"Karetka jedzie na SOR",hospital:"Na SOR",home:"W domu",closed:"Sprawa zamknięta"});
+/** @param {LiveState} v */
+function linkCard(v){
+ const card=el("caseLink");if(!card)return;
+ card.hidden=!v.linked;if(!v.linked)return;
+ el("linkStage").textContent=LINK_STAGES[v.linked.stage]??"Dalsze kroki";
+ el("linkText").textContent=v.linked.text;
+ el("linkVariant").textContent="Ta sama sprawa co na pulpitach poradni, SOR i ZRM: "+v.linked.variant.toLowerCase()+"."+(v.linked.open?" Sprawa otwarta.":"");
+}
+// One parent's phone (2026-12-29, owner: "na makiecie jest inny telefon rodzica… sam wygląd"): the carers' phones (A, B)
+// show the case the way the mock-up's parent phone did: reading, what is happening, who reacts with the buttons, and the
+// steps of the case. The mock-up now shows this very page in its frame, so there is one look. Read-only for the case;
+// the buttons are the alert's own (take over, contact, no contact), and contact is never told as help.
+const FAM_STEPS=/** @type {Record<string, [string, string][]>} */ ({hypo:[["onway","Alarm z czujnika"],["scene","Ratownicy na miejscu"],["transport","Karetka jedzie na SOR"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]],
+ dka:[["onway","Bardzo wysoka glikemia"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]]});
+const FAM_TONE=/** @type {Record<string, string>} */ ({watch:"",onway:"bad",scene:"warn",transport:"warn",hospital:"info",home:"ok",closed:"ok"});
+const famRole=role==="A"||role==="B";
+if(famRole){const de=document.documentElement;if(de?.dataset)de.dataset.fam="1";const slot=el("famActs");if(typeof slot?.append==="function")slot.append(el("demoTimer"),el("actions"));}
+/** @param {string} id @param {string} text */
+const famText=(id,text)=>{const n=el(id);if(n&&n.textContent!==text)n.textContent=text;};
+/** @param {LiveState|null} v */
+function famPhone(v){
+ const box=el("famPhone");if(!box)return;box.hidden=!famRole;if(!famRole)return;
+ const k=v?.linked??null,r=k?.reading??null,vals=v?.samples??[],idle=!k&&(!v?.phase||v.phase==="idle");
+ famText("famPill",observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
+ el("famActs").hidden=observer;const sw=el("famSwitch");if(sw)sw.hidden=!observer;
+ famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):idle?"Twoje dziecko (dane fikcyjne)":"Test zasad alarmu (dane fikcyjne)");
+ el("famLost").hidden=online;
+ const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
+ famText("famMg",mg!=null?String(mg):"–");
+ el("famGlu").dataset.old=String(!online||mg==null||!!v?.sensorStale||past||onSite);
+ const lv=v?.level,kindText=r?.kindText??lv?.text??"";famText("famKind",kindText);
+ el("famKind").dataset.k=r?.kind?(/2/.test(r.kind)?"bad":r.kind==="range"?"ok":"warn"):lv?(lv.key==="in_range"?"ok":/very|urgent|severe/.test(lv.key)?"bad":"warn"):"";
+ famText("famSrc",!online?"ostatni odczyt z serwera, może być nieaktualny":mg==null?"brak odczytu z czujnika":past?"ostatni odczyt z czasu epizodu":onSite?"odczyt z czasu alarmu; teraz glikemię mierzą "+(k?.stage==="hospital"?"lekarze SOR":"ratownicy"):v?.sensorStale?"stary odczyt: brak nowych danych z czujnika":"z czujnika, świeży odczyt");
+ const msg=el("famMsg");
+ famText("famMsgText",k?k.text:idle?"Brak sprawy. Gdy czujnik wykryje zagrożenie, zobaczysz tu, co się dzieje i kto się nim zajmuje.":el("headline").textContent+". "+el("detail").textContent);
+ famText("famMsgNote",k&&k.open&&k.stage!=="watch"?"Sprawa otwarta, dopóki poradnia nie potwierdzi wyniku.":"");
+ msg.dataset.tone=k?FAM_TONE[k.stage]??"":v?.family?.tone??"";
+ famText("famFam",v?.family?.text??"Brak alarmu.");el("famReact").dataset.tone=v?.family?.tone??"";
+ const list=k?FAM_STEPS[k.scenario==="dka"?"dka":"hypo"]:null,ol=el("famSteps");ol.hidden=!list;
+ if(list&&k){let at=-1;list.forEach((s,i)=>{if(s[0]===k.stage)at=i;});if(k.stage==="watch")at=-1;
+  const key=list.map(s=>s[0]).join()+":"+k.stage+":"+k.stayed;
+  if(ol.dataset.key!==key){ol.dataset.key=key;ol.replaceChildren(...list.map((s,i)=>{const li=document.createElement("li"),skip=k.stayed&&(s[0]==="transport"||s[0]==="hospital");
+   li.dataset.s=skip?"skip":i<at||(i===at&&k.stage==="closed")?"done":i===at?"now":"todo";li.append(document.createElement("i"),skip?s[1]+" (nie było potrzeby)":s[1]);return li;}));}}
+}
+/** @param {string|undefined} p @param {boolean} playing */
+function pilot(p,playing){
+ const card=el("pilotCard");card.hidden=carer||!!model?.linked;if(carer||model?.linked)return;
+ const canStart=p==="idle"||p==null,canSteer=!playing&&!!model?.steerable;
+ for(const [key] of TREND_KEYS){
+  const btn=el("trend-"+key);btn.disabled=busy||!online||!(canStart||canSteer);
+  const on=String(!canStart&&!playing&&model?.trend===key);
+  if(btn.getAttribute?.("aria-pressed")!==on)btn.setAttribute?.("aria-pressed",on);
+ }
+ el("pilotNote").textContent=!online?"Brak połączenia z serwerem. Kierunek zmienisz, gdy serwer wróci.":
+  playing?"Trwa gotowy scenariusz: kierunek jest w nim ustalony. „Uruchom tryb ręczny”, aby sterować odczytem.":
+  canStart?"Dotknij kierunku: symulacja ruszy, a opiekunowie A, B i dyżur zobaczą te same liczby. W trakcie możesz zmienić kierunek.":
+  canSteer?"Zmień kierunek w każdej chwili. Nowy kierunek obowiązuje od następnej próbki; próbki już wysłane zostają.":
+  model?.sensorLost!=null?"Czujnik odłączony: nie ma nowych odczytów, więc kierunku nie zmienisz. „Uruchom od nowa”, aby zacząć jeszcze raz.":
+  "Seria odczytów demo się skończyła. „Uruchom od nowa”, aby wybrać kierunek jeszcze raz.";
+ const open=!playing&&model?.received!=null&&p!=="contacted"&&model?.deskPhase!=="confirmed"&&model?.safety?.closedAt==null;
+ const seen=el("patientSeen");seen.hidden=!open||model?.patientSeen!=null;seen.disabled=busy||!online;
+}
+const TREND_KEYS=/** @type {const} */ ([["fall_fast"],["fall_slow"],["steady"],["rise"]]);
+// The vertical scale: 110 at the top and 55 at the bottom (1.8 px per mg/dL) as long as the readings fit, wider when
+// the patient sends them higher or lower, so a rising line never leaves the chart.
+/** @param {number[]} vals */
+function scaleOf(vals){
+ const hi=Math.max(110,Math.ceil(Math.max(...vals,0)/10)*10),lo=Math.min(55,Math.floor(Math.min(...vals,999)));
+ return {hi,lo,k:99/(hi-lo)};
 }
 /** @param {number[]} vals @param {number} total */
 function makeTrend(vals,total){
- const pts=vals.map((y,i)=>/** @type {[number, number]} */ ([34+i*(352/Math.max(1,total-1)),19+(110-y)*1.8]));
+ const {hi,k}=scaleOf(vals);
+ const pts=vals.map((y,i)=>/** @type {[number, number]} */ ([34+i*(352/Math.max(1,total-1)),19+(hi-y)*k]));
  const delta=pts.slice(1).map((p,i)=>p[1]-pts[i][1]);
  const slope=pts.map((_,i)=>{
    if(i===0)return delta[0]??0;
@@ -115,6 +234,15 @@ function makeTrend(vals,total){
  const line=pts.length?"M"+pts[0].join(" ")+segments.map(s=>" C"+s.slice(1).map(p=>p.join(" ")).join(" ")).join(""):"";
  return {pts,segments,line};
 }
+/** Axis labels and the 70 mg/dL guide for the current scale. @param {number[]} vals @param {number} total @param {number} ms */
+function axes(vals,total,ms){
+ const {hi,lo,k}=scaleOf(vals),y=/** @param {number} g */ g=>19+(hi-g)*k;
+ const five=/** @param {number} n */ n=>Math.round(n/5)*5,mid=five((hi+lo+5)/2);
+ for(const [id,g] of /** @type {const} */ ([["yTop",hi],["yMid",mid],["yLow",five(lo+5)]])){el(id).textContent=String(g);el(id).setAttribute("y",String(Math.round(y(g)+4)));el(id).setAttribute("x",g>=100?"1":"8");}
+ const low=el("lowLine"),show=vals.length>0&&70<=hi&&70>=lo;low.setAttribute("visibility",show?"visible":"hidden");
+ if(show){low.setAttribute("y1",String(y(70)));low.setAttribute("y2",String(y(70)));}
+ const end=Math.round((total-1)*ms/1000);el("xEnd").textContent=(total===23?8:end)+" s";el("xMid").textContent=(total===23?4:Math.round(end/2))+" s";
+}
 /** @param {LiveState} v */
 function plot(v){
  const vals=v.samples;
@@ -124,6 +252,7 @@ function plot(v){
  if(frame!==null){cancelAnimationFrame(frame);frame=null;}
  if(activeRun!==v.run){activeRun=v.run;drawIndex=-1;}
  const {pts,segments,line}=makeTrend(vals,v.totalSamples||23);
+ axes(vals,v.totalSamples||23,v.sampleMs||400);
  const last=pts.at(-1),first=pts[0];
  el("history").setAttribute("d",line);
  el("trendFill").setAttribute("d",last?line+" L"+last[0]+" 132 L"+first[0]+" 132 Z":"");
@@ -185,8 +314,12 @@ function stages(v){
 /** @param {LiveState} v */
 function render(v){
  model=v;
+ // No "Gotowi do testu" card on the patient's own screen at rest (second UX audit point 2): the reading comes first.
+ el("statusCard").hidden=!carer&&(!v.phase||v.phase==="idle");
+ linkCard(v);
  const variant=v.scenario||"";
- const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant].join(":");
+ const steady=v.phase==="monitoring"&&!variant&&v.alertAt==null&&v.trend!=null&&v.level?v.level.key:"";
+ const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant,steady].join(":");
  if(el("statusCard").dataset.copyKey!==copyKey){
    el("statusCard").dataset.copyKey=copyKey;el("statusCard").dataset.phase=v.phase;
    const [heading,detail]=copy[v.phase]||copy.idle;
@@ -196,6 +329,9 @@ function render(v){
    el("detail").textContent=v.phase==="backup"&&v.deliveryA==="failed"?"Kanał zgłosił błąd dostawy. W symulacji od razu próbujemy u B.":
      v.phase==="backup"&&v.deliveryA==="unknown"?"Nie wiemy, czy A otrzymał alert. System próbuje u B.":
      v.phase==="monitoring"&&v.sensorLost?"Brak nowej próbki z sensora. Czekamy, zanim uznamy odczyt za nieaktualny.":
+     steady==="high"||steady==="very_high"?"Wysoki odczyt demo. W tym pokazie alarm do opiekunów powstaje tylko przy niskim odczycie, więc nikt nie jest wzywany.":
+     steady==="in_range"?"Odczyt w zakresie. Alarm nie powstaje, opiekunowie widzą tylko bieżące liczby.":
+     steady==="low"||steady==="very_low"?"Odczyt poniżej 70 mg/dL. Jeśli zostanie niski przez 3 próbki, serwer zapisze alarm.":
      v.phase==="alert"&&v.deliveryA?"Trwa próba dostarczenia alertu. Odbiór nie jest jeszcze potwierdzony.":
      v.phase==="accepted"&&v.acceptedBy===role&&carer&&!variant?"Zapisz wynik próby kontaktu.":
      v.phase==="backup"&&v.failedA?"Opiekun A nie nawiązał kontaktu. Alert czeka teraz na B.":
@@ -214,10 +350,21 @@ function render(v){
    }
  }
  el("statusCard").dataset.desk=v.deskPhase||"";
+ const seenNode=el("patientSeenInfo");seenNode.hidden=!v.patientSeen;
+ if(v.patientSeen)seenNode.textContent=(role?"Pacjent potwierdził na telefonie, że widzi alarm":"Potwierdziłeś na telefonie, że widzisz alarm")+" ("+tz.format(v.patientSeen)+"). To nie jest kontakt z opiekunem i nie zamyka sprawy.";
+ const back=v.received!=null&&v.level?.key==="in_range"&&v.phase!=="contacted"&&v.deskPhase!=="confirmed"&&v.safety?.closedAt==null;
+ el("recoverNote").hidden=!back;
+ const arrow=el("arrow");arrow.hidden=!v.direction;if(v.direction){arrow.textContent=v.direction.arrow;arrow.setAttribute("title",v.direction.label);arrow.setAttribute("aria-label","Kierunek: "+v.direction.label);}
+ const level=el("level");level.hidden=!v.level;if(v.level){level.textContent=v.level.text;level.dataset.level=v.level.key;}
+ // The same reading inside the patient's controls, so the effect of a tap is seen without scrolling.
+ const now=el("pilotNow"),last=v.samples?.at(-1);now.hidden=last==null||carer;
+ if(last!=null)now.textContent="Teraz: "+last+" mg/dL"+(v.direction?" "+v.direction.arrow:"")+(v.level?" · "+v.level.text:"")+(v.sensorStale?" · ostatni dostępny odczyt":"");
+ now.dataset.level=v.level?.key??"";
  const loop=el("safety");loop.hidden=!v.safety;
  if(v.safety){loop.dataset.state=v.safety.closedAt!=null?"closed":"open";loop.textContent=v.safety.text;}
  const sm=v.summary,mNode=el("metrics");
  mNode.hidden=!sm?.percent;
+ {const mc=el("metricsCard");if(mc)mc.hidden=mNode.hidden;}
  if(sm?.percent){
    const p=/** @param {number} x */ x=>Math.round(x)+"%";
    mNode.textContent="Z odczytów demo: w zakresie 70–180 mg/dL "+p(sm.percent.inRange)+", poniżej 70: "+p(sm.percent.below)+", powyżej 180: "+p(sm.percent.above)+
@@ -244,11 +391,13 @@ function render(v){
  if(tKey!==lastTimeline){
    lastTimeline=tKey;
    el("timeline").replaceChildren(...(v.timeline||[]).map(event=>{
-      const li=document.createElement("li"), time=document.createElement("time"), message=document.createElement("span"), who=document.createElement("strong");
-      time.textContent="+"+dur.format(event.offset/1000)+" s";
+      // One event: the clock time and who on the first line, what happened under it (2026-12-29: "+0 sSystem:" ran
+      // together). The offset from the start stays as a small note for the demo.
+      const li=document.createElement("li"), time=document.createElement("time"), message=document.createElement("span"), who=document.createElement("strong"), off=document.createElement("small");
+      time.textContent=tz.format(event.at);
       time.setAttribute("datetime",new Date(event.at).toISOString());
-      who.textContent=event.actor+": ";
-      message.append(who,event.label);li.append(time,message);return li;
+      who.textContent=event.actor;off.textContent="+"+dur.format(event.offset/1000)+" s";
+      message.textContent=event.label;li.append(time,who,off,message);return li;
    }));
  }
  readingLabels(v);
@@ -263,7 +412,7 @@ function render(v){
  el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
  setWave(waveState(v,online));
- plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();
+ plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();famPhone(v);
 }
 // Decorative wave behind the reading card. Its colour and motion come only from the real state:
 // open alert, someone owns it, flow closed, sensor data stale, server unreachable. It never implies an outcome.
@@ -319,6 +468,14 @@ function readingLabels(v){
  el("readingCard").dataset.stale=String(stale);
  el("readingCard").dataset.server=lost?"lost":"ok";
  el("readingLabel").textContent=lost?"Ostatni odczyt z serwera (może być nieaktualny)":stale?"Ostatni dostępny odczyt":"Odczyt z symulatora";
+ // One plain state for the reading (2026-12-29 UX audit, UX-06), in words, a sign and a colour: a fresh reading, the
+ // last one available, no data from the sensor, no server, an open alarm, or contact confirmed (never "help given").
+ const ph=v?.phase,dp=v?.deskPhase,has=!!v?.samples?.length;
+ const rs=lost?["server","⚠ Brak połączenia z serwerem"]:stale?["sensor","⚠ Brak nowych danych z sensora"]:
+  (ph==="contacted"||dp==="confirmed")?["contact","✓ Kontakt potwierdzony · to nie jest potwierdzenie pomocy"]:
+  (["alert","backup","accepted","no_contact","unclaimed"].includes(String(ph))||["waiting","owned","attempted","unresolved","unattended","no_result"].includes(String(dp)))?["alarm","● Alarm aktywny · sprawa otwarta"]:
+  has?["current","Aktualny odczyt"]:["none","Brak odczytu"];
+ const rsNode=el("readState");if(rsNode){rsNode.dataset.state=rs[0];rsNode.textContent=rs[1];}
  el("sampleClock").hidden=!stale&&!lost;
  if(lost)el("sampleClock").textContent="Ostatnia odpowiedź serwera: "+(lastServerAt?tz.format(lastServerAt):"—")+". To brak połączenia z serwerem, nie utrata danych z sensora."+(stale?" Już wcześniej nie docierały nowe próbki.":"");
  else if(stale&&v?.sampleObservedAt)el("sampleClock").textContent="Godzina ostatniej próbki: "+tz.format(v.sampleObservedAt);
@@ -327,36 +484,45 @@ function readingLabels(v){
 function network(ok){
  online=ok;setWave(waveState(model,ok));el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
  if(!ok)el("network").textContent=(outage()?"Symulowany brak serwera na tym urządzeniu (demo). Serwer i pozostałe widoki działają dalej. ":"")+"Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
- readingLabels(model);controls();
+ readingLabels(model);controls();famPhone(model);
 }
 /** Starts the demo outage on this device, or ends it early; either way the next poll asks the server at once. */
 function toggleServerLoss(){
  outageUntil=outage()?0:Date.now()+SERVER_LOSS_MS;nextPoll=0;
  if(outage())network(false);else{controls();sync();}
 }
-/** @param {string} [action] @param {string} [scenario] @returns {Promise<LiveState>} */
-async function request(action,scenario){
+/** @param {string} [action] @param {string} [scenario] @param {string} [trend] @returns {Promise<LiveState>} */
+async function request(action,scenario,trend){
  /** @type {RequestInit & {headers: Record<string, string>}} */
  const opts={cache:"no-store",signal:AbortSignal.timeout(4500),headers:{...viewHeader}};
- if(action){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify({run:model?.run??null,role,scenario});}
+ if(action){opts.method="POST";opts.headers["Content-Type"]="application/json";opts.body=JSON.stringify({run:model?.run??null,role,scenario,trend});}
  const res=await liveFetch("/api/"+(action||"state"),opts);
  if(outage())throw new TypeError("Symulowany brak serwera (demo)"); // an answer that lands after the cut is not shown
- if(res.status===409)return request();
+ if(res.status===409){if(action==="trend"||action==="patient-seen")throw Error("409T");return request();}
  if(!res.ok)throw Error(String(res.status));
  return res.json();
 }
 let polling=false;
-/** @param {string} [action] @param {string} [scenario] */
-async function sync(action,scenario){
+/** @param {string} [action] @param {string} [scenario] @param {string} [trend] */
+async function sync(action,scenario,trend){
  if(role==="R")return; // the researcher view never reads the live simulation
  if(action&&busy)return;
  if(action){busy=true;controls();}else{if(busy||polling)return;polling=true;}
- try{const v=await request(action,scenario);if(!action&&busy)return; if(!model || v.now>=model.now){lastServerAt=v.now;network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
- catch{if(action||!busy)network(false);}
+ try{const v=await request(action,scenario,trend);if(!action&&busy)return; if(!model || v.now>=model.now){lastServerAt=v.now;network(true);render(v);if(action==="start"){nextPoll=0;if(scenario)el("statusCard").scrollIntoView?.({block:"start",behavior:reduced.matches?"auto":"smooth"});}}}
+ catch(e){if(action&&e instanceof Error&&e.message==="409T")pilotMessage("Ten krok nie jest już dostępny: stan symulacji się zmienił.");else if(action||!busy)network(false);}
  finally{if(action){busy=false;controls();}else{polling=false;}}
 }
 el("primary").onclick=()=>sync(el("primary").dataset.action);
-el("restart").onclick=()=>sync("start");
+if(el("demoStart"))el("demoStart").onclick=()=>sync("start");
+el("restart").onclick=()=>sync("start",undefined,model?.scenario?undefined:model?.trend??undefined);
+for(const [key] of TREND_KEYS)el("trend-"+key).onclick=()=>{
+ pilotMessage("");
+ const p=model?.phase;
+ return p==="idle"||p==null?sync("start",undefined,key):sync("trend",undefined,key);
+};
+el("patientSeen").onclick=()=>sync("patient-seen");
+/** @param {string} text */
+function pilotMessage(text){const m=el("pilotMsg");m.hidden=!text;m.textContent=text;}
 el("sensorLoss").onclick=()=>sync("sensor-loss");
 /** @param {ResearchAnswer} d */
 function showResearch(d){
@@ -512,7 +678,7 @@ function showRoom(d){
  el("roomNote").textContent=d.note;
  const code=el("roomCodeShow");code.hidden=!d.code;
  if(d.code)code.textContent=(d.role==="host"?"Twój pokój: ":"Pokój: ")+d.code+" · jeszcze "+d.minutesLeft+" min (demo)";
- el("roomJoinBox").hidden=d.role!=="none";el("roomCreate").hidden=d.role==="member";
+ el("roomJoinBox").hidden=d.role!=="none";el("roomCreate").hidden=d.role==="member";el("roomMore").hidden=d.role==="member";
  el("roomCreate").textContent=d.role==="host"?"Nowy kod":"Utwórz pokój";
  el("roomLeave").hidden=d.role==="none";el("roomLeave").textContent=d.role==="host"?"Zamknij pokój":"Opuść pokój";
  if(changed)location.reload();
@@ -633,6 +799,9 @@ if(!standalone&&!globalThis.glukoWorker&&/iPhone|iPad|iPod/.test(nav.userAgent||
 // Messages: the server decides what each view may see and write; the page shows it and says what each state means.
 const chatTime=new Intl.DateTimeFormat("pl-PL",{timeStyle:"short",timeZone:"Europe/Warsaw"});
 let chatChannel=/** @type {string|null} */ (null),chatData=/** @type {ChatChannel|null} */ (null),chatList=/** @type {ChatTab[]} */ ([]),chatBusy=false;
+// Each action the person takes counts up; a read that started before the last action is late and is not shown, so a slow
+// poll cannot turn a consent or a moderator's decision back on screen (the next read shows the server's state).
+let chatActs=0;
 /** @param {string} path @param {object} [body] @returns {Promise<any>} JSON as the server sent it */
 const chatJson=(path,body)=>liveFetch(path,{method:body?"POST":"GET",cache:"no-store",headers:body?{...viewHeader,"Content-Type":"application/json"}:viewHeader,
  body:body?JSON.stringify({...body,role}):undefined}).then(async r=>{const d=await r.json().catch(()=>null);if(!r.ok)throw Error(d?.error||"Nie udało się.");return d;});
@@ -679,18 +848,19 @@ function renderChannel(v){
 }
 function chatSelf(){return role??"P";}
 function loadChannel(){
- const id=chatChannel;if(!id)return Promise.resolve();
- return chatJson("/api/chat/"+id).then(/** @param {ChatChannel} v */ v=>{if(id===chatChannel)renderChannel(v);}).catch(e=>chatShowError(e.message));
+ const id=chatChannel,acts=chatActs;if(!id)return Promise.resolve();
+ return chatJson("/api/chat/"+id).then(/** @param {ChatChannel} v */ v=>{if(id===chatChannel&&acts===chatActs)renderChannel(v);}).catch(e=>chatShowError(e.message));
 }
 function loadChat(withChannel=true){
- return chatJson("/api/chat").then(/** @param {{channels: ChatTab[]}} d */ d=>{chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
+ const acts=chatActs;
+ return chatJson("/api/chat").then(/** @param {{channels: ChatTab[]}} d */ d=>{if(acts!==chatActs)return;chatList=d.channels;if(!chatList.some(c=>c.id===chatChannel))chatChannel=chatList[0]?.id??null;
   renderChatTabs();if(withChannel)return loadChannel();}).catch(()=>{});
 }
 /** @param {string} path @param {object} body */
 async function chatAct(path,body){
  if(chatBusy)return;chatBusy=true;chatShowError("");
  try{/** @type {{message?: unknown, channel: ChatChannel}} */
-  const d=await chatJson(path,body);if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
+  const d=await chatJson(path,body);chatActs++;if(d.channel.id===chatChannel)renderChannel(d.channel);await loadChat(false);return d;}
  catch(e){chatShowError(/** @type {Error} */ (e).message);}finally{chatBusy=false;}
 }
 el("chatSend").onclick=async()=>{

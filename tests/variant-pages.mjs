@@ -17,6 +17,8 @@ const root=new URL('../',import.meta.url);
 const only=(process.env.ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);
 const all=Object.entries(VARIANTS).flatMap(([sc,vs])=>Object.keys(vs).map(id=>({sc,id}))).filter(v=>!only.length||only.includes(v.id));
 const PARALLEL=Number(process.env.PARALLEL||4);
+/** One line per variant: where the stations and the SOR card left the case (printed at the end). @type {string[]} */
+const ends=[];
 
 /** @param {number} port */
 function server(port){
@@ -37,20 +39,28 @@ async function audit(v,port,browser){
     // The dashboards: every tab, every few seconds, until the case ends.
     const d=watch(await ctx.newPage());await d.goto(base+'/pulpit');
     await d.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
-    await d.selectOption('#variant',v.sc+':'+v.id);await d.click('#newVariant');
+    await d.evaluate(()=>{document.getElementById('opts').open=true;});await d.selectOption('#variant',v.sc+':'+v.id);await d.click('#newVariant');
     await d.waitForFunction(l=>new RegExp(l,'i').test(document.getElementById('sTitle').textContent),label.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').toLowerCase(),{timeout:15000});
-    const grab=async()=>{for(const r of ['S','K','E','M','C']){await d.click('#t'+r);keep(await d.evaluate(()=>document.querySelector('main').innerText));}};
+    const grab=async()=>{await d.evaluate(()=>{for(const x of document.querySelectorAll('#kMore,#eMore'))x.open=true;});for(const r of ['S','K','E','M','C']){await d.click('#t'+r);keep(await d.evaluate(()=>document.querySelector('main').innerText));}};
     await grab();await d.click('#auto');
-    for(let t0=Date.now();Date.now()-t0<180000;){await d.waitForTimeout(4000);await grab();if(/Pętla zamknięta|sprawa otwarta/i.test(await d.textContent('#lead')))break;}
+    for(let t0=Date.now();Date.now()-t0<360000;){await d.waitForTimeout(4000);await grab();if(/Pętla zamknięta|sprawa otwarta/i.test(await d.textContent('#lead')))break;}
     await grab();await d.click('#auto').catch(()=>{});
+    // At the end of the case: the stations and the SOR card say where the patient went. In DKA the parents bring the
+    // child to SOR and the clinic takes over, so those two stations are not "–" (a child with diabetes not yet known has
+    // no clinic card, so no hand-over to show); a crew that left the patient at home
+    // is not "on the way" on the SOR card.
+    const end=await d.evaluate(()=>({sor:document.getElementById('xv4').textContent,clinic:document.getElementById('xv5').textContent,zrm:document.getElementById('xv3').textContent,arrival:document.getElementById('eA').textContent,arrivalNote:document.getElementById('eAs').textContent}));
+    if(v.sc==='dka'){assert.notEqual(end.sor,'–',v.id+': the SOR station shows the SOR stay');if(!VARIANTS[v.sc][v.id].newOnset)assert.notEqual(end.clinic,'–',v.id+': the clinic station shows the hand-over');}
+    if(end.zrm==='zostaje'){assert.equal(end.arrival,'nie przyjeżdża',v.id+': the SOR card does not wait for a patient the crew left at home');assert.match(end.arrivalNote,/zostawił pacjenta na miejscu/);}
+    ends.push(v.sc+':'+v.id+' → SOR '+end.sor+' · poradnia '+end.clinic+' · ZRM '+end.zrm+' · przyjęcie '+end.arrival);
     const path=PATH_OF_VARIANT[v.sc][v.id];if(path)assert.match(await d.getAttribute('#pathLink','href')||'',new RegExp('wariant='+path),v.id+': the dashboard links its own pathway');
     await d.close();
     // The clinic ⇄ SOR view on a fresh case of the same variant.
     const s=watch(await ctx.newPage());await s.goto(base+'/przychodnia-sor');
     await s.waitForFunction(()=>document.querySelectorAll('#variant option').length>5,null,{timeout:15000});
-    await s.selectOption('#variant',v.sc+':'+v.id);await s.click('#newVariant');await s.waitForTimeout(1200);
+    await s.selectOption('#variant',v.sc+':'+v.id);await s.click('#barMore summary');await s.click('#newVariant');await s.waitForTimeout(1200);
     keep(await s.evaluate(()=>document.body.innerText));await s.click('#auto');
-    for(let t0=Date.now();Date.now()-t0<180000;){await s.waitForTimeout(4000);keep(await s.evaluate(()=>document.body.innerText));if(/Pętla zamknięta|otwarta/i.test(await s.textContent('#who')))break;}
+    for(let t0=Date.now();Date.now()-t0<360000;){await s.waitForTimeout(4000);keep(await s.evaluate(()=>document.body.innerText));if(/Pętla zamknięta|otwarta/i.test(await s.textContent('#who')))break;}
     keep(await s.evaluate(()=>document.body.innerText));
     assert.ok([...lines].some(l=>l.includes('Wariant: '+label)),v.id+': the clinic ⇄ SOR view shows this variant');
     await s.close();
@@ -72,5 +82,6 @@ await Promise.all(Array.from({length:Math.min(PARALLEL,all.length)},async(_,w)=>
 await browser.close();
 const bad=[];
 for(const r of results){for(const x of r.problems)bad.push(r.v.sc+':'+r.v.id+' · '+x.rule+' · '+x.line);for(const e of r.errors)bad.push(r.v.sc+':'+r.v.id+' · błąd skryptu · '+e);}
+if(process.env.ENDS)console.log(ends.join('\n'));
 assert.deepEqual(bad,[],'\n'+bad.join('\n'));
 console.log('PASS: '+results.length+' variants on the dashboards, the clinic ⇄ SOR view and the pathway: words fit the patient and the place, ages in Polish, no script errors');

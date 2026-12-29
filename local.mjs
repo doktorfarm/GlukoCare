@@ -8,7 +8,23 @@ const migrations=new URL('./drizzle/',import.meta.url);
 for(const file of readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort()){
  db.exec(readFileSync(new URL(file,migrations),'utf8'));
 }
-const env={DB:{prepare(sql){return {bind(...args){
+// Static assets like wrangler.toml [assets]: files from media/, with Range answers (Safari plays video only with them).
+const MEDIA_TYPES={'.mp4':'video/mp4','.jpg':'image/jpeg'};
+const ASSETS={async fetch(request){
+ const name=new URL(request.url).pathname.slice(1);
+ const type=MEDIA_TYPES[name.slice(name.lastIndexOf('.'))];
+ if(!/^[\w-]+\.(mp4|jpg)$/.test(name)||!type)return new Response(null,{status:404});
+ let body;try{body=readFileSync(new URL('./media/'+name,import.meta.url));}catch{return new Response(null,{status:404});}
+ const size=body.length,m=/^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')||'');
+ const h={'Content-Type':type,'Accept-Ranges':'bytes','Cache-Control':'no-store'};
+ if(!m||(m[1]===''&&m[2]===''))return new Response(request.method==='HEAD'?null:body,{headers:{...h,'Content-Length':String(size)}});
+ let start=m[1]===''?size-Number(m[2]):Number(m[1]),end=m[1]!==''&&m[2]!==''?Math.min(Number(m[2]),size-1):size-1;
+ if(m[1]==='')start=Math.max(0,start);
+ if(start>end||start>=size)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+ const part=body.subarray(start,end+1);
+ return new Response(request.method==='HEAD'?null:part,{status:206,headers:{...h,'Content-Length':String(part.length),'Content-Range':`bytes ${start}-${end}/${size}`}});
+}};
+const env={ASSETS,DB:{prepare(sql){return {bind(...args){
  const prepared=db.prepare(sql);
  return {first:async()=>prepared.get(...args)??null,run:async()=>({meta:prepared.run(...args)})};
 }};}}};

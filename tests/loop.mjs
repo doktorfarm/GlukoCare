@@ -9,13 +9,14 @@ import vm from 'node:vm';
 import worker from '../worker/index.js';
 import {EVIDENCE} from '../lib/evidence.mjs';
 import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations,zrmCriteria,sorCriteria} from '../lib/ebm.mjs';
-import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
+import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,FOLLOW_UP,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
 import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
 import {siteNav,NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import {DESK_PAGE,DESK_SCRIPT_MARK} from '../lib/desk.mjs';
 import {LANDING_PAGE} from '../lib/landing.mjs';
+import {themed,PASTEL_PAGES} from '../lib/pastel.mjs';
 import {LANDING_SCENE} from '../lib/landing-scene.mjs';
 import {SUPPLIES,SUPPLY_WARN_DAYS,supplyStatus,rescueView} from '../lib/rescue.mjs';
 
@@ -95,6 +96,7 @@ assert.throws(()=>step('K','accept',T+7000+D),/Najpierw odczytaj/,'delivered is 
 step('K','read',T+7000+D);assert.equal(k.owner,'E','read is not taken over');
 const beforeAccept=k.version;
 step('K','accept',T+9000);assert.equal(k.owner,'K','only the explicit acceptance moves the lead back');
+assert.ok(k.log.at(-1).what.endsWith(FOLLOW_UP.hypo),'taking over plans the follow-up visit in the diabetes clinic, not in primary care');
 // A late request made on the version before the acceptance cannot move the lead or change anything.
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'resend',version:beforeAccept},assess),e=>e.status===409);
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'arrive',version:beforeAccept},assess),e=>e.status===409);
@@ -136,7 +138,7 @@ assert.throws(()=>step('K','close',T+11100),/nadzoru/,'no closing before the net
 // 3b. The care network: tasks after the hand-back, kept apart like messages; overdue goes to the supervisor, who moves
 // it on; a late answer from the withdrawn participant is refused; the volunteer gets nothing clinical.
 const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7,...SENS});
-const POINTS=[{id:'poz-klonowa',name:'Przychodnia Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'Przychodnia Brzozowa',openNow:true}];
+const POINTS=[{id:'poz-klonowa',name:'POZ Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'POZ Brzozowa',openNow:true}];
 const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess,undefined,checkF);return k;};
 assert.throws(()=>nstep('E','dispatch',T+12000),e=>e.status===403);
 nstep('K','dispatch',T+12000);
@@ -170,6 +172,7 @@ assert.ok(k.log.filter(e=>e.net).length>=10,'network steps are marked for the ne
  assert.throws(()=>act(kx,nclk(T+31000),{who:'N',step:'escalate',version:kx.version,task:kx.net.tasks.at(-1).id,points:POINTS},assess),/Nie ma kolejnego wykonawcy.*otwarta/);}
 nstep('K','close',T+31000);
 pr=progress(k,nclk(T+31000));assert.equal(pr.open,false);assert.ok(pr.milestones.every(x=>x.done));
+const kClosed=structuredClone(k);
 assert.throws(()=>step('E','resend',T+14000),/zamknięta/);assert.deepEqual(nextSteps(k,clk(T+14000),'E'),[]);
 
 // 4. A broken link: the message fails at the timeout (not pending forever), restoring the link does not deliver it, a
@@ -319,7 +322,8 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   assert.ok(ks.readings.every(r=>['hypo2','hypo1','range','hyper1','hyper2'].includes(r.kind)),'each reading carries its ATTD band from the server');
   if(ks.detected)assert.equal(ks.readings.find(r=>r.at===ks.detected.at).kind,'hypo2','the detected reading is the level-2 low');else assert.ok(ks.readings.every(r=>r.kind!=='hypo2'),'no level-2 low before detection');
   const ch=(await call('/api/loop',{view:'C',who})).j;assert.equal(ch.network,null);
-  assert.deepEqual(Object.keys(ch.case).sort(),['id','open','patient','reading','scenario','stage','stageText','version'],'the child sees only its own state');
+  // familyText and stayed (the parent's phone on /makieta) are words and a flag about the same steps, no more data.
+  assert.deepEqual(Object.keys(ch.case).sort(),['familyText','id','open','patient','reading','scenario','stage','stageText','stayed','version'],'the child sees only its own state');
   assert.deepEqual(Object.keys(ch.case.patient),['name']);assert.ok(['watch','onway'].includes(ch.case.stage));assert.match(ch.case.stageText,/poradni|Karetka/);
   for(const v of ['M','C']){
     assert.equal((await call('/api/loop/step',{view:v,who,body:{step:'arrive',version:ev,role:v}})).status,403,v+' cannot change the case');
@@ -339,12 +343,29 @@ assert.throws(()=>supplyStatus('x','2026-12-15'),RangeError);
 // a failed request shows a lost connection, not lost data.
 const page=await worker.fetch(new Request(O+'/przychodnia-sor',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'.*connect-src 'self'/);
-const html=await page.text();assert.equal(html,TWO_SYSTEMS_PAGE);assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
+const html=await page.text();assert.equal(html,themed('tech',TWO_SYSTEMS_PAGE,PASTEL_PAGES.tech),'the page as written, in the light pastel look');assert.ok(html.includes(LOOP_SCRIPT_MARK));assert.doesNotMatch(html,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');
 const main=await (await worker.fetch(new Request(O+'/',{headers:{'oai-authenticated-user-id':'loop'}}),env)).text();
 // One top bar on every page (lib/site-nav.mjs): Start, Pokaz, and the pages for experts under "Więcej". No other list of
 // pages on the main page; the technical view is reached from the bar only.
 for(const [k,v] of Object.entries(NAV_WORKER))assert.ok(siteNav(NAV_WORKER,'start').includes('href="'+v+'"'),k);
 assert.ok(!/href="\//.test(siteNav(NAV_PAGES,'show')),'the static copy only uses relative addresses');
+// The bar's dropdown (2026-12-22): every id once, the phone copies carry none, "Menu" holds every page; Escape/outside-click
+// script on every page except /razem, whose CSP allows no script.
+for(const h of Object.keys(NAV_WORKER)){const n=siteNav(NAV_WORKER,/** @type {any} */(h)),ids=[...n.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(new Set(ids).size,ids.length,h+': ids unique');if(h!=='phone')assert.doesNotMatch(n.match(/<div class="gcn-mob">[\s\S]*?<\/div>/)[0],/ id=/,h+': copies without ids');
+ assert.equal(n.includes('<script data-gcn>'),h!=='all',h+': closing script');}
+{const n=siteNav(NAV_WORKER,'show'),m=n.indexOf('class="gcn-menu"');for(const id of ['navHome','navShow','navPhone'])assert.ok(n.indexOf('id="'+id+'"')<m,id+': one of the three main places in the bar');
+ assert.deepEqual([...n.slice(m).matchAll(/class="gcn-h">([^<]+)</g)].map(x=>x[1]),['Ekrany produktu','Glukagon w mieście','Wiedza','Dla zespołu'],'the menu: four groups by what a page is (2026-12-26)');}
+// 2026-12-26 ("trochę tu zamieszania" → "Tak uprość"): the product screens are named by role and device, show tools sit
+// under "Dla zespołu", and each product screen opens its own dashboard tab, also on the static copy.
+{const n=siteNav(NAV_WORKER,'show'),pg=siteNav(NAV_PAGES,'show'),grp=(/** @type {string} */ h)=>{const a=n.indexOf('class="gcn-h">'+h+'<');const b=n.indexOf('class="gcn-h"',a+1);return n.slice(a,b<0?undefined:b);};
+ assert.match(grp('Ekrany produktu'),/id="navClinic" href="\/pulpit\?rola=poradnia"><b>Pulpit poradni<\/b>[\s\S]*id="navSor" href="\/pulpit\?rola=sor"><b>Pulpit SOR<\/b>[\s\S]*id="navZrm" href="\/pulpit\?rola=zrm"><b>Tablet ZRM<\/b>/);
+ assert.match(grp('Dla zespołu'),/id="navTech"[^>]*><b>Integracja poradnia ⇄ SOR<\/b>[\s\S]*id="navAll"[^>]*><b>Tryb prezentera<\/b>[\s\S]*id="navResearch" href="\/\?widok=badacz"><b>Eksport do badania<\/b>/);
+ assert.match(grp('Wiedza'),/navPath[\s\S]*navSphere"[^>]*><b>Koncept alarmu<\/b>/);
+ assert.match(n,/id="navPhone" href="\/">Aplikacja rodziny<\/a>/);
+ assert.match(pg,/id="navClinic" href="pulpit\.html\?rola=poradnia"/);assert.match(pg,/id="navResearch" href="telefon\.html#badacz"/);}
+assert.doesNotMatch(siteNav(NAV_WORKER,'show'),/navAi|Przewodnik AI/,'no communicator in the menu (2026-12-25)');
+for(const id of ['navTech','navAll','navPath','navCity','navGdansk','navSphere','navClinic','navSor','navZrm','navResearch']){const n=siteNav(NAV_WORKER,'show');assert.ok(n.indexOf('id="'+id+'"')>n.indexOf('class="gcn-menu"'),id+' in the menu');}
 assert.ok(main.includes(siteNav(NAV_WORKER,'phone')),'the phone app carries the bar');assert.ok(html.includes(siteNav(NAV_WORKER,'tech')),'the technical view carries the bar');
 assert.doesNotMatch(main,/id="twoSystems"|id="landing"|id="pulpity"|href="\/jak-to-dziala"/,'the main page no longer lists the pages itself');
 assert.doesNotMatch(html,/jak-to-dziala|id="back"/,'no link from the technical view to the old story');
@@ -356,10 +377,35 @@ assert.equal((await worker.fetch(new Request(O+'/jak-to-dziala',{method:'POST',h
 // each dashboard asks with its own view, and the crew and the child only ever read.
 const desk=await worker.fetch(new Request(O+'/pulpit',{headers:{'oai-authenticated-user-id':'loop'}}),env);
 assert.equal(desk.status,200);assert.match(desk.headers.get('content-security-policy'),/default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'/);
-const deskHtml=await desk.text();assert.equal(deskHtml,DESK_PAGE);assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
-assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/localStorage|sendBeacon|XMLHttpRequest/);
-for(const t of ['Centrum','Poradnia','SOR','ZRM','Pacjent'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
+const deskHtml=await desk.text();assert.equal(deskHtml,themed('desk',DESK_PAGE,PASTEL_PAGES.desk));assert.ok(deskHtml.includes(DESK_SCRIPT_MARK));
+assert.doesNotMatch(deskHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(deskHtml,/sendBeacon|XMLHttpRequest/);
+// "Dostosuj" on the Poradnia: glucose and the system's alarm are fixed, SOR messages cannot be hidden.
+assert.match(deskHtml,/FIXED=\{glu:1,alarm:1\},NOHIDE=\{msgs:1\}/);
+for(const w of ['glu','alarm'])assert.match(deskHtml,new RegExp('data-w="'+w+'" data-fix="1"'));
+assert.match(deskHtml,/id="kCust"[^>]*>Dostosuj</);assert.match(deskHtml,/id="kReset"[^>]*>Przywróć domyślny</);
+// The only browser storage is the Poradnia layout key: card ids, nothing from the case.
+{const uses=deskHtml.match(/localStorage\.\w+\([^)]*\)/g)||[];assert.ok(uses.length>=3,'layout is stored');
+ for(const u of uses)assert.match(u,/^localStorage\.(getItem|setItem|removeItem)\(KEY_LAYOUT(\)|,JSON\.stringify\(lay\))$/,'only the layout key: '+u);
+ assert.equal((deskHtml.match(/localStorage/g)||[]).length,uses.length,'no other storage use');}
+for(const t of ['Przebieg','Poradnia','SOR','ZRM','Czytnik'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
 assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
+// Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
+{const o=deskHtml.indexOf('<details class="opts" id="opts">'),oe=deskHtml.indexOf('</details>',o);
+ for(const id of ['newHypo','newDka','newVariant','pathLink','variant']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
+ for(const id of ['vChips','auto','tempoStep'])assert.ok(deskHtml.indexOf('id="'+id+'"')<o,id+' in the one control row');
+ const fold=(box,ids)=>{const b=deskHtml.indexOf('id="'+box+'"'),e=deskHtml.indexOf('</details>',b);for(const id of ids){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>b&&i<e,id+' folded in '+box);}};
+ fold('kMore',['kRecs','kNet']);fold('eMore',['ePk','eZ']);
+ for(const id of ['kG','kChart','kMsgs','eD','eCr','eSum','eSumBtn','mMap','mCr'])assert.ok(!/<details[^>]*>(?:(?!<\/details>).)*$/s.test(deskHtml.slice(0,deskHtml.indexOf('id="'+id+'"'))),id+' stays in view');
+ for(const r of ['K','E','M'])assert.match(deskHtml,new RegExp('id="d'+r+'"[^>]*data-empty="1"'),r+': no case until the first answer');}
+// AI in view on the work screens (2026-12-22 "a gdzie AI"; 2026-12-25 help moved from a separate communicator onto the
+// dashboards): the SOR summary marked AI stays unfolded; clinic, SOR and ZRM each have "Zapytaj AI" with their own
+// question, answered in place; the patient screen stays simple without it.
+{assert.match(deskHtml,/<span class="aitag">AI<\/span>Podsumowanie sprawy dla SOR/);
+ const asks=[...deskHtml.matchAll(/<button type="button" class="aiq" data-ai="([^"]+)"/g)].map(m=>m[1]);
+ assert.equal(asks.length,3,'poradnia, SOR and ZRM each have the help');
+ const {answerFor,ASSISTANT_KB}=await import('../lib/assistant.mjs');
+ assert.deepEqual(asks.map(q=>answerFor(q,ASSISTANT_KB).id),['owner','sor','zrm'],'each role question has its own answer');
+ assert.doesNotMatch(deskHtml,/function aiLinks|href="\/komunikator/,'no link away from the dashboard');}
 // Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
 assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
 assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');
@@ -373,11 +419,12 @@ assert.match(deskHtml,/if\(k>1&&\(n\|\|0\)<3\)return fetchSet/,'views from two v
 assert.doesNotMatch(deskHtml.replace(/\/api\/loop\/step",b\)|"\/api\/loop\/start",b\)|api\(pick\[0\],"\/api\/loop\/step"/g,''),/\/api\/loop\/(step|start)/,'only the three known writers');
 assert.match(deskHtml,/Bez dawek i zleceń/);assert.match(deskHtml,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);assert.match(deskHtml,/przeterminowany nie jest podpowiadany/);
 assert.equal((await worker.fetch(new Request(O+'/pulpit',{method:'POST',headers:{'oai-authenticated-user-id':'loop'}}),env)).status,405);
-// The landing page /start: static (no API calls, no connect-src), nothing external, every button leads into /pulpit,
+// The landing page /start: static (no API calls, no connect-src), nothing external (the film and its poster come from
+// this origin, media-src/img-src 'self'), every button leads into /pulpit,
 // and it says the model is a retrospective test, not a clinical tool.
 const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticated-user-id':'loop'}}),env);
-assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
-const landHtml=await land.text();assert.equal(landHtml,LANDING_PAGE);assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
+assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; media-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'");
+const landHtml=await land.text();assert.equal(landHtml,themed('landing',LANDING_PAGE,PASTEL_PAGES.landing));assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
 assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
 for(const r of ['centrum','poradnia','sor','zrm','pacjent'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
@@ -391,7 +438,7 @@ const make=tag=>({tag,dataset:{},kids:[],attributes:{},hidden:false,textContent:
  querySelectorAll(){return [];},querySelector(){return null;},elements:{namedItem:n=>g('field:'+n)}});
 const g=id=>{if(!els.has(id))els.set(id,make('div'));return els.get(id);};
 const views={K:null,E:null};let fail=false;
-const ctx=vm.createContext({document:{hidden:false,getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],querySelector:()=>null,body:{dataset:{}}},
+const ctx=vm.createContext({document:{hidden:false,addEventListener(){},getElementById:g,createElement:make,createElementNS:(n,t)=>make(t),querySelectorAll:()=>[],querySelector:()=>null,body:{dataset:{}}},
  location:{href:O+'/przychodnia-sor'},URL,Intl,Promise,performance,setTimeout,setInterval(){},requestAnimationFrame(){},matchMedia:()=>({matches:false}),
  fetch:async(u,o)=>{if(fail)throw new TypeError('offline');const v=o.headers['X-GlukoCare-View'];return new Response(JSON.stringify(views[v]),{status:200});}});
 now=Date.now();const snap=async v=>{const x=await call('/api/loop',{view:v});return x.j;};
@@ -442,6 +489,23 @@ assert.equal(g('elist').kids.length,views.K.case.entries.length);
 assert.match(g('elist').kids[0].kids[0].textContent,/Posiłek: Obiad/);assert.equal(g('elist').kids[0].kids[2].textContent,'5,4 WW · 2,4 WBT · 463 kcal');
 const oldLi=g('elist').kids.find(li=>/Stary odczyt/.test(li.kids[2]?.textContent||''));assert.ok(oldLi,'an old glucometer reading is marked as old');
 assert.equal(g('nStep').textContent,'Krok 2 z 7');assert.match(g('nTitle').textContent,/System rozpoznał: hipoglikemia poziomu 2/);assert.match(g('nText').textContent,/poniżej 54 mg\/dl/);
+// Fewer options (2026-12-22): the control row is the variant and "▶ Odtwórz"; the other case buttons and the link failure
+// sit in one "Więcej", the manual forms are folded. "Odtwórz" after a finished case starts the chosen variant again
+// (it used to stop at once, so a second run needed the hidden buttons).
+{const b=html.indexOf('<details class="barmore" id="barMore">'),be=html.indexOf('</details>',b),bar=html.indexOf('id="bar"');
+ assert.ok(b>bar,'"Więcej" in the control row');
+ for(const id of ['newVariant','newHypo','newDka','link']){const i=html.indexOf('id="'+id+'"');assert.ok(i>b&&i<be,id+' under "Więcej"');}
+ for(const id of ['variant','auto']){const i=html.indexOf('id="'+id+'"');assert.ok(i>bar&&i<b,id+' in view');}
+ const f=html.indexOf('<details class="emore" id="eMore">'),fe=html.indexOf('</details>',f);
+ for(const id of ['fGlu','fDx','fMeal']){const i=html.indexOf('id="'+id+'"');assert.ok(i>f&&i<fe,id+' folded');}
+ assert.ok(html.indexOf('id="elist"')>fe,'the list of entries stays in view');
+ const kDone=structuredClone(kClosed);kDone.owner='p3';sqlite.prepare('UPDATE loop SET state=? WHERE owner=?').run(JSON.stringify(kDone),'loop');
+ const vv={};for(const v of ['K','E','Q','Z','W','N','M'])vv[v]=await snap(v);assert.equal(vv.E.case.progress.open,false,'a finished case');
+ const posts=[],keep=ctx.fetch;ctx.fetch=async(u,o)=>{if(o.method==='POST')posts.push([u,JSON.parse(o.body)]);return new Response(JSON.stringify(vv[o.headers['X-GlukoCare-View']]),{status:200});};
+ els.clear();vm.runInContext(script,ctx);await settleAll();
+ g('auto').onclick();for(let i=0;i<40&&!posts.length;i++)await settleAll();
+ assert.deepEqual(posts[0],['/api/loop/start',{scenario:'hypo',role:'K',variant:'wf'}],'"Odtwórz" starts the chosen variant after a finished case');
+ g('auto').onclick();ctx.fetch=keep;}
 {let k30=newCase('p30','hypo',T);k30={...k30,entries:Array.from({length:30},(_,i)=>({id:'e'+(i+1),at:T,type:'glucose',input:{mgdl:100}}))};
  assert.throws(()=>act(k30,clk(T),{who:'K',step:'entry',version:1,entry:{type:'glucose',mgdl:100}},assess,()=>{}),e=>e.status===409,'entry limit');}
 console.log('PASS: clinic ↔ SOR: ISPAD criteria at the boundaries, cited dose-free support, message states apart, lead moved only by a step, late requests refused, no contact stays open, broken link and resend, per-system data, manual entries (glucometer fresh/old, criteria, exchanges, no dose), narrator, page script');

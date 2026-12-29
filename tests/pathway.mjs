@@ -67,7 +67,11 @@ assert.ok(PATHS.filter(p=>p.scenario==='hypo').some(p=>firstFork(p)<0),'some hyp
  assert.ok(zc.blocked);assert.match(zc.reasons.map(x=>x.text).join(),/nie ma dorosłego/);
  const atSor=r.steps.find(s=>s.id==='h-decide'),dc=choicesAt(TREES.hypo,'h-decide',atSor.flags,FLAGS).find(c=>c.k==='wypis');
  assert.ok(dc.blocked);assert.match(dc.reasons.map(x=>x.text).join(),/nie ma komu przekazać/);
- const bad=[...p.keys];bad[bad.indexOf('przyjecie')]='wypis';const e=W(p,bad);assert.match(e.error,/niemożliwy \(nie ma komu przekazać/,'the walk refuses a blocked choice');}
+ const bad=[...p.keys];bad[bad.indexOf('przyjecie')]='wypis';const e=W(p,bad);assert.match(e.error,/niemożliwy \(nie ma komu przekazać/,'the walk refuses a blocked choice');
+ // On the ward too: no discharge without someone to take the child; the case ends open with the ward leading.
+ const atWard=r.steps.find(s=>s.id==='h-diab'),wc=choicesAt(TREES.hypo,'h-diab',atWard.flags,FLAGS);
+ assert.ok(wc.find(c=>c.k==='wypis').blocked,'the ward cannot discharge either');assert.equal(r.steps.at(-2).choice.k,'brak-rodziny');assert.ok(!r.steps.some(s=>s.id==='h-out'),'no discharge on the way');
+ assert.ok(!choicesAt(TREES.hypo,'h-diab',[],FLAGS).some(c=>c.k==='brak-rodziny'),'"stays without family" is offered only when nobody was reached');}
 // Lost contact: no data is not an improvement; the crew goes to the last known place and cannot leave a child alone.
 {const r=runs['utrata-sygnalu'];assert.equal(r.steps[1].id,'h-lost');assert.match(TREES.hypo.steps['h-lost'].do.join(' '),/nie zakłada, że glikemia wróciła/);assert.ok(r.flags.includes('noAdult'));}
 // Recurrence at night: back to the very first step, and then the crew may no longer leave the child at home.
@@ -96,7 +100,9 @@ for(const p of PATHS){const r=runs[p.id],ids=r.steps.map(s=>s.id);
  assert.equal(r.handovers.length,new Set(r.steps.map((s,i)=>i&&s.owner!==r.steps[i-1].owner?i:null).filter(x=>x!==null)).size,p.id+': every change of lead is a hand-over');
  if(ids.includes('h-zrm')&&ids.includes('h-triage'))assert.ok(r.handovers.some(h=>h.from==='ZRM'&&h.to==='SOR'),p.id);
  if(r.disp==='admit'||r.disp==='picu')assert.ok(ids.some(id=>/-(diab|ward|neuroward)$/.test(id)),p.id+' reaches a ward');
- assert.equal(r.owner,'Poradnia',p.id+': the clinic leads at the end');}
+ // A child nobody of the family can take home stays on the ward: the ward still leads and the case stays open.
+ if(r.steps.some(s=>s.choice&&s.choice.k==='brak-rodziny')){assert.match(r.owner,/Diabetologia|Pediatria/,p.id+': the ward leads while nobody can take the child');assert.equal(r.end,'open',p.id);}
+ else assert.equal(r.owner,'Poradnia',p.id+': the clinic leads at the end');}
 assert.deepEqual(runs['kwasica-ciezka'].handovers.map(h=>h.to),['ZRM','SOR','OIT dziecięcy','Diabetologia dziecięca','Poradnia'],'PICU, then diabetology, then the clinic');
 // Guidelines the owner sent (MP Interna 2026, ERC 2025 BLS): the hyperosmolar state is not sent home; the unconscious
 // person is reported to 112 at once and breathing is judged while the call connects; adult and child sources that differ say so.

@@ -17,3 +17,10 @@ database_name = "glukocare-demo"
 # Replaced at deployment by the CLOUDFLARE_D1_ID repository variable; this all-zero id matches no database.
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "drizzle"
+
+# The landing film (media/: two MP4 files and a poster). run_worker_first keeps it behind the same sign-in as the pages;
+# the worker hands only those three names to the assets (worker/index.js), which answer Range requests for Safari.
+[assets]
+directory = "./media"
+binding = "ASSETS"
+run_worker_first = true

@@ -24,7 +24,50 @@ jobs:
 
   browsers:
     # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
-    name: Przeglądarki (Chromium i WebKit)
+    # One job per engine, side by side: both in one job took 14-15 of its 20 minutes, too close to the limit.
+    name: Przeglądarki (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ matrix.engine }}
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
+      - name: Install ${{ matrix.engine }}
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh ${{ matrix.engine }}
+      - run: node tests/browsers.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
+      # Turning the phone keeps the place, tab, role and step (tests/rotate-browser.mjs), in both engines.
+      - run: node tests/rotate-browser.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
+      # The show dashboard on iPhone upright and sideways: controls leave room for the dashboard, the step window
+      # leaves the site bar free (tests/desk-phone-browser.mjs).
+      - run: node tests/desk-phone-browser.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
+      # The film on Start (tests/start-film.mjs): loop only on screen and without reduced motion, window with sound.
+      - run: node tests/start-film.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
+
+  popups:
+    # Desk pop-up windows (school flow) and "Zapytaj AI" on the dashboards. Own job: with it the browser job went past 15 minutes.
+    name: Okna na pulpicie i Zapytaj AI (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -33,23 +76,49 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium webkit
-      - run: node tests/browsers.mjs
-        env:
-          BROWSERS: chromium,webkit
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
+      - name: Install chromium
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh chromium
+      - run: node tests/desk-popups.mjs
+      - run: node tests/read-time-browser.mjs
+      - run: node tests/assistant-browser.mjs
+      # Pause pressed while the dashboard reads the server holds the case (tests/desk-pause-browser.mjs).
+      - run: node tests/desk-pause-browser.mjs
+      - run: node tests/screens-browser.mjs
+      - run: node tests/alert-sound-browser.mjs
+      # The mock-up page /makieta: three devices without scroll, one case, late and lost answers (tests/mockup-browser.mjs).
+      - run: node tests/mockup-browser.mjs
+      - run: node tests/ux-audit-browser.mjs
 
   variants:
-    # Every variant on its own local server: about 13 minutes, so it runs beside the browser job.
+    # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold
+    # each explanation until it can be read (lib/read-time.mjs, PR 69); before, about 13.
     name: Spójność wariantów (Chromium, 18 wariantów)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: npx playwright install --with-deps chromium
+      - name: Cache Playwright browsers
+        id: pwcache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-chromium
+      # Each part of the install is cut after 3 minutes and retried; scripts/ci-playwright.sh says why.
+      - name: Install chromium
+        timeout-minutes: 12
+        run: scripts/ci-playwright.sh chromium
       - run: node tests/variant-pages.mjs
 
   smoke:
@@ -63,6 +132,7 @@ jobs:
           node-version: 24
       - run: node --version
       - run: node tests/smoke.mjs
+      - run: node tests/alert-sound.mjs
       - run: node tests/hosted.mjs
       - run: node tests/agent.mjs
       - run: node tests/metrics.mjs
@@ -81,7 +151,23 @@ jobs:
       - run: node tests/sor-summary.mjs
       - run: node tests/safety-loop.mjs
       - run: node tests/after-glucagon.mjs
+      - run: node tests/school-guardian.mjs
+      - run: node tests/sor-monitor.mjs
+      - run: node tests/read-time.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/ux-audit.mjs
+      - run: node tests/one-case.mjs
+      - run: node tests/login.mjs
+      - run: node tests/gdansk.mjs
+      - run: node tests/city-site.mjs
       - run: node tests/consistency.mjs
+      - run: node tests/poz-poradnia.mjs
+      - run: node tests/pastel.mjs
+      - run: node tests/one-look.mjs
+      - run: node tests/assistant.mjs
+      - run: node tests/start-city.mjs
+      - run: node tests/sphere.mjs
+      - run: node tests/patient-trend.mjs
+      - run: node tests/mockup.mjs
       - run: node hosted/build.mjs

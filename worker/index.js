@@ -10,7 +10,8 @@ import {ICON_192,ICON_512} from "../lib/pwa-icons.mjs";
 import {AccessUnavailable,accessOwner,validTeam,validAud} from "../lib/access.mjs";
 import {ChatError,emptyChat,overview,channelView,send,markRead,setConsent,decide,BANNER} from "../lib/chat.mjs";
 import {ALL_ROLES_PAGE} from "../lib/all-roles.mjs";
-import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf} from "../lib/care-loop.mjs";
+import {MOCKUP_PAGE} from "../lib/mockup.mjs";
+import {LoopError,SYSTEMS,SITES,DEMO_LABS,GOAL,MSG_TITLES,STATUS_TEXT,MILESTONES,TEAMS,VOLUNTEERS,SUPERVISOR,TASK_TEXT,TASK_TITLES,TASK_STATUS_TEXT,contextOfCase,newCase,settle,act,progress,nextSteps,sensorState,SENSOR_KIND_TEXT,SENSOR_NOTES,SENSOR_TRACES,msgStatus,taskStatus,currentTasks,glucoseKind,ENTRY_TITLES,DECISION_TEXT,handoverCard,VARIANTS,variantOf,patientOf,demoFindingsOf,needsGuardian,lastGuardian} from "../lib/care-loop.mjs";
 import {EbmError,cgmRecommendations,triageSignals,classifyDka,classifyHypo,episodeRecommendations,zrmCriteria,sorCriteria,contextRecommendations,AVPU,EPISODE_CAUSES} from "../lib/ebm.mjs";
 import {TWO_SYSTEMS_PAGE} from "../lib/two-systems.mjs";
 import {siteNav,NAV_WORKER,SITE_NAV_CSS} from "../lib/site-nav.mjs";
@@ -18,12 +19,20 @@ import {DESK_PAGE} from "../lib/desk.mjs";
 import {LANDING_PAGE} from "../lib/landing.mjs";
 import {rescueView} from "../lib/rescue.mjs";
 import {CITY_PAGE} from "../lib/city-glucagon.mjs";
+import {GDANSK_PAGE,GDANSK_SOURCES} from "../lib/gdansk-page.mjs";
+import {LANDING_CITY} from "../lib/landing-city.mjs";
+import {SITE_WORKER,siteHome,sitePage} from "../lib/city-site.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
+import {SPHERE_PAGE} from "../lib/sphere-page.mjs";
+import {LOGIN_PAGE} from "../lib/login.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
 import {caseReport} from "../lib/case-report.mjs";
 import {summaryFacts,sorSummary} from "../lib/sor-summary.mjs";
+import {sorMonitor} from "../lib/sor-monitor.mjs";
 import {safetyLoop,safetyLine} from "../lib/safety-loop.mjs";
+import {themed,lookLight,PASTEL_PAGES} from "../lib/pastel.mjs";
+import {isTrend,parseLog,writeLog,seriesOf,alertIndex,directionOf,levelOf,TREND_SAMPLES,MAX_STEPS} from "../lib/patient-trend.mjs";
 // Types are checked by `npm run typecheck` (worker/tsconfig.json); worker/env.d.ts describes the database rows.
 /** @typedef {import("../lib/zrm.mjs").View} View */
 /** @typedef {import("../lib/zrm.mjs").ZrmCase} ZrmCase */
@@ -166,15 +175,29 @@ function stateOf(row,now){
   if(safety)state.safety={...safety,text:safetyLine(safety)};
   return state;
 }
+// When the server raises the alert of a manual run, in ms after its start: the fixed trace keeps DELAY; a run the
+// patient steers raises it at the ALERT_RUN-th low sample in a row, or never when the reading stays at or above low.
+/** @param {DemoRow} row @returns {number|null} */
+function alertOffset(row){
+  const steps=parseLog(row.trend_log);
+  if(!steps.length)return DELAY;
+  const i=alertIndex(seriesOf(steps,values),DEFINITIONS.thresholds["mg/dL"].low);
+  return i===null?null:i*interval;
+}
 /** @param {DemoRow|null} row @param {number} now @returns {LiveState} */
 function caseState(row,now){
   if(!row) return {phase:"idle",samples:[],sampleMs:interval,totalSamples:values.length,now};
   // A manual alert is raised by the server at started+DELAY whether or not anyone reads the state then (the sensor can
   // only be lost before that moment), so every later phase counts from it even if nobody had a tab open.
-  if(row.scenario==="manual"&&row.received===null&&row.sensor_lost==null&&now>=row.started+DELAY)row={...row,received:row.started+DELAY};
+  const offset=alertOffset(row);
+  if(row.scenario==="manual"&&row.received===null&&row.sensor_lost==null&&offset!=null&&now>=row.started+offset)row={...row,received:row.started+offset};
   const lostIndex=row.sensor_lost==null?values.length-1:Math.floor((row.sensor_lost-row.started)/interval);
   const since=Math.max(0,now-row.started), index=Math.min(values.length-1,lostIndex,Math.floor(since/interval));
   if(Object.hasOwn(catalog,row.scenario))return scripted(row,now,since,index);
+  // The manual run: the fixed trace, or the series the patient steers (lib/patient-trend.mjs).
+  const series=seriesOf(parseLog(row.trend_log),values);
+  const sIndex=Math.min(series.length-1,row.sensor_lost==null?series.length-1:Math.floor((row.sensor_lost-row.started)/interval),Math.floor(since/interval));
+  const samples=series.slice(0,sIndex+1),g=DEFINITIONS.thresholds["mg/dL"],steps=parseLog(row.trend_log);
   const backupStarts=row.received===null?null:(row.failed_a??row.timed_a??(row.received+DEMO_WINDOW));
   const acceptedBy=row.accepted===null?null:(row.accepted_by||"A");
   const target=backupStarts===null||acceptedBy||row.failed_b!==null?null:
@@ -196,8 +219,10 @@ function caseState(row,now){
     deskDeadline,safetyConfirmed:row.safety_confirmed??null,safetyBy:row.safety_by??null,
     timedA:row.timed_a,timedB:row.timed_b,familySeconds:familyDeadline===null?null:Math.max(0,Math.ceil((familyDeadline-now)/1000)),
     deskSeconds:/** @type {(string|null)[]} */ (["waiting","owned","attempted"]).includes(deskPhase)?Math.max(0,Math.ceil((deskDeadline-now)/1000)):null,
-    run:row.run,now,started:row.started,sampleObservedAt:row.started+index*interval,samples:values.slice(0,index+1),sampleMs:interval,totalSamples:values.length,
-    alertAt:row.received===null?null:row.started+DELAY,received:row.received,
+    run:row.run,now,started:row.started,sampleObservedAt:row.started+sIndex*interval,samples,sampleMs:interval,totalSamples:series.length,
+    direction:directionOf(samples),level:levelOf(samples.at(-1),g),trend:steps.at(-1)?.trend??null,trendSteps:steps.length,
+    steerable:row.sensor_lost==null&&sIndex<series.length-1&&steps.length<MAX_STEPS,patientSeen:row.patient_seen??null,
+    alertAt:row.received===null?null:row.started+/** @type {number} */ (offset),received:row.received,
     accepted:row.accepted,contacted:row.contacted,acceptedBy,phase,target,backupAt,failedA:row.failed_a,firstAccepted:row.failed_a_accepted,failedB:row.failed_b,
     secondsLeft:target?Math.max(0,Math.ceil((/** @type {number} */ (backupStarts)+(target==="A"?0:DEMO_WINDOW)-now)/1000)):null
   };
@@ -308,7 +333,7 @@ const auditView=row=>row?{pseudonym:row.pseudonym,audit:JSON.parse(row.audit).sl
 // or ?widok= on a plain link), so this is data minimisation, not security. With real accounts the role must come from
 // the login session; viewOf changes and this table stays.
 /** @type {Record<string, View>} */
-const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",przychodnia:"K",sor:"E",karetka:"M",dziecko:"C",punkt:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
+const VIEW_CODES={pacjent:"P",opiekun:"A",rezerwowy:"B",dyzur:"D",badacz:"R",poradnia:"K",przychodnia:"K",sor:"E",karetka:"M",dziecko:"C",punkt:"Q",poz:"Q",zespol:"Z",wolontariusz:"W",nadzor:"N"};
 /** @type {Record<"live"|"zrm"|"research"|"calc"|"chat"|"loop", View[]>} */
 const ACCESS={live:["P","A","B","D"],zrm:["P","A","B","D"],research:["R"],calc:["P","A","B","D"],chat:["P","A","B","D"],loop:["K","E","M","C","Q","Z","W","N"]};
 /** @param {Request} request @param {URL} u @returns {View|null} */
@@ -709,25 +734,55 @@ function loopView(k,now,who){
       packageStatus:ss?STATUS_TEXT[ss]:k.sor.arrived?"zapytanie w drodze":null,
       package:arrived?{metrics:brief(metrics),signals,planVersion:1}:null,classification,
       decision:k.sor.decision??null,decided:k.sor.decided??null,decisionText:k.sor.decision?DECISION_TEXT[k.sor.decision]:null,
+      // Nobody safe at home: the discharge waits for a contact with the family; "none" keeps the patient and the case open.
+      guardian:needsGuardian(k)?{needed:true,last:lastGuardian(k)}:null,
       criteria:k.sor.assessed!=null?criteriaOf("sor",k.sor.findings??null,k):null,
       // The crew's card comes with the child: what it found on the scene and why it brought the child in.
       zrm:k.sor.arrived!=null&&k.zrm&&k.zrm.findings?{criteria:criteriaOf("zrm",k.zrm.findings,k),decision:k.zrm.decision,decisionText:k.zrm.decision?DECISION_TEXT[k.zrm.decision]:null}:null};
+    // "Monitor ZRM" (lib/sor-monitor.mjs): the crew's pre-notification from the transport decision on, and the ambulance on the
+    // drawn map to the SOR. Before that only the stage; never the child's place, never the raw sensor stream.
+    {const st=sensorState(k,c),place=(/** @type {string} */ id)=>DISTRICT.places.find(p=>p.id===id);
+     /** @type {any} */ (sorOut).monitor=sorMonitor({scenario:k.scenario,now,adultPatient:!!variant.adultPatient,detected:st.detected?{at:st.detected.at,mgdl:st.detected.mgdl}:null,
+      zrm:k.zrm?{arrived:k.zrm.arrived,assessed:k.zrm.assessed,decided:k.zrm.decided,decision:k.zrm.decision,findings:k.zrm.findings??null}:null,sorArrived:k.sor.arrived,
+      glucagonPlan:variant.glucagon,by:trip.by,scene:place(trip.at),sor:place(trip.dest),route:trip.route,destination:variant.siteE??SITES.E,avpuText:AVPU,causeText:EPISODE_CAUSES,
+      kind:mgdl=>c.glucose?glucoseKind(mgdl,c.glucose):null,kindText:SENSOR_KIND_TEXT});}
     if(sorOut.criteria)ids.push(...sorOut.criteria.evidence);
     if(sorOut.zrm&&sorOut.zrm.criteria)ids.push(...sorOut.zrm.criteria.evidence);
     out.sor=sorOut;
   }
   if(who==="K"&&episode.length)episode.forEach(r=>ids.push(...r.evidence));
-  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,evidence:evidenceBrief([...new Set(ids)])};
+  return {...base,case:out,demoLabs:DEMO_LABS[k.scenario],labLabels:LAB_LABELS,demoFindings:who==="E"&&k.scenario==="hypo"?demoFindingsOf(k,"sor"):null,demoGuardian:who==="E"?variantOf(k).guardian??"ok":null,evidence:evidenceBrief([...new Set(ids)])};
 }
 const STAGE_TEXT={
   hypo:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo niska (hipoglikemia). Karetka jest w drodze, a opiekun pomaga Ci według planu.",
     scene:"Ratownicy są przy Tobie. Sprawdzają glikemię, przytomność i parametry, a potem zdecydują, czy jedziesz do szpitala.",
     transport:"Jedziesz karetką do szpitala. Ratownicy przekażą SOR, co zbadali.",
     hospital:"Jesteś pod opieką SOR. Lekarz zdecyduje, czy wracasz do domu, czy zostajesz w szpitalu.",admitted:"Zostajesz w szpitalu na obserwacji i leczeniu. Poradnia dostanie kartę ze szpitala.",
+    family:"Zostajesz w szpitalu pod opieką personelu. Szpital szuka kontaktu z Twoją rodziną; nie zostaniesz sam.",
     stay:"Zostajesz na miejscu z dorosłym, który Cię obserwuje. Poradnia dostanie kartę od ratowników.",
     home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."},
   dka:{watch:"Czujnik działa. Odczyty trafiają do Twojej poradni.",onway:"Twoja glikemia jest bardzo wysoka (hiperglikemia). Rodzice jadą z Tobą do szpitala, a poradnia wysłała tam kartę.",
     hospital:"Jesteś pod opieką SOR. Poradnia dostanie kartę ze szpitala.",home:"Wracasz do domu. Poradnia przygotowuje nowy plan z rodzicami.",closed:"Jesteś w domu z nowym planem. Sprawa zamknięta."}};
+// The same steps told to the family on the mock-up page /makieta (lib/mockup.mjs): the parent's phone reads the
+// child's own read-only view (no more data than the child sees), only the words are for the parent. An adult patient's
+// family gets "pacjent" instead of "dziecko". No step claims help was given: contact is only contact, and without it the
+// case stays open.
+/** @param {string} key @param {boolean} adult */
+function familyText(key,adult){
+  const d=adult?{n:"pacjent",g:"pacjenta",a:"pacjenta",l:"pacjentem",o:"go"}:{n:"dziecko",g:"dziecka",a:"dziecko",l:"dzieckiem",o:"je"};
+  const N=d.n[0].toUpperCase()+d.n.slice(1);
+  return ({watch:"Czujnik działa. Odczyty trafiają do poradni.",
+    onway:"Alarm z czujnika: glikemia "+d.g+" bardzo niska (hipoglikemia). Karetkę wysyła dyspozytor 112, poza systemem.",
+    onwayDka:"Glikemia "+d.g+" bardzo wysoka (hiperglikemia). Jedziecie na SOR; poradnia wysłała tam kartę.",
+    scene:"Ratownicy są przy "+(adult?"pacjencie":"dziecku")+". Oceniają stan i zdecydują, czy trzeba jechać do szpitala.",
+    transport:"Karetka wiezie "+d.a+" na SOR. Ratownicy przekażą tam, co zbadali.",
+    hospital:N+" jest pod opieką SOR. Lekarz zdecyduje o wypisie albo przyjęciu na oddział.",
+    admitted:N+" zostaje w szpitalu na obserwacji i leczeniu. Poradnia dostanie kartę ze szpitala.",
+    family:"Szpital nie nawiązał kontaktu z rodziną. "+N+" zostaje pod opieką szpitala, a sprawa pozostaje otwarta.",
+    stay:"Ratownicy zostawili "+d.a+" na miejscu z dorosłym, który "+d.o+" obserwuje. Poradnia dostanie kartę od ratowników.",
+    home:N+" wraca do domu. Poradnia przygotuje nowy plan razem z rodziną.",
+    closed:"Nowy plan gotowy, zadania po epizodzie potwierdzone. Sprawa zamknięta."})[key]??"";
+}
 /**
  * What the ambulance crew (M) or the child of the case (C) sees: read-only, without messages, plan, labs or the shared log.
  * @param {LoopCase} k @param {ReturnType<typeof loopClock>} c @param {"M"|"C"} who @param {{name:string, age:number, story:string}} patient
@@ -738,11 +793,12 @@ function readerView(k,c,who,patient){
   // The steps of the case in order: the child's screen never runs ahead of what was recorded.
   const stage=k.poz.closed!=null?"closed":!st.detected&&!(z&&z.arrived!=null)?"watch":z&&z.decision==="stay"?"home":k.sor.discharged!=null?"home":k.sor.arrived!=null?"hospital":
     z&&z.decision==="transport"?"transport":z&&z.arrived!=null?"scene":"onway";
-  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
+  const textKey=k.scenario==="hypo"&&stage==="home"&&z&&z.decision==="stay"&&handoverCard(k)?.accepted==null?"stay":k.scenario==="hypo"&&stage==="hospital"&&needsGuardian(k)&&lastGuardian(k)?.result==="none"?"family":k.scenario==="hypo"&&stage==="hospital"&&k.sor.decision==="admit"?"admitted":stage;
   const reading=st.last?{mgdl:st.last.mgdl,at:st.last.at,minute:st.last.minute,stale:st.stale,lost:st.lost,kind:st.kind,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null}:null;
   const common={id:k.id,version:k.version,scenario:k.scenario,stage,reading,open:k.poz.closed==null};
   // The stage texts speak of parents; an adult patient plans with their family (contextOfCase), never "z rodzicami".
-  if(who==="C")return {...common,patient:{name:patient.name},stageText:(((textKey==="onway"||(variant.newOnset&&textKey==="watch"))&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])).replace("z rodzicami",contextOfCase(k).withFamily)};
+  const adult=contextOfCase(k).adult,famKey=k.scenario==="dka"&&textKey==="onway"?"onwayDka":textKey;
+  if(who==="C")return {...common,patient:{name:patient.name},familyText:familyText(famKey,adult),stayed:!!(z&&z.decision==="stay"),stageText:(((textKey==="onway"||(variant.newOnset&&textKey==="watch"))&&variant.onway)||(/** @type {Record<string, string>} */ (STAGE_TEXT[k.scenario])[textKey]??STAGE_TEXT[k.scenario][stage==="scene"||stage==="transport"?"onway":/** @type {"watch"} */ (stage)])).replace("z rodzicami",contextOfCase(k).withFamily)};
   const place=DISTRICT.places.find(p=>p.id===trip.at);
   return {...common,patient:{name:patient.name,age:patient.age,story:patient.story},context:{...contextOfCase(k),placeName:place?place.name:trip.at},involved:k.scenario==="hypo",variantLabel:variant.label,location:locationOf(k,st),by:trip.by,at:trip.at,atName:place?place.name:trip.at,
     detected:st.detected?st.detected.at:null,arrived:k.sor.arrived,destination:variant.siteE??SITES.E,dest:trip.dest,route:trip.route,rescue:rescueView(c.now,trip.at,DISTRICT.places),
@@ -751,6 +807,71 @@ function readerView(k,c,who,patient){
     zrm:z?{arrived:z.arrived,assessed:z.assessed,decided:z.decided,decision:z.decision,decisionText:z.decision?DECISION_TEXT[z.decision]:null,findings:z.findings,
       criteria:criteriaOf("zrm",z.findings,k),card:(()=>{const m=k.msgs.filter(x=>x.kind==="zrm").at(-1);if(!m)return null;const ms=msgStatus(m,c);return {status:ms,statusText:STATUS_TEXT[ms]};})()}:null,
     next:nextSteps(k,c,"M"),avpu:AVPU,causes:EPISODE_CAUSES,demoFindings:z?demoFindingsOf(k,"zrm"):null};
+}
+// ---- One case for every screen (2026-12-29 UX audit, stage 3) ----
+// The dashboards' case (/api/loop) leads. When its sensor first meets the hypo alarm level, the family alert of the same
+// case starts as the account's demo row, linked by the case id, with the alert time = the arrival of that reading. The
+// phones (patient, A, B, desk) then run A → B → desk by the very rules, windows and guards of the phone's own alert, and
+// show the case's reading and its next steps; the dashboards and the mock-up show who took the alarm. 112 is not waited
+// for: the dispatcher sends the ambulance outside the system, as before. A run started on the phone after the case (the
+// alert test bench in the demo panel) is never overwritten.
+/** @param {D1Database} db @param {string} owner @returns {Promise<LoopCase|null>} */
+async function loopCaseOf(db,owner){const row=/** @type {StateRow|null} */ (await db.prepare("SELECT * FROM loop WHERE owner=?").bind(owner).first());return row?JSON.parse(row.state):null;}
+/** @param {D1Database} db @param {string} owner @param {number} now @returns {Promise<LoopCase|null>} the case */
+async function linkFamily(db,owner,now){
+  const k=await loopCaseOf(db,owner);
+  if(!k||k.scenario!=="hypo")return k;
+  const det=sensorState(k,loopClock(now)).detected;
+  if(!det)return k;
+  const row=/** @type {{run:string,started:number,loop_id?:string|null}|null} */ (await db.prepare("SELECT run,started,loop_id FROM demo WHERE owner=?").bind(owner).first());
+  if(row&&(row.loop_id===k.id||row.started>=k.created))return k;
+  // Written once, at the moment it happened; a race only means another reader wrote it first (compare-and-swap on run).
+  if(!row)await db.prepare("INSERT INTO demo(owner,run,started,scenario,received,loop_id) VALUES(?,?,?,?,?,?) ON CONFLICT(owner) DO NOTHING")
+    .bind(owner,k.id,det.at-DELAY,"manual",det.at,k.id).run();
+  else await db.prepare("UPDATE demo SET run=?,started=?,scenario='manual',trend_log=NULL,received=?,loop_id=?,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL,patient_seen=NULL WHERE owner=? AND run=?")
+    .bind(k.id,det.at-DELAY,det.at,k.id,owner,row.run).run();
+  return k;
+}
+/**
+ * The phone's live state for a run linked to the case: the case's own readings (same numbers as the dashboards), its
+ * freshness, and the next step in the words for that phone (the patient's own, or the family's). Contact is never help.
+ * @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now @param {View|null} view @returns {LiveState}
+ */
+function liveState(row,k,now,view){
+  const state=stateOf(row,now);
+  if(!row||!k||row.loop_id!==k.id||!k.sensor){const out=summarize(state,now);return {...out,family:familyWords(state,false)};}
+  const c=loopClock(now),st=sensorState(k,c),rs=st.readings,mg=rs.map(r=>r.mgdl),g=DEFINITIONS.thresholds["mg/dL"];
+  const r=/** @type {any} */ (readerView(k,c,"C",patientOf(k)));
+  const end=Math.max((rs.at(-1)?.at??k.sensor.start)+LOOP_SENSOR_EVERY,Math.min(now,k.sensor.start+SENSOR_TRACES.hypo.length*LOOP_SENSOR_EVERY));
+  return {...state,started:k.sensor.start,samples:mg,sampleMs:LOOP_SENSOR_EVERY,totalSamples:SENSOR_TRACES.hypo.length,sampleObservedAt:rs.at(-1)?.at??state.sampleObservedAt,
+    direction:directionOf(mg),level:levelOf(mg.at(-1),g),steerable:false,sensorStale:st.stale||st.lost,
+    summary:mg.length?cgmMetrics(rs.map(x=>({t:x.at,value:x.mgdl})),{start:k.sensor.start,end,intervalMin:LOOP_SENSOR_EVERY/60000}):undefined,
+    family:familyWords(state,!!variantOf(k).adultPatient),
+    // The parent's phone (2026-12-29: one look in the app and in the mock-up) draws the case from these, like the child's view.
+    linked:{caseId:k.id,variant:variantOf(k).label,stage:r.stage,open:r.open,text:view==="P"?r.stageText:r.familyText,scenario:k.scenario,stayed:!!r.stayed,
+      name:r.patient?.name??null,adult:!!variantOf(k).adultPatient,reading:r.reading?{mgdl:r.reading.mgdl,stale:!!r.reading.stale,lost:!!r.reading.lost,kind:r.reading.kind??null,kindText:r.reading.kindText??null}:null}};
+}
+/** Who took the family alarm, in words: the same sentence on the parent's phone, the dashboards and the mock-up.
+ * Contact is never told as help; without contact the case stays open. @param {LiveState} v @param {boolean} adult */
+function familyWords(v,adult){
+  const a=adult?"opiekun A (bliska osoba)":"opiekun A (rodzic)",who=/** @type {Record<string,string>} */ ({A:a,B:"opiekun B"});
+  const text=v.phase==="contacted"?"Kontakt potwierdził "+(who[String(v.acceptedBy)]??"opiekun")+". To nie jest potwierdzenie pomocy.":
+    v.deskPhase==="confirmed"?"Dyżur potwierdził kontakt. To nie jest potwierdzenie pomocy.":
+    v.deskPhase==="unresolved"||v.deskPhase==="unattended"||v.deskPhase==="no_result"?"Dyżur bez kontaktu. Sprawa zostaje otwarta.":
+    v.deskPhase?"Opiekunowie bez kontaktu: sprawa u dyżuru.":
+    v.phase==="accepted"?"Alarm przejął "+(who[String(v.acceptedBy)]??"opiekun")+". Kontakt nie jest jeszcze potwierdzony.":
+    v.phase==="alert"?"Alarm u opiekuna A ("+(adult?"bliska osoba":"rodzic")+"). Nikt go jeszcze nie przejął.":
+    v.phase==="backup"?"Opiekun A nie zareagował. Alarm u opiekuna B.":
+    v.phase==="monitoring"?"Czujnik działa. Alarmu do bliskich nie ma.":
+    v.phase==="idle"||v.phase==null?"Brak alarmu.":"Alarm do bliskich: brak przejęcia.";
+  return {phase:v.phase,deskPhase:v.deskPhase??null,acceptedBy:v.acceptedBy??null,contacted:v.contacted??null,text,
+    tone:v.phase==="contacted"||v.deskPhase==="confirmed"?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":v.phase==="idle"||v.phase==="monitoring"||v.phase==null?"":"bad"};
+}
+/** Who took the family alarm, for the dashboards and the mock-up (read-only). @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now */
+function familyOf(row,k,now){
+  if(!row||!k||row.loop_id!==k.id)return null;
+  // An adult patient has no parents in the case: their first carer is a close person, not a parent (variant pages audit).
+  return familyWords(stateOf(row,now),!!variantOf(k).adultPatient);
 }
 // AI summaries already written, per account, case and case version: pressing the button again does not pay for a second
 // call. Lost with the isolate, which only means one more call.
@@ -769,7 +890,10 @@ async function careLoop(request,u,view,db,owner,now,env){
     // The clinic system's automatic answer is written once, at the moment it happened, so a later change of the link
     // cannot rewrite it. A lost race only means another reader wrote the same thing.
     if(kase){const settled=settle(kase,c);if(settled!==kase){await db.prepare("UPDATE loop SET state=? WHERE owner=? AND state=?").bind(JSON.stringify(settled),owner,raw).run();({kase}=await read());}}
-    return json(loopView(kase,now,who));
+    if(kase)await linkFamily(db,owner,now);
+    const fam=kase?familyOf(/** @type {DemoRow|null} */ (await db.prepare("SELECT * FROM demo WHERE owner=?").bind(owner).first()),kase,now):null;
+    const view=loopView(kase,now,who);
+    return json(view&&typeof view==="object"?{...view,family:fam}:view);
   }
   if(u.pathname==="/api/loop/summary")return sorSummaryRoute(request,u,who,read,c,owner,env);
   const step=u.pathname==="/api/loop/start"?"start":u.pathname==="/api/loop/step"?"step":null;
@@ -824,7 +948,7 @@ async function sorSummaryRoute(request,u,who,read,c,owner,env){
 // fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
 const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name:"GlukoCare",lang:"pl",dir:"ltr",
   description:"Demonstracja opieki przy cukrzycy na fikcyjnych danych. Nie jest wyrobem medycznym.",
-  start_url:"/",scope:"/",display:"standalone",background_color:"#0b0a18",theme_color:"#0b0a18",
+  start_url:"/",scope:"/",display:"standalone",background_color:"#070b16",theme_color:"#070b16",
   icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},
     {src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]});
 /** @param {string} b64 */
@@ -858,8 +982,15 @@ async function handle(request,env){
   // All four live views side by side for a presenter (lib/all-roles.mjs); the researcher stays apart, as everywhere.
   if(u.pathname==="/razem"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(ALL_ROLES_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("all",ALL_ROLES_PAGE,PASTEL_PAGES.all),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
+  // One case on three drawn devices (lib/mockup.mjs): the patient's and the crew/SOR dashboards framed from this origin,
+  // the parent's phone drawn by the page from the child's read-only view.
+  if(u.pathname==="/makieta"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(themed("mock",MOCKUP_PAGE,""),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   // The old slide story is now the dashboards' "Krok po kroku" mode: an old link lands there instead of on a 404.
   if(u.pathname==="/jak-to-dziala"){
@@ -869,35 +1000,82 @@ async function handle(request,env){
   // The same case as four desktop dashboards, one per role (lib/desk.mjs); each asks the server with its own view.
   if(u.pathname==="/pulpit"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(DESK_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("desk",DESK_PAGE,PASTEL_PAGES.desk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
-  // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls.
+  // The landing page: what the system does, then one button into the dashboards (lib/landing.mjs). No API calls of its
+  // own; its live guide frames /pulpit from this origin (frame-src 'self') and drives it by postMessage.
   if(u.pathname==="/start"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(LANDING_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
-      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+    return new Response(themed("landing",LANDING_PAGE,PASTEL_PAGES.landing),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; media-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
+  // The landing film (media/): three named files only, served after sign-in from the static assets of wrangler.toml
+  // (run_worker_first), so Range requests (Safari plays video only with them) are answered by Cloudflare itself.
+  const film=/^\/media\/(start-film(?:-petla)?\.mp4|start-film-plakat\.jpg)$/.exec(u.pathname);
+  if(film){
+    if(request.method!=="GET"&&request.method!=="HEAD")return error("Nieobsługiwana metoda.",405);
+    if(!env.ASSETS)return error("Film nie jest dostępny w tej wersji demo.",404);
+    const range=request.headers.get("range");
+    return env.ASSETS.fetch(new Request(u.origin+"/"+film[1],{method:request.method,headers:range?{range}:{}}));
   }
   // Glucagon in the city (lib/city-glucagon.mjs): public kits like an AED on the schematic; computed in the page, no API.
   if(u.pathname==="/glukagon"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(CITY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("city",CITY_PAGE,PASTEL_PAGES.city),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // Glucagon in Gdańsk (lib/gdansk-page.mjs): kit placement plan on the city map; computed in the page, no API, no GPS.
+  if(u.pathname==="/gdansk"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // "Glukagon w mieście" as its own small site (lib/city-site.mjs): home, the placement planner and the nearest kit,
+  // under the site's own header with a link back to GlukoCare. Computed in the pages, no API, no GPS.
+  if(u.pathname==="/miasto"||u.pathname==="/miasto/planer"||u.pathname==="/miasto/zestaw"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    const page=u.pathname==="/miasto"?siteHome(SITE_WORKER,LANDING_CITY,GDANSK_SOURCES)
+      :u.pathname==="/miasto/planer"?sitePage(themed("gdansk",GDANSK_PAGE,PASTEL_PAGES.gdansk),siteNav(NAV_WORKER,"gdansk"),"plan",SITE_WORKER)
+      :sitePage(themed("city",CITY_PAGE,PASTEL_PAGES.city),siteNav(NAV_WORKER,"city"),"kit",SITE_WORKER);
+    return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  if(u.pathname==="/miasto/")return new Response(null,{status:302,headers:{...headers,"Location":"/miasto"}});
+  // No communicator page (2026-12-25, owner: "nie rozumiem potrzeby tego komunikatora na stronie… potrzebny bardziej na
+  // podstronach poradni"): "Zapytaj AI" answers on the clinic, SOR and ZRM dashboards. Old links land on the clinic
+  // dashboard with their question answered there.
+  if(u.pathname==="/komunikator"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    const q=(u.searchParams.get("pytanie")||"").slice(0,300);
+    return new Response(null,{status:302,headers:{...headers,"Location":"/pulpit?rola=poradnia"+(q?"&pytanie="+encodeURIComponent(q):"")}});
   }
   // The step-by-step pathway (lib/pathway-page.mjs): the decision tree behind the variants; computed in the page, no API.
   if(u.pathname==="/sciezka"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(PATHWAY_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("path",PATHWAY_PAGE,PASTEL_PAGES.path),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
+  }
+  // "Sfera AI" (lib/sphere-page.mjs): the patient's phone with a sphere that switches the palette on alarm; reads /api/state.
+  if(u.pathname==="/sfera"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(lookLight("sphere",SPHERE_PAGE),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+      "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
+  }
+  // Signing in with access levels, as a mock-up (lib/login.mjs): no accounts, no passwords; each level opens its own view.
+  if(u.pathname==="/logowanie"){
+    if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
+    return new Response(lookLight("login",LOGIN_PAGE),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/przychodnia-sor"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(TWO_SYSTEMS_PAGE,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("tech",TWO_SYSTEMS_PAGE,PASTEL_PAGES.tech),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   if(u.pathname==="/"){
     if(request.method!=="GET")return error("Nieobsługiwana metoda.",405);
-    return new Response(page,{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
+    return new Response(themed("phone",page,PASTEL_PAGES.phone),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
   const view=viewOf(request,u);
@@ -955,15 +1133,17 @@ async function handle(request,env){
   }
   if(u.pathname==="/api/state" && request.method==="GET"){
     const no=denied(view,"live");if(no)return no;
+    const kase=await linkFamily(db,owner,now);
     let row=await advanced();
-    if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && now>=row.started+DELAY){
+    const offset=row?alertOffset(row):null;
+    if(row && row.scenario==="manual" && row.received===null && row.sensor_lost==null && offset!=null && now>=row.started+offset){
       // The alert is stored with the time the server raised it, not the time someone first looked: with every tab
       // closed the escalation still runs from that moment (see caseState).
       await db.prepare("UPDATE demo SET received=? WHERE owner=? AND run=? AND received IS NULL AND sensor_lost IS NULL")
-        .bind(row.started+DELAY,owner,row.run).run();
+        .bind(row.started+offset,owner,row.run).run();
       row=await get();
     }
-    return json(response(row,now));
+    return json(liveState(row,kase,now,view));
   }
   if(u.pathname.startsWith("/api/research")){const no=denied(view,"research");if(no)return no;}
   if(u.pathname==="/api/research" && request.method==="GET")return json(auditView(await researchRow(db,owner)));
@@ -1004,7 +1184,7 @@ async function handle(request,env){
       contentType:args.format==="csv"?"text/csv; charset=utf-8":"application/fhir+json; charset=utf-8",body,...auditView(await researchRow(db,owner))});
   }
   const action=/** @type {string} */ (u.pathname.split("/").pop());
-  if(u.pathname!=="/api/"+action || !["start","sensor-loss","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail","safety-confirm"].includes(action))return error("Brak takiego adresu.",404);
+  if(u.pathname!=="/api/"+action || !["start","sensor-loss","trend","patient-seen","accept","contact","failed-contact","desk-accept","desk-attempt","desk-confirm","desk-fail","safety-confirm"].includes(action))return error("Brak takiego adresu.",404);
   if(request.method!=="POST")return error("Nieobsługiwana metoda.",405);
   if(request.headers.get("Origin")!==u.origin || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")||""))
     return error("Niedozwolone źródło żądania.",403);
@@ -1019,18 +1199,46 @@ async function handle(request,env){
     const run=crypto.randomUUID();
     const scenario=args?.scenario??"manual";
     if(typeof scenario!=="string"||(scenario!=="manual"&&!Object.hasOwn(catalog,scenario)))return error("Nieznany scenariusz demo.",400);
-    await db.prepare("INSERT INTO demo(owner,run,started,scenario) VALUES(?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL")
-      .bind(owner,run,now,scenario).run();
+    // The patient may say at the start which way the fictional reading goes; only the patient's own manual run.
+    const trend=args?.trend??null;
+    if(trend!==null&&(!isTrend(trend)||scenario!=="manual"||view!=="P"))return error("Kierunek odczytu wybiera widok pacjenta w trybie ręcznym.",400);
+    await db.prepare("INSERT INTO demo(owner,run,started,scenario,trend_log) VALUES(?,?,?,?,?) ON CONFLICT(owner) DO UPDATE SET run=excluded.run,started=excluded.started,scenario=excluded.scenario,trend_log=excluded.trend_log,received=NULL,accepted=NULL,contacted=NULL,accepted_by=NULL,failed_a=NULL,failed_a_accepted=NULL,failed_b=NULL,timed_a=NULL,timed_b=NULL,desk_taken=NULL,desk_attempt=NULL,desk_result=NULL,desk_ended=NULL,sensor_lost=NULL,safety_confirmed=NULL,safety_by=NULL,patient_seen=NULL,loop_id=NULL")
+      .bind(owner,run,now,scenario,trend===null?null:writeLog([{trend,at:0}])).run();
   } else {
     if(typeof args?.run!=="string" || !/^[0-9a-f-]{36}$/.test(args.run)) return error("Brak identyfikatora symulacji.",400);
     const role=args.role;
     const row=await advanced();
     if(!row||row.run!==args.run||row.scenario!=="manual")return error("Stan już się zmienił lub krok nie jest dostępny.",409);
     let updated;
+    if((action==="sensor-loss"||action==="trend")&&row.loop_id)return error("Odczyt prowadzi czujnik sprawy z pulpitów. Kierunek i utratę sensora zmienia się tam.",409);
     if(action==="sensor-loss"){
       if(role!=null)return error("Utratę sensora symuluje widok pacjenta.",403);
+      // Before the alert only; a run that never raises one may lose its sensor until the series ends.
+      const offset=alertOffset(row)??(seriesOf(parseLog(row.trend_log),values).length-1)*interval;
       updated=await db.prepare("UPDATE demo SET sensor_lost=? WHERE owner=? AND run=? AND scenario='manual' AND received IS NULL AND sensor_lost IS NULL AND ?<started+?")
-        .bind(now,owner,args.run,now,DELAY).run();
+        .bind(now,owner,args.run,now,offset).run();
+    }else if(action==="trend"){
+      // The patient changes which way the fictional reading goes from the next sample on. Samples already sent stay;
+      // an alert already raised stays raised, so a reading that comes back up does not close the case.
+      if(role!=null)return error("Kierunek odczytu zmienia widok pacjenta.",403);
+      if(!isTrend(args?.trend))return error("Nieznany kierunek odczytu.",400);
+      const state=response(row,now);
+      if(!state.steerable)return error(row.sensor_lost!=null?"Czujnik jest odłączony: nie ma nowych odczytów do zmiany.":"Seria odczytów demo już się skończyła.",409);
+      const steps=parseLog(row.trend_log),at=Math.floor((now-row.started)/interval);
+      if(steps.at(-1)?.trend===args.trend)return json(state);
+      // A run started on the fixed trace keeps it up to now; the patient's trend shapes what comes after.
+      const log=writeLog([...steps.filter(s=>s.at<at),{trend:args.trend,at}]);
+      updated=await db.prepare("UPDATE demo SET trend_log=? WHERE owner=? AND run=? AND scenario='manual' AND sensor_lost IS NULL AND COALESCE(trend_log,'')=?")
+        .bind(log,owner,args.run,row.trend_log??"").run();
+    }else if(action==="patient-seen"){
+      // The patient says on the phone that the alarm is seen. Recorded for every view; it is not contact with a carer,
+      // does not change who owns the case and does not close it.
+      if(role!=null)return error("To potwierdza widok pacjenta.",403);
+      const state=response(row,now);
+      const open=state.received!=null&&state.phase!=="contacted"&&state.deskPhase!=="confirmed"&&!(state.safety&&state.safety.closedAt!=null);
+      if(!open)return error("Nie ma otwartego alarmu do potwierdzenia.",409);
+      updated=await db.prepare("UPDATE demo SET patient_seen=? WHERE owner=? AND run=? AND scenario='manual' AND patient_seen IS NULL AND received IS NOT NULL")
+        .bind(now,owner,args.run).run();
     }else if(action==="safety-confirm"){
       // Anyone the loop raises may record contact; the loop then stops. It does not say that help was given.
       if(role!=="A"&&role!=="B"&&role!=="D")return error("Kontakt w pętli bezpieczeństwa zapisuje opiekun A, B albo dyżur.",403);
@@ -1073,7 +1281,7 @@ const page=String.raw`<!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0a18"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png">
 <title>GlukoCare • Na żywo</title>
 <style>
-:root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+/*pastel:keep*/:root{color-scheme:light;--text:#142746;--muted:#52647e;--blue:#1355ce;--line:#dbe5f5;--red:#a62e40}*{box-sizing:border-box}body{margin:0;color:var(--text);background:radial-gradient(ellipse at 70% 0,#e2e8ff,transparent 58%),linear-gradient(150deg,#f6faff,#edf4ff 70%);font-family:system-ui,-apple-system,sans-serif;min-height:100dvh}main{max-width:570px;margin:auto;padding:28px 20px 30px}header,.row,.tabs,.pipeline,header>span{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header>span{gap:9px;font-weight:800;letter-spacing:-.03em}.logo{width:34px;height:34px;padding:7px;border-radius:12px;background:linear-gradient(140deg,#397afa,#4237ce);color:white}.badge,.pill{font-size:.875rem;display:inline-flex;align-items:center;gap:6px;border-radius:999px;background:#dfe9ff;color:#254684;padding:7px 11px;font-weight:680}.intro{margin:28px 0 18px}.intro h1{font-size:clamp(2rem,7vw,2.85rem);letter-spacing:-.055em;line-height:1.04;margin:0 0 9px}.intro p,.sub,footer{margin:0;color:var(--muted);line-height:1.5}.tabs{gap:4px;padding:4px;background:#e2ebfb;border-radius:15px;margin-bottom:14px}.tabs a{text-align:center;flex:1;padding:11px 6px;border-radius:12px;color:#294672;font-weight:700;text-decoration:none}.tabs a[aria-current="page"]{background:#fff;box-shadow:0 2px 6px #19366a19;color:#154cb4}.pipeline{list-style:none;padding:0;gap:6px;margin:0 0 12px}.pipeline li{flex:1;text-align:center;border-radius:9px;background:#e2ebfa;padding:7px 3px;color:#415c84;font-size:.875rem;font-weight:650}.pipeline .on{background:#d6e5ff;color:#1a448b}.card{background:#fff;border:1px solid #e1e9fa;border-radius:22px;padding:18px;box-shadow:0 11px 30px #2547780e;margin-bottom:12px}.label{margin:0;font-size:.875rem;color:var(--muted);font-weight:700}.value{margin-top:5px;font-weight:780;line-height:1;font-size:3rem;letter-spacing:-.055em;font-variant-numeric:tabular-nums}.value small{font-size:1rem;color:var(--muted);letter-spacing:0;font-weight:600}.chart{width:100%;height:auto;max-height:132px;margin:9px 0 0;display:block;overflow:visible}.chart line{stroke:#e2eaf7}.chart path{stroke:#2165e7;stroke-width:3;fill:none;stroke-linecap:round;stroke-linejoin:round}.chart circle{fill:#fff;stroke:#2165e7;stroke-width:3}.chart .new{stroke-dasharray:1;stroke-dashoffset:0;animation:draw .33s ease-out both}@keyframes draw{from{stroke-dashoffset:1}}.alertcard[data-phase="alert"]{border-color:#f1c7ce;background:#fff7f8}.alertcard[data-phase="alert"] h2{color:var(--red)}h2{font-size:1.2rem;margin:0 0 4px;line-height:1.2}.actions{display:flex;gap:8px;align-items:stretch;flex-direction:column;margin-top:12px}.actions:empty{display:none}button{border:0;border-radius:13px;font:inherit;font-weight:730;padding:12px 15px;min-height:48px;cursor:pointer;background:var(--blue);color:white}button.secondary{background:#e8f0ff;color:#194884}button:disabled{opacity:.55;cursor:default}a:focus-visible,button:focus-visible{outline:3px solid #415ff2;outline-offset:3px}.steps{display:grid;gap:8px;margin:14px 0 0;padding:13px 0 0;list-style:none;border-top:1px solid var(--line);font-size:.875rem}.steps li{display:flex;justify-content:space-between;gap:12px;color:var(--muted)}.steps strong{color:var(--text)}.steps time{font-variant-numeric:tabular-nums}.network{margin:9px 0;color:#8f2d3e;font-weight:640}[hidden]{display:none!important}footer{font-size:.875rem;margin:14px 2px 0}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 
 .alertcard{transition:background-color .28s,border-color .28s}.lablink{color:#234da0;text-underline-offset:2px}.scanner{display:grid;align-items:center;margin:0 0 11px}.scanner strong,.scanner small{display:block}.scanner small{font-size:.875rem;line-height:1.28}
 @media(prefers-reduced-motion:reduce){.scanner:is([data-signal="scan"],[data-signal="alert"]) .equalizer i{transform:scaleY(var(--high))}.scanner *, .pipeline li, .alertcard, .value{transition:none!important}}
@@ -1093,11 +1301,10 @@ const page=String.raw`<!doctype html>
 @keyframes travel{to{stroke-dashoffset:-100}}
 @media(prefers-reduced-motion:reduce){.radial-bar,.node-body,.node-glow,.flow-line{transition:none!important}.flow-move{display:none}.scanner:is([data-signal="scan"],[data-signal="alert"]) .radial-bar{transform:scaleY(var(--hi))}}
 .chart{max-height:180px}.chart .axis{fill:#4c5c76;font:600 13px system-ui,sans-serif}.chart .trend-fill{fill:url(#trendArea);stroke:none}.chart .sample-marker{stroke-width:1.55}.trend-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;margin:6px 0 0;color:var(--muted);font-size:.875rem;line-height:1.3}
-.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}
-.showcase h2{margin-top:5px}.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:12px}.preset-grid button:last-child:nth-child(odd){grid-column:1/-1}.preset-grid button{background:#eee9ff;color:#40278e;text-align:left;padding:9px 10px}.preset-grid button:focus-visible,.preset-variant:focus-visible{outline-offset:2px}.preset-variant{margin:5px 0 0;padding:5px 0;color:#453394;background:transparent;text-align:left;text-decoration:underline;text-underline-offset:2px;font-size:.875rem;min-height:44px}.scenario-tag,.notice{font-size:.875rem;line-height:1.45;margin:8px 0 0;color:#4b527a}.notice{font-weight:680}.scenario-tag{color:#563680}.timeline{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:8px}.timeline li{display:grid;grid-template-columns:4.15rem minmax(0,1fr);gap:9px;border-bottom:1px solid #e8ebf3;padding:6px 0;color:#364863;font-size:.875rem;line-height:1.4}.timeline time{color:#55408f;font-variant-numeric:tabular-nums}.timeline strong{font-weight:710}#showTimeline{margin-top:14px}#showTimeline h3{margin:0;font-size:1rem}.reading-card[data-stale="true"] .value{color:#52647e}.reading-card[data-stale="true"] #history,.reading-card[data-stale="true"] #point{stroke:#787391}.alertcard[data-phase="sensor_stale"]{border-color:#e2c47e;background:#fffaf0}.scanner[data-signal="stale"] .radial-bar{stroke:#7d7893;opacity:.5}.flow-card[data-flow="sensor_stale"] .node-glow{opacity:0}
+.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]){border-color:#f1c7ce;background:#fff7f8}.alertcard:is([data-phase="backup"],[data-phase="unclaimed"],[data-phase="no_contact"]) h2{color:var(--red)}.demo-timer{margin:8px 0 0;font-weight:690;color:#563680;font-variant-numeric:tabular-nums}.testHint{font-size:.875rem;line-height:1.4;margin:13px 0 0;color:var(--muted)}.tabs a{min-width:0;line-height:1.15;padding-inline:4px;font-size:clamp(.875rem,3.8vw,1rem)}html .tabs{display:grid;grid-template-columns:repeat(3,1fr)}html .tabs a{min-width:0;padding-inline:4px}@media(min-width:600px){html .tabs{grid-template-columns:repeat(6,1fr)}}
 .owner{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;padding:6px 11px;border-radius:999px;font-size:.875rem;font-weight:720;line-height:1.3;background:#fdecef;color:#8f2d3e}.owner[data-state="closed"]{background:#e4f4ea;color:#1d6b3c}#stages{margin:14px 0 0;align-items:stretch}#stages li{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;column-gap:3px;line-height:1.2}#stages li[data-state="done"]{background:#e4f4ea;color:#1d6b3c}#stages li[data-state="done"]::before{content:"✓ "}#stages li[data-state="now"]{background:#5042bc;color:#fff}#stages li[data-state="missed"]{background:#f1f2f6;color:#5b6577}#stages li[data-state="missed"]::before{content:"✕ "}.tabs{align-items:stretch}.tabs a{display:flex;align-items:center;justify-content:center;min-height:44px}.alertcard[data-desk="confirmed"]{border-color:#e1e9fa;background:#fff}.alertcard[data-desk="confirmed"] h2{color:var(--text)}
 .research h3{margin:16px 0 6px;font-size:1rem}.export-out{margin:10px 0 0;max-height:220px;overflow:auto;font-size:.75rem;background:#f4f6fb;border-radius:12px;padding:10px;white-space:pre}.cohort{margin:0 0 4px;padding-left:18px;font-size:.875rem;line-height:1.45;color:#33405e}.cohort li{margin:0 0 14px}.agp-figure{margin:8px 0 0}.agp{width:100%;height:auto;display:block;touch-action:pan-y}.agp-outer{fill:#6949d3;fill-opacity:.16;stroke:none}.agp-inner{fill:#6949d3;fill-opacity:.38;stroke:none}.agp-median{fill:none;stroke:#4a2fb8;stroke-width:2;stroke-linejoin:round}.agp-guide{stroke:#9aa6bd;stroke-width:1;stroke-dasharray:3 3}.agp-cursor{stroke:#33405e;stroke-width:1}.agp-axis{fill:#52647e;font:600 10px system-ui,sans-serif}.agp-key{margin:0 0 4px;font-size:.75rem;color:#52647e;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.agp-key .k{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;margin-right:6px}.agp-key i{display:inline-block;width:14px;height:8px;border-radius:2px}.agp-grid{stroke:#e3e8f1;stroke-width:1}.k-guide{height:0!important;border-top:1px dashed #9aa6bd;border-radius:0!important}.k-outer{background:#6949d329}.k-inner{background:#6949d361}.k-median{height:2px!important;background:#4a2fb8}.agp-readout{margin:4px 0 0;font-size:.8125rem;color:#33405e;min-height:2.6em}.agp-table summary{font-size:.8125rem;color:#234da0;cursor:pointer}.agp-table table{width:100%;border-collapse:collapse;font-size:.75rem;margin-top:4px}.agp-table td,.agp-table th{padding:2px 4px;text-align:right;border-bottom:1px solid #e6ebf4}.agp-table td:first-child,.agp-table th:first-child{text-align:left}.audit{margin:0;padding-left:20px;font-size:.875rem;line-height:1.5;color:#4a5578}#exportDownload,#cohortDownload{display:inline-block;margin-top:8px}#exportDownload[hidden],#cohortDownload[hidden]{display:none}.metrics{margin:10px 0 0;font-size:.875rem;line-height:1.45;color:#4a5578}
-/* Dark theme (GlukoCare Studio). Overrides the light rules above; logic and markup ids are unchanged. */
+/*pastel:end*//* Dark theme (GlukoCare Studio). Overrides the light rules above; logic and markup ids are unchanged. */
 :root{color-scheme:dark;--text:#ece9fb;--muted:#aca6cc;--blue:#7c4ddb;--line:#2e2950;--red:#ff8fa3;--panel:#16132bcc;--panel-solid:#16132b;--edge:#a78bfa2e;--accent:#a78bfa;--magenta:#e879f9}
 html{background:#0b0a18}
 body{color:var(--text);background-color:transparent;background:radial-gradient(ellipse at 85% -10%,#5b21b655,transparent 55%),radial-gradient(ellipse at 0 100%,#a21caf33,transparent 50%),#0b0a18}
@@ -1142,6 +1349,7 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .preset-grid button:hover{background:#a78bfa26}
 .preset-grid button small{font-weight:500;font-size:.8125rem;line-height:1.35;color:var(--muted)}
 .preset-variant{color:#d8b4fe}
+details.more{margin-top:12px}details.more>summary{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-weight:650;font-size:.9rem;list-style:none}details.more>summary::-webkit-details-marker{display:none}details.more>summary::after{content:" ▾";margin-left:6px}details.more[open]>summary::after{content:" ▴"}details.more>.preset-grid{margin-top:10px}
 .timeline li{border-bottom-color:#ffffff12}.timeline time{color:#d8b4fe}
 .steps li{border-color:#ffffff12}
 .export-out{background:#0b0a18;color:#ddd6fe;border:1px solid var(--edge)}
@@ -1195,19 +1403,82 @@ a:focus-visible,button:focus-visible{outline-color:#e879f9}
 .chat-mod{display:flex;gap:6px;margin-top:6px}.chat-mod button{min-height:40px;padding:6px 12px}
 .chat-consent{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 10px;font-size:.875rem;color:var(--muted)}
 .case-rows{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:.875rem}.case-rows li{display:grid;grid-template-columns:5.2rem minmax(0,1fr);gap:9px;border-bottom:1px solid var(--line);padding:5px 0}.case-rows time{font-variant-numeric:tabular-nums;color:var(--muted)}.case-notes{margin:10px 0 0;padding-left:18px;font-size:.8125rem;color:var(--muted);line-height:1.45}
-@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}
+/*pastel:keep*/@media print{html,body{background:#fff!important;color:#000!important}body *{visibility:hidden}#caseCard,#caseCard *{visibility:visible;color:#000!important;background:transparent!important;box-shadow:none!important}#caseCard{position:absolute;left:0;top:0;width:100%;border:0}#caseCard .actions{display:none}}/*pastel:end*/
 .room-join{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}.room-join label{font-size:.875rem;font-weight:700;color:var(--muted)}.room-join input{flex:1;min-width:8rem;min-height:44px;border-radius:12px;border:1px solid var(--line);padding:8px 12px;font:inherit;font-variant-numeric:tabular-nums;letter-spacing:.08em;text-transform:uppercase;background:transparent;color:inherit}
 .reading-card[data-server="lost"] .value{color:var(--muted)}.reading-card[data-server="lost"] #history,.reading-card[data-server="lost"] #point{stroke:#787391}
+/* Patient controls (lib/patient-trend.mjs): four trend buttons, the arrow and level next to the number. */
+.trend-pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.trend-pick button{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:left}.trend-pick b{font-size:1.2rem;min-width:1.6em}.trend-pick button[aria-pressed="true"]{outline:2px solid #60a5fa;background:#2563eb;color:#fff}
+.pilot-foot{margin:10px 0 0;font-size:.8rem;color:var(--muted);line-height:1.4}.pilot-actions:has(> :not([hidden])){margin-top:12px}
+.value .arrow{font-size:1.9rem;letter-spacing:0;margin-left:4px}.level{margin:6px 0 0;font-size:.875rem;font-weight:720;color:var(--muted)}.level[data-level="low"],.level[data-level="very_low"]{color:#fda4af}.level[data-level="high"],.level[data-level="very_high"]{color:#fcd34d}.level[data-level="in_range"]{color:#86efac}
+.pilot-now{font-size:1.05rem;margin-top:10px}.chart .low-line{stroke:#fb7185;stroke-dasharray:4 5;stroke-width:1.2}.owner.seen{background:#60a5fa24;color:#bfdbfe}
 /* The shared top bar (lib/site-nav.mjs); a page inside /razem (?osadzony=1) drops it with the rest of the chrome. */
 ${SITE_NAV_CSS}
-html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer){display:none!important}html[data-embedded] main{padding:10px 8px 16px}
+/* Second UX audit (2026-12-29): the demo panel only on request; the patient's reading right under a compact header. */
+html:not([data-demo]):not([data-embedded]) #demoPanel{display:none!important}
+.demo-close{float:right;margin:0 0 8px 8px}html[data-embedded] .demo-close{display:none}
+html[data-role="P"] .cols>.col:last-child{order:-1}html[data-role="P"] .cols{display:flex;flex-direction:column}
+@media(min-width:700px){html[data-role="P"] .cols{display:grid}html[data-role="P"] .cols>.col:last-child{order:0}}
+@media(max-width:599px){.intro{margin:12px 0 8px}.intro h1{font-size:1.6rem;margin:0}#introText{display:none}.role-line{margin:0 0 10px}}
+.contacts{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}.contacts li{display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid rgba(140,170,255,.12)}.contacts span{color:var(--muted,#97a4c6);font-size:14px}
+.famphone .fswitch{display:block;text-align:center;padding:12px;border-radius:14px;border:1px solid rgba(91,140,255,.45);color:#cfe0ff;font-weight:600;min-height:44px}.famphone .fswitch[hidden]{display:none}
+/* One parent's phone (2026-12-29): the carers' phones in the mock-up's look; inside the mock-up only this screen. */
+html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam] main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
+.famphone{display:flex;flex-direction:column;gap:12px;margin:0 0 16px;font-size:16px;line-height:1.4}
+.famphone .ftop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.famphone .fbrand{display:flex;align-items:center;gap:8px;font-weight:700}.famphone .fbrand i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#bfe3ff 32%,#9aa6ff 62%,#e7a6e6)}
+.famphone .fpill{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a9c2ff;border:1px solid rgba(91,140,255,.35);border-radius:999px;padding:3px 8px}
+.famphone .fwho{margin:0;color:var(--muted,#97a4c6);font-size:14px}.famphone .flost{margin:0;color:#fde68a;font-size:14px}
+.famphone .fcard,.famphone .fmsg{border:1px solid rgba(140,170,255,.16);border-radius:20px;padding:14px 16px;background:rgba(16,26,52,.66)}
+.famphone .fglu{display:flex;align-items:baseline;gap:8px}.famphone .fglu b{font-size:58px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.famphone .fglu small{color:var(--muted,#97a4c6);font-size:15px}
+.famphone .fglu[data-old="true"] b{color:#8d9bbd}
+.famphone .fkind{margin:6px 0 0;font-weight:700;font-size:15px}.famphone .fkind:empty{display:none}.famphone .fkind[data-k="bad"]{color:#fda4af}.famphone .fkind[data-k="warn"]{color:#fcd34d}.famphone .fkind[data-k="ok"]{color:#86efac}
+.famphone .fsrc{margin:4px 0 0;color:var(--muted,#97a4c6);font-size:13px}
+.famphone .fmsg{font-size:17px;font-weight:600}
+.famphone .fmsg[data-tone="bad"]{background:rgba(251,113,133,.16);border-color:rgba(251,113,133,.5)}.famphone .fmsg[data-tone="warn"]{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.45)}
+.famphone .fmsg[data-tone="info"]{background:rgba(77,141,255,.14);border-color:rgba(77,141,255,.45)}.famphone .fmsg[data-tone="ok"]{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.45)}
+.famphone .fmsg small{display:block;margin-top:6px;font-weight:500;font-size:13px;color:var(--muted,#97a4c6)}.famphone .fmsg small:empty{display:none}.famphone .fmsg small.fhead{margin:0 0 4px}
+.famphone .facts .actions{margin-top:12px}.famphone .facts .demo-timer{margin:10px 0 0;font-size:14px;font-weight:500}
+.famphone .fsteps{list-style:none;margin:0;padding:0;display:grid;gap:2px}.famphone .fsteps[hidden]{display:none}
+.famphone .fsteps li{display:flex;align-items:center;gap:10px;padding:7px 4px;font-size:15px;color:var(--muted,#97a4c6)}
+.famphone .fsteps i{width:12px;height:12px;border-radius:50%;border:2px solid #4a5a82;flex:none}
+.famphone .fsteps li[data-s="done"]{color:var(--text,#e8eefc)}.famphone .fsteps li[data-s="done"] i{background:#34d399;border-color:#34d399}
+.famphone .fsteps li[data-s="now"]{color:var(--text,#e8eefc);font-weight:700}.famphone .fsteps li[data-s="now"] i{background:#5b8cff;border-color:#5b8cff;box-shadow:0 0 0 4px rgba(91,140,255,.25)}
+.famphone .fsteps li[data-s="skip"]{text-decoration:line-through}
+.famphone .ffoot{margin:0;color:var(--muted,#97a4c6);font-size:12px}
+html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer,.role-line,.demo-head,.demo-sub){display:none!important}html[data-embedded] .demo-panel{margin:0;padding:0;border:0;background:none}html[data-embedded] main{padding:10px 8px 16px}
+
+/* 2026-12-29 UX audit: the app part (reading, alarm, who reacts) first; the show's controls in one panel below it. */
+.role-line{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 2px 10px;font-size:13px;color:var(--muted)}
+.role-line #roleName{font-weight:600;color:var(--text)}
+.demo-panel{margin:26px 0 14px;padding:16px 14px 6px;border:1px dashed rgba(143,179,255,.42);border-radius:24px;background:rgba(8,13,30,.55)}
+.demo-panel .demo-head h2{margin:4px 0 6px}.demo-panel .demo-head .sub{margin:0 0 10px}
+.demo-sub{font-size:15px;margin:14px 2px 8px}
+.demo-actions{margin:10px 0 14px}
+.timeline{list-style:none;padding:0;margin:8px 0 0}
+.timeline li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;row-gap:2px;padding:9px 0;border-bottom:1px solid #ffffff12}
+.timeline time{font-variant-numeric:tabular-nums;font-weight:600}
+.timeline small{font-size:12px;color:var(--muted);align-self:center}
+.timeline span{grid-column:2/4;overflow-wrap:anywhere}
+.tools>summary{display:flex;flex-direction:column;gap:2px;min-height:44px;margin:4px 0 12px;padding:13px 16px;border:1px solid;border-radius:18px;cursor:pointer;list-style:none}
+.tools>summary::-webkit-details-marker{display:none}.tools>summary span{font-weight:600}.tools>summary small{font-size:13px}
+.historycard .steps{margin-top:6px}
+.read-state{display:inline-block;margin:8px 0 2px;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:600;border:1px solid #ffffff22;color:var(--text);background:#ffffff0d}
+.read-state[data-state="alarm"]{color:#ffd1d8;background:#e5484d2e;border-color:#e5484d88}.read-state[data-state="sensor"],.read-state[data-state="server"]{color:#ffe3b0;background:#f5a5242a;border-color:#f5a52488}
+.read-state[data-state="contact"]{color:#c9f5df;background:#2fb57a26;border-color:#2fb57a88}.read-state[data-state="current"]{color:#d6e4ff}
+.trend-pick{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.trend-pick button{min-width:0;overflow-wrap:anywhere}
+@media(max-width:380px){.demo-panel{padding:14px 8px 4px;border-radius:20px}}
 </style></head>
-<body>${siteNav(NAV_WORKER,"phone")}<main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
-<section class="intro"><h1>Jeden alert.<br>Kto zareaguje?</h1><p>Przełączaj widoki na jednym telefonie albo otwórz je na różnych urządzeniach, na tym samym koncie.</p></section>
-<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur">Dyżur demo</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
-<section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
-<div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
-<div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
+<body id="top">${siteNav(NAV_WORKER,"phone")}<main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
+<section class="intro"><h1 id="introTitle">Moja glikemia</h1><p id="introText">Prototyp na danych fikcyjnych. Najpierw odczyt i stan alarmu; sterowanie pokazem jest niżej, w panelu pokazu.</p></section>
+<p class="role-line" id="roleLine"><span id="roleName">Telefon pacjenta</span><a class="lablink" href="#demoPanel">Panel pokazu</a></p>
+<section class="famphone" id="famPhone" aria-label="Telefon rodzica" aria-live="polite" hidden><div class="ftop"><span class="fbrand"><i></i>GlukoCare</span><span class="fpill" id="famPill">Rodzic</span></div>
+<p class="fwho" id="famWho"></p><p class="flost" id="famLost" hidden>Brak połączenia z serwerem: ostatni znany stan. To nie jest utrata danych z czujnika.</p>
+<div class="fcard"><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fsrc" id="famSrc"></p></div>
+<div class="fmsg" id="famMsg"><span id="famMsgText"></span><small id="famMsgNote"></small></div>
+<div class="fmsg" id="famReact"><small class="fhead">Kto reaguje</small><span id="famFam"></span><div class="facts" id="famActs"></div></div>
+<a class="fswitch" id="famSwitch" href="/?widok=opiekun" hidden>Działam też jako opiekun A: przejmuję kontakt →</a>
+<ol class="fsteps" id="famSteps" aria-label="Przebieg sprawy" hidden></ol>
+<p class="ffoot">Ten telefon nie wysyła SMS-ów ani powiadomień poza pokazem i nie podaje dawek. Kontakt nie jest potwierdzeniem pomocy.</p></section>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
@@ -1222,60 +1493,30 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <p class="notice" id="cohortMsg" role="status" hidden></p><a class="lablink" id="cohortDownload" hidden>Pobierz plik</a><pre class="export-out" id="cohortOut" hidden></pre>
 <h3>Dziennik dostępu</h3><ol class="audit" id="audit"></ol></section>
 <div class="cols"><div class="col">
-<section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
-<p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
-<p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
-<div class="preset-grid">
-<button id="goQuick">Szybka reakcja<small>A odbiera alert, przejmuje go i potwierdza kontakt.</small></button><button id="goDelivery">Alert nie dotarł<small>Błąd dostawy do A. Alert przejmuje B; spóźniony A tylko podgląda sprawę.</small></button>
-<button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button><button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
-<button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
-<button id="goDeskFail">Dyżur bez kontaktu<small>A, B i dyżur bez kontaktu. Sprawa zostaje otwarta; dyżur może przygotować zgłoszenie do ZRM (symulacja).</small></button>
-</div><button class="preset-variant" id="goUnknown">Sprawdź też brak potwierdzenia dostawy</button></section>
 
 
 
-<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p><p class="owner safety" id="safety" hidden></p></div>
+<section class="card alertcard" id="statusCard"><div aria-live="polite"><h2 id="headline">Łączenie z serwerem</h2><p class="sub" id="detail">Pobieranie stanu symulacji.</p><p class="owner" id="owner" hidden></p><p class="owner safety" id="safety" hidden></p><p class="owner seen" id="patientSeenInfo" data-state="info" hidden></p><p class="notice" id="recoverNote" hidden>Odczyt wrócił do zakresu, ale sprawa zostaje otwarta, dopóki ktoś nie potwierdzi kontaktu.</p></div>
 <ol class="pipeline" id="stages" aria-label="Etapy obiegu alertu" hidden></ol>
 <p class="scenario-tag" id="scenarioTag" hidden></p>
 <p class="notice" id="lateA" hidden>Spóźniony alert: sprawa jest już u opiekuna B. Nie możesz jej przejąć.</p>
-<p class="demo-timer" id="demoTimer" hidden></p><p class="network" id="network" role="status" hidden></p><div class="actions" id="actions"><button id="primary" hidden></button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="serverLoss" class="secondary" hidden>Symuluj brak serwera (8 s)</button><button id="failedContact" class="secondary" hidden>Nie udało się skontaktować</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button></div>
-<div id="showTimeline" hidden><h3>Oś zdarzeń</h3><ol class="timeline" id="timeline"></ol></div>
-<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
-<section class="card casecard" id="caseCard" aria-label="Przebieg sprawy" hidden><h2>Przebieg sprawy</h2><p class="sub">Każdy krok osobno: alert, przekazanie, przejęcie, próba kontaktu i wynik. Do omówienia pokazu albo zapisania jako PDF.</p>
-<div class="actions"><button id="caseShow" class="secondary">Pokaż przebieg sprawy</button><button id="casePrint" class="secondary" hidden>Drukuj albo zapisz jako PDF</button></div>
-<div id="caseOut" hidden><p class="owner" id="caseStatus"></p><p class="sub" id="caseMeta"></p><ol class="case-rows" id="caseRows"></ol><ul class="case-notes" id="caseNotes"></ul></div><p class="sub" id="caseMsg" role="alert" hidden></p></section>
-<section class="scanner" id="scanner" data-signal="idle" aria-label="Skaner sygnału demonstracyjnego">
-<div><span class="scanner-kicker">SYGNAŁ Z SYMULATORA</span><strong>Skaner CGM</strong><small id="signalText">Gotowy do symulacji</small></div>
-<svg class="radial-eq" viewBox="0 0 120 120" aria-hidden="true">
-<defs><radialGradient id="halo"><stop offset="0" stop-color="#7c3aed" stop-opacity=".45"/><stop offset=".58" stop-color="#5b21b6" stop-opacity=".25"/><stop offset="1" stop-color="#2e1065" stop-opacity="0"/></radialGradient></defs>
-<circle cx="60" cy="60" r="58" fill="url(#halo)"/><circle class="eq-grid" cx="60" cy="60" r="49"/><circle class="eq-grid" cx="60" cy="60" r="39"/>
-<g transform="rotate(0 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.68;--rate:720ms;--lag:-0ms"/></g><g transform="rotate(15 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.89;--rate:816ms;--lag:-131ms"/></g><g transform="rotate(30 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.99;--rate:912ms;--lag:-262ms"/></g><g transform="rotate(45 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.84;--rate:1008ms;--lag:-393ms"/></g><g transform="rotate(60 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.65;--rate:1104ms;--lag:-524ms"/></g><g transform="rotate(75 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.67;--rate:720ms;--lag:-655ms"/></g><g transform="rotate(90 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.35;--hi:0.88;--rate:816ms;--lag:-786ms"/></g><g transform="rotate(105 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.53;--hi:0.99;--rate:912ms;--lag:-917ms"/></g><g transform="rotate(120 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.35;--hi:0.86;--rate:1008ms;--lag:-1048ms"/></g><g transform="rotate(135 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.53;--hi:0.66;--rate:1104ms;--lag:-1179ms"/></g><g transform="rotate(150 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.36;--hi:0.66;--rate:720ms;--lag:-1310ms"/></g><g transform="rotate(165 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.52;--hi:0.86;--rate:816ms;--lag:-1441ms"/></g><g transform="rotate(180 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.36;--hi:0.99;--rate:912ms;--lag:-1572ms"/></g><g transform="rotate(195 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.51;--hi:0.87;--rate:1008ms;--lag:-1703ms"/></g><g transform="rotate(210 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.37;--hi:0.67;--rate:1104ms;--lag:-1834ms"/></g><g transform="rotate(225 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.50;--hi:0.66;--rate:720ms;--lag:-1965ms"/></g><g transform="rotate(240 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.38;--hi:0.85;--rate:816ms;--lag:-2096ms"/></g><g transform="rotate(255 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.49;--hi:0.99;--rate:912ms;--lag:-2227ms"/></g><g transform="rotate(270 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.39;--hi:0.89;--rate:1008ms;--lag:-2358ms"/></g><g transform="rotate(285 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.48;--hi:0.68;--rate:1104ms;--lag:-2489ms"/></g><g transform="rotate(300 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.40;--hi:0.65;--rate:720ms;--lag:-2620ms"/></g><g transform="rotate(315 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.47;--hi:0.83;--rate:816ms;--lag:-2751ms"/></g><g transform="rotate(330 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.41;--hi:0.99;--rate:912ms;--lag:-2882ms"/></g><g transform="rotate(345 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.46;--hi:0.90;--rate:1008ms;--lag:-3013ms"/></g>
-<rect class="eq-core" x="42" y="42" width="36" height="36" rx="13"/><path class="eq-wave" d="M47 61h6l4-7 5 13 4-6h7"/>
-</svg></section>
+<p class="demo-timer" id="demoTimer" hidden></p><p class="network" id="network" role="status" hidden></p><div class="actions" id="actions"><button id="primary" hidden></button><button id="failedContact" class="secondary" hidden>Nie udało się skontaktować</button></div>
+</section>
 </div><div class="col">
-<section class="card reading-card" id="readingCard" aria-label="Odczyt demonstracyjny" data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"></canvas><div class="row"><div><p class="label" id="readingLabel">Odczyt z symulatora</p><div class="value"><span id="value">—</span> <small>mg/dL</small></div></div><span class="pill" id="networkBadge">Łączenie…</span></div>
+<section class="card reading-card" id="readingCard" aria-label="Odczyt demonstracyjny" data-wave="idle"><canvas class="wave" id="wave" aria-hidden="true"></canvas><div class="row"><div><p class="label" id="readingLabel">Odczyt z symulatora</p><div class="value"><span id="value">—</span> <small>mg/dL</small> <span class="arrow" id="arrow" hidden></span></div><p class="level" id="level" hidden></p></div><span class="pill" id="networkBadge">Łączenie…</span></div><p class="read-state" id="readState" data-state="none" role="status">Brak odczytu</p>
 <svg id="trendChart" class="chart" viewBox="0 0 400 155" role="img" aria-label="Wykres fikcyjnych odczytów">
 <defs><clipPath id="reveal"><rect id="trendReveal" x="30" y="0" width="0" height="135"/></clipPath><linearGradient id="trendArea" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c084fc" stop-opacity=".34"/><stop offset="1" stop-color="#7c3aed" stop-opacity=".02"/></linearGradient></defs>
-<line x1="33" x2="390" y1="19" y2="19"/><line x1="33" x2="390" y1="64" y2="64"/><line x1="33" x2="390" y1="109" y2="109"/>
-<g class="axis"><text x="1" y="23">110</text><text x="8" y="68">85</text><text x="8" y="113">60</text><text x="34" y="145">0 s</text><text x="196" y="145">4 s</text><text x="360" y="145">8 s</text></g>
+<line x1="33" x2="390" y1="19" y2="19"/><line x1="33" x2="390" y1="64" y2="64"/><line x1="33" x2="390" y1="109" y2="109"/><line class="low-line" id="lowLine" x1="33" x2="390" y1="100" y2="100" visibility="hidden"/>
+<g class="axis"><text id="yTop" x="1" y="23">110</text><text id="yMid" x="8" y="68">85</text><text id="yLow" x="8" y="113">60</text><text x="34" y="145">0 s</text><text id="xMid" x="196" y="145">4 s</text><text id="xEnd" x="360" y="145">8 s</text></g>
 <g clip-path="url(#reveal)"><path id="trendFill" class="trend-fill"/><path id="history"/><g id="sampleMarkers"></g></g><circle id="point" r="4.3" visibility="hidden"/></svg>
 <p class="trend-meta"><span id="sampleInfo">Nowa próbka demo co 0,4 s</span><span>Kropki to próbki</span></p><p class="notice" id="sampleClock" hidden></p>
-<p class="metrics" id="metrics" aria-label="Podsumowanie odczytów demo" hidden></p>
-</section>
-<section class="card flow-card" id="flowGraph" data-flow="idle" aria-label="Schemat przepływu zdarzenia">
-<div class="row"><div><p class="label">PRZEPŁYW ZDARZENIA</p><h2>Od sensora do reakcji</h2></div></div>
-<svg class="flow-svg" viewBox="0 0 420 146" aria-hidden="true">
-<defs><radialGradient id="nodeGlow"><stop offset="0" stop-color="#c084fc" stop-opacity=".7"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient></defs>
-<path class="flow-line feed" d="M61 70H157"/><path class="flow-line out" d="M194 70C250 70 247 37 318 37M194 70c56 0 53 43 124 43"/><path class="flow-line reply" d="M323 118c-77 0-84-30-135-39"/>
-<path class="flow-move feed" pathLength="100" d="M61 70H157"/><path class="flow-move out" pathLength="100" d="M194 70C250 70 247 37 318 37"/><path class="flow-move out" pathLength="100" d="M194 70c56 0 53 43 124 43"/><path class="flow-move reply" pathLength="100" d="M323 118c-77 0-84-30-135-39"/>
-<g class="flow-node sensor-node" transform="translate(46 70)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-9 0h5l2-5 4 9 2-4h5"/><text x="0" y="35" text-anchor="middle">Sensor</text></g>
-<g class="flow-node server-node" transform="translate(175 70)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-7-7H7v5H-7zM-7 2H7v5H-7zM-4-4.5h.3M-4 4.5h.3"/><text x="0" y="35" text-anchor="middle">Serwer</text></g>
-<g class="flow-node patient-node" transform="translate(334 37)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-5-8H5V8H-5zM-1 5h2"/><text x="22" y="5">Pacjent</text></g>
-<g class="flow-node care-node" transform="translate(334 113)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-5-1l4 4 6-7"/><text x="22" y="5">Opiekun</text></g>
-</svg>
-<p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
+
 </section>
 </div></div>
+<section class="card linkcard" id="caseLink" aria-label="Ta sama sprawa na pulpitach" aria-live="polite" hidden><p class="label">DALSZE KROKI · TA SAMA SPRAWA NA PULPITACH</p><h2 id="linkStage">Dalsze kroki</h2><p class="sub" id="linkText"></p><p class="sub" id="linkVariant"></p></section>
+<section class="card historycard" id="historyCard" aria-label="Historia zdarzeń"><h2>Historia zdarzeń</h2><div id="showTimeline" hidden><ol class="timeline" id="timeline"></ol></div>
+<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
+<details class="tools" id="toolsBox"><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>
 <section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK</p><h2>Obliczenia przy cukrzycy</h2>
 <p class="sub">Wynik opisuje stan lub posiłek. Aplikacja nie podaje dawek insuliny ani leków.</p>
 <div class="calc-tabs" id="calcTabs" role="group" aria-label="Wybór kalkulatora"></div>
@@ -1292,6 +1533,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <h3>Przychodnie i poradnie</h3><ol class="zrm-list" id="zrmClinics"></ol>
 <p class="calc-src" id="zrmNote"></p>
 </section>
+</details>
 <section class="card chat" id="chatCard" aria-label="Wiadomości"><p class="label">WIADOMOŚCI · OSOBY FIKCYJNE</p><h2>Wiadomości</h2>
 <p class="chat-banner" id="chatBanner">Wiadomość to nie alarm. W nagłej sytuacji użyj alertu albo zadzwoń pod 112.</p>
 <div class="calc-tabs chat-tabs" id="chatTabs" role="group" aria-label="Wybór rozmowy"></div>
@@ -1300,6 +1542,65 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <ul class="chat-list" id="chatList" aria-live="polite"></ul>
 <div class="chat-compose" id="chatCompose" hidden><label class="sr" for="chatText">Treść wiadomości</label><textarea id="chatText" maxlength="500" rows="2" placeholder="Napisz wiadomość"></textarea><button class="primary" id="chatSend">Wyślij</button></div>
 <p class="sub" id="chatMsg" role="alert" hidden></p>
+</section>
+<section class="card" id="contactsCard" aria-labelledby="contactsTitle"><p class="label">KONTAKTY · OSOBY FIKCYJNE</p><h2 id="contactsTitle">Kontakty</h2>
+<ul class="contacts"><li><b>Opiekun A (rodzic)</b><span>pierwszy dostaje alarm i przejmuje kontakt</span></li><li><b>Opiekun B</b><span>dostaje alarm, gdy A nie zareaguje</span></li><li><b>Dyżur GlukoCare</b><span>gdy opiekunowie nie potwierdzą kontaktu</span></li><li><b>Poradnia diabetologiczna</b><span>pon.–pt. 8–15, po epizodzie</span></li></ul>
+<p class="sub">W zagrożeniu życia dzwoni się pod 112 od razu, bez czekania na eskalację. GlukoCare nie wzywa służb i nie dzwoni za nikogo.</p></section>
+<section class="card" id="settingsCard" aria-labelledby="settingsTitle"><p class="label">USTAWIENIA · PROTOTYP</p><h2 id="settingsTitle">Ustawienia</h2>
+<ul class="contacts"><li><b>Jednostka</b><span>mg/dL (stała w prototypie)</span></li><li><b>Powiadomienia</b><span>tylko na tej stronie: bez SMS-ów i push</span></li><li><b>Dane</b><span>wyłącznie fikcyjne, zapisane w tym pokazie</span></li></ul>
+<div class="actions"><a class="lablink" href="#toolsBox">Narzędzia: kalkulatory bez dawek</a><a class="lablink" href="#demoPanel">Panel pokazu</a></div></section>
+<section class="demo-panel" id="demoPanel" aria-label="Panel pokazu"><div class="demo-head"><p class="label">PANEL POKAZU · NIE JEST CZĘŚCIĄ APLIKACJI</p><button type="button" class="secondary demo-close" id="demoClose">Zamknij panel pokazu</button><h2>Sterowanie pokazem</h2><p class="sub">Tu przełączasz widoki i uruchamiasz scenariusze. W prawdziwej aplikacji tego nie ma: pacjent, rodzic i opiekunowie widzą tylko ekran powyżej.</p></div>
+<h3 class="demo-sub">Przełącz widok</h3>
+<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="parentTab" href="/?widok=rodzic">Rodzic</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur demo">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
+<section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
+<p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
+<p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
+<div class="preset-grid">
+<button id="goQuick">Szybka reakcja<small>A odbiera alert, przejmuje go i potwierdza kontakt.</small></button><button id="goDelivery">Alert nie dotarł<small>Błąd dostawy do A. Alert przejmuje B; spóźniony A tylko podgląda sprawę.</small></button>
+<button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button>
+<button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
+</div><details class="more" id="moreScenarios"><summary>Więcej scenariuszy (3)</summary><div class="preset-grid">
+<button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
+<button id="goDeskFail">Dyżur bez kontaktu<small>A, B i dyżur bez kontaktu. Sprawa zostaje otwarta; dyżur może przygotować zgłoszenie do ZRM (symulacja).</small></button>
+<button id="goUnknown">Brak potwierdzenia dostawy<small>Nie potwierdzono dostarczenia do A. Brak potwierdzenia to nie odbiór: alert idzie do B.</small></button>
+</div></details></section>
+<div class="actions demo-actions" id="demoActions"><button id="demoStart" hidden>Uruchom symulację</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="serverLoss" class="secondary" hidden>Symuluj brak serwera (8 s)</button></div>
+<section class="card pilot" id="pilotCard" aria-label="Twój czujnik: sterowanie symulacją" hidden><p class="label">TWÓJ CZUJNIK · SYMULACJA</p><h2>Jak zmienia się odczyt?</h2>
+<p class="sub" id="pilotNote">Dotknij kierunku: symulacja ruszy, a opiekunowie A, B i dyżur zobaczą te same liczby. W trakcie możesz zmienić kierunek.</p>
+<p class="level pilot-now" id="pilotNow" aria-live="polite" hidden></p>
+<div class="trend-pick" id="trendPick" role="group" aria-label="Kierunek fikcyjnego odczytu"><button class="secondary" id="trend-fall_fast" data-trend="fall_fast" aria-pressed="false"><b aria-hidden="true">↓↓</b>Spada szybko</button><button class="secondary" id="trend-fall_slow" data-trend="fall_slow" aria-pressed="false"><b aria-hidden="true">↘</b>Spada powoli</button><button class="secondary" id="trend-steady" data-trend="steady" aria-pressed="false"><b aria-hidden="true">→</b>Stabilnie</button><button class="secondary" id="trend-rise" data-trend="rise" aria-pressed="false"><b aria-hidden="true">↗</b>Rośnie</button></div>
+<div class="actions pilot-actions"><button id="patientSeen" hidden>Widzę alarm: potwierdzam na telefonie</button></div>
+<p class="pilot-foot">Tylko kierunek fikcyjnego odczytu. Żadnych porad co do jedzenia ani leków. Alarm do opiekunów powstaje przy niskim odczycie (3 próbki poniżej 70 mg/dL).</p><p class="network" id="pilotMsg" role="status" hidden></p></section>
+<section class="card casecard" id="caseCard" aria-label="Przebieg sprawy" hidden><h2>Przebieg sprawy</h2><p class="sub">Każdy krok osobno: alert, przekazanie, przejęcie, próba kontaktu i wynik. Do omówienia pokazu albo zapisania jako PDF.</p>
+<div class="actions"><button id="caseShow" class="secondary">Pokaż przebieg sprawy</button><button id="casePrint" class="secondary" hidden>Drukuj albo zapisz jako PDF</button></div>
+<div id="caseOut" hidden><p class="owner" id="caseStatus"></p><p class="sub" id="caseMeta"></p><ol class="case-rows" id="caseRows"></ol><ul class="case-notes" id="caseNotes"></ul></div><p class="sub" id="caseMsg" role="alert" hidden></p></section>
+<section class="card metrics-card" id="metricsCard" aria-label="Statystyki odczytów demo" hidden><h2>Statystyki odczytów demo</h2><p class="metrics" id="metrics" aria-label="Podsumowanie odczytów demo" hidden></p></section>
+<section class="card flow-card" id="flowGraph" data-flow="idle" aria-label="Schemat przepływu zdarzenia">
+<div class="row"><div><p class="label">PRZEPŁYW ZDARZENIA</p><h2>Od sensora do reakcji</h2></div></div>
+<svg class="flow-svg" viewBox="0 0 420 146" aria-hidden="true">
+<defs><radialGradient id="nodeGlow"><stop offset="0" stop-color="#c084fc" stop-opacity=".7"/><stop offset="1" stop-color="#7c3aed" stop-opacity="0"/></radialGradient></defs>
+<path class="flow-line feed" d="M61 70H157"/><path class="flow-line out" d="M194 70C250 70 247 37 318 37M194 70c56 0 53 43 124 43"/><path class="flow-line reply" d="M323 118c-77 0-84-30-135-39"/>
+<path class="flow-move feed" pathLength="100" d="M61 70H157"/><path class="flow-move out" pathLength="100" d="M194 70C250 70 247 37 318 37"/><path class="flow-move out" pathLength="100" d="M194 70c56 0 53 43 124 43"/><path class="flow-move reply" pathLength="100" d="M323 118c-77 0-84-30-135-39"/>
+<g class="flow-node sensor-node" transform="translate(46 70)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-9 0h5l2-5 4 9 2-4h5"/><text x="0" y="35" text-anchor="middle">Sensor</text></g>
+<g class="flow-node server-node" transform="translate(175 70)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-7-7H7v5H-7zM-7 2H7v5H-7zM-4-4.5h.3M-4 4.5h.3"/><text x="0" y="35" text-anchor="middle">Serwer</text></g>
+<g class="flow-node patient-node" transform="translate(334 37)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-5-8H5V8H-5zM-1 5h2"/><text x="22" y="5">Pacjent</text></g>
+<g class="flow-node care-node" transform="translate(334 113)"><circle class="node-glow" r="31"/><circle class="node-body" r="15"/><path class="node-icon" d="M-5-1l4 4 6-7"/><text x="22" y="5">Opiekun</text></g>
+</svg>
+<p class="sub" id="flowText">Uruchom symulację, aby zobaczyć przepływ.</p>
+</section>
+<section class="scanner" id="scanner" data-signal="idle" aria-label="Skaner sygnału demonstracyjnego">
+<div><span class="scanner-kicker">SYGNAŁ Z SYMULATORA</span><strong>Skaner CGM</strong><small id="signalText">Gotowy do symulacji</small></div>
+<svg class="radial-eq" viewBox="0 0 120 120" aria-hidden="true">
+<defs><radialGradient id="halo"><stop offset="0" stop-color="#7c3aed" stop-opacity=".45"/><stop offset=".58" stop-color="#5b21b6" stop-opacity=".25"/><stop offset="1" stop-color="#2e1065" stop-opacity="0"/></radialGradient></defs>
+<circle cx="60" cy="60" r="58" fill="url(#halo)"/><circle class="eq-grid" cx="60" cy="60" r="49"/><circle class="eq-grid" cx="60" cy="60" r="39"/>
+<g transform="rotate(0 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.68;--rate:720ms;--lag:-0ms"/></g><g transform="rotate(15 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.89;--rate:816ms;--lag:-131ms"/></g><g transform="rotate(30 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.99;--rate:912ms;--lag:-262ms"/></g><g transform="rotate(45 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.84;--rate:1008ms;--lag:-393ms"/></g><g transform="rotate(60 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.34;--hi:0.65;--rate:1104ms;--lag:-524ms"/></g><g transform="rotate(75 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.54;--hi:0.67;--rate:720ms;--lag:-655ms"/></g><g transform="rotate(90 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.35;--hi:0.88;--rate:816ms;--lag:-786ms"/></g><g transform="rotate(105 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.53;--hi:0.99;--rate:912ms;--lag:-917ms"/></g><g transform="rotate(120 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.35;--hi:0.86;--rate:1008ms;--lag:-1048ms"/></g><g transform="rotate(135 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.53;--hi:0.66;--rate:1104ms;--lag:-1179ms"/></g><g transform="rotate(150 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.36;--hi:0.66;--rate:720ms;--lag:-1310ms"/></g><g transform="rotate(165 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.52;--hi:0.86;--rate:816ms;--lag:-1441ms"/></g><g transform="rotate(180 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.36;--hi:0.99;--rate:912ms;--lag:-1572ms"/></g><g transform="rotate(195 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.51;--hi:0.87;--rate:1008ms;--lag:-1703ms"/></g><g transform="rotate(210 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.37;--hi:0.67;--rate:1104ms;--lag:-1834ms"/></g><g transform="rotate(225 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.50;--hi:0.66;--rate:720ms;--lag:-1965ms"/></g><g transform="rotate(240 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.38;--hi:0.85;--rate:816ms;--lag:-2096ms"/></g><g transform="rotate(255 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.49;--hi:0.99;--rate:912ms;--lag:-2227ms"/></g><g transform="rotate(270 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.39;--hi:0.89;--rate:1008ms;--lag:-2358ms"/></g><g transform="rotate(285 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.48;--hi:0.68;--rate:1104ms;--lag:-2489ms"/></g><g transform="rotate(300 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.40;--hi:0.65;--rate:720ms;--lag:-2620ms"/></g><g transform="rotate(315 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.47;--hi:0.83;--rate:816ms;--lag:-2751ms"/></g><g transform="rotate(330 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.41;--hi:0.99;--rate:912ms;--lag:-2882ms"/></g><g transform="rotate(345 60 60)"><line class="radial-bar" x1="60" y1="31" x2="60" y2="15" style="--lo:0.46;--hi:0.90;--rate:1008ms;--lag:-3013ms"/></g>
+<rect class="eq-core" x="42" y="42" width="36" height="36" rx="13"/><path class="eq-wave" d="M47 61h6l4-7 5 13 4-6h7"/>
+</svg></section>
+<section class="card roomcard" id="roomCard" aria-label="Pokój pokazu" hidden><h2>Pokój pokazu</h2><p class="sub" id="roomNote">Każde konto ma własną symulację. Pokój pozwala kilku kontom oglądać jedną.</p><p class="owner" id="roomCodeShow" data-state="closed" hidden></p>
+<details class="more" id="roomMore"><summary>Pokaz na kilku telefonach: dołącz albo utwórz pokój</summary>
+<div class="room-join" id="roomJoinBox"><label for="roomCodeInput">Kod pokoju</label><input id="roomCodeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="ABCD-2345"><button id="roomJoin" class="secondary">Dołącz</button></div>
+<div class="actions"><button id="roomCreate" class="secondary">Utwórz pokój</button></div></details>
+<div class="actions"><button id="roomLeave" class="secondary" hidden>Opuść pokój</button></div><p class="sub" id="roomMsg" role="alert" hidden></p></section>
 </section>
 <section class="card ev" id="evCard" aria-label="Na czym to się opiera"><details id="evDetails"><summary>Na czym to się opiera: źródła progów i wzorów</summary>
 <p class="sub" id="evNote"></p><ul class="ev-list" id="evList"></ul></details></section>
