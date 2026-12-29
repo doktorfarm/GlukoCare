@@ -4,6 +4,7 @@
 //  - the reading's state line follows the case: an open alarm, contact confirmed (never told as help), no new sensor
 //    data, and a lost server on one device (told as a lost server, not as lost sensor data);
 //  - the timeline shows the clock time, who and what as separate pieces;
+//  - the menu's places on the phone scroll without changing the address (#hash is the view on Pages);
 //  - the mock-up page on a phone draws no device frame and no scale(); on a laptop the frames stay;
 //  - no script errors.
 // Usage: node tests/ux-audit-browser.mjs   (Chromium; BROWSERS=chromium,webkit for both). Fictional data only.
@@ -60,6 +61,14 @@ try{
       await a.click('#serverLoss');await until(async()=>await state(a)==='server',12000,'server state');
       assert.match(await a.textContent('#readState'),/Brak połączenia z serwerem/);
       assert.notEqual(await state(pt),'server','the patient phone keeps its server');
+      // The menu's own places scroll without changing the address (on Pages the #hash names the view).
+      const m=watch(await ctx.newPage(),name+' menu');await m.goto(origin+'/?widok=opiekun');await m.waitForSelector('#headline');
+      await m.click('#navMore summary');await m.click('#navOwnHistory');await m.waitForTimeout(400);
+      assert.equal(await m.evaluate(()=>location.hash),'','no #hash from the menu');
+      assert.equal(await m.textContent('#introTitle'),'Zgłoszenie','still the carer view');
+      assert.equal(await m.evaluate(()=>document.getElementById('navMore').open),false,'the menu closes');
+      await m.click('#navMore summary');await m.click('#navOwnTools');await m.waitForTimeout(300);
+      assert.equal(await m.evaluate(()=>document.getElementById('toolsBox').open),true,'"Narzędzia" opens the tools');
       await ctx.close();
       console.log('PASS: UX audit in '+name+': no sideways scroll at 320–1440 px, app part first, reading states, readable timeline, flat mock-up on a phone');
     }finally{await browser.close();}}
