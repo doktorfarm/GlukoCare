@@ -9,7 +9,7 @@ import vm from 'node:vm';
 import worker from '../worker/index.js';
 import {EVIDENCE} from '../lib/evidence.mjs';
 import {CGM_TARGETS,DKA,EbmError,classifyDka,classifyHypo,cgmRecommendations,triageSignals,episodeRecommendations,zrmCriteria,sorCriteria} from '../lib/ebm.mjs';
-import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
+import {DEMO_FINDINGS,LoopError,newCase,act,settle,msgStatus,taskStatus,currentTasks,progress,nextSteps,PATIENTS,DEMO_LABS,FOLLOW_UP,sensorState,sensorReadings,glucoseKind,SENSOR_TRACES} from '../lib/care-loop.mjs';
 import {DEFINITIONS} from '../lib/cgm-metrics.mjs';
 import {DISTRICT} from '../lib/district.mjs';
 import {TWO_SYSTEMS_PAGE,LOOP_SCRIPT_MARK} from '../lib/two-systems.mjs';
@@ -96,6 +96,7 @@ assert.throws(()=>step('K','accept',T+7000+D),/Najpierw odczytaj/,'delivered is 
 step('K','read',T+7000+D);assert.equal(k.owner,'E','read is not taken over');
 const beforeAccept=k.version;
 step('K','accept',T+9000);assert.equal(k.owner,'K','only the explicit acceptance moves the lead back');
+assert.ok(k.log.at(-1).what.endsWith(FOLLOW_UP.hypo),'taking over plans the follow-up visit in the diabetes clinic, not in primary care');
 // A late request made on the version before the acceptance cannot move the lead or change anything.
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'resend',version:beforeAccept},assess),e=>e.status===409);
 assert.throws(()=>act(k,clk(T+9500),{who:'E',step:'arrive',version:beforeAccept},assess),e=>e.status===409);
@@ -137,7 +138,7 @@ assert.throws(()=>step('K','close',T+11100),/nadzoru/,'no closing before the net
 // 3b. The care network: tasks after the hand-back, kept apart like messages; overdue goes to the supervisor, who moves
 // it on; a late answer from the withdrawn participant is refused; the volunteer gets nothing clinical.
 const W7=7000,nclk=t=>({now:t,delivery:D,timeout:TO,taskWindow:W7,...SENS});
-const POINTS=[{id:'poz-klonowa',name:'Przychodnia Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'Przychodnia Brzozowa',openNow:true}];
+const POINTS=[{id:'poz-klonowa',name:'POZ Klonowa',openNow:true},{id:'nocna',name:'Nocna i świąteczna opieka',openNow:false},{id:'poz-brzozowa',name:'POZ Brzozowa',openNow:true}];
 const nstep=(who,stepName,t,extra={})=>{k=act(k,nclk(t),{who,step:stepName,version:k.version,points:POINTS,...extra},assess,undefined,checkF);return k;};
 assert.throws(()=>nstep('E','dispatch',T+12000),e=>e.status===403);
 nstep('K','dispatch',T+12000);
@@ -321,7 +322,8 @@ r=await call('/api/loop',{view:'K',who:'inne-konto'});assert.equal(r.j.case,null
   assert.ok(ks.readings.every(r=>['hypo2','hypo1','range','hyper1','hyper2'].includes(r.kind)),'each reading carries its ATTD band from the server');
   if(ks.detected)assert.equal(ks.readings.find(r=>r.at===ks.detected.at).kind,'hypo2','the detected reading is the level-2 low');else assert.ok(ks.readings.every(r=>r.kind!=='hypo2'),'no level-2 low before detection');
   const ch=(await call('/api/loop',{view:'C',who})).j;assert.equal(ch.network,null);
-  assert.deepEqual(Object.keys(ch.case).sort(),['id','open','patient','reading','scenario','stage','stageText','version'],'the child sees only its own state');
+  // familyText and stayed (the parent's phone on /makieta) are words and a flag about the same steps, no more data.
+  assert.deepEqual(Object.keys(ch.case).sort(),['familyText','id','open','patient','reading','scenario','stage','stageText','stayed','version'],'the child sees only its own state');
   assert.deepEqual(Object.keys(ch.case.patient),['name']);assert.ok(['watch','onway'].includes(ch.case.stage));assert.match(ch.case.stageText,/poradni|Karetka/);
   for(const v of ['M','C']){
     assert.equal((await call('/api/loop/step',{view:v,who,body:{step:'arrive',version:ev,role:v}})).status,403,v+' cannot change the case');
