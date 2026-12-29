@@ -30,6 +30,10 @@ assert.equal((sec.match(/<button type="button" aria-label="Slajd \d"/g)||[]).len
 assert.match(sec,/Dane fikcyjne/);assert.match(sec,/nie zrzut z telefonu/,'says it is a mock-up');
 assert.match(sec,/Kontakt nie jest dowodem pomocy/);assert.match(sec,/niczego nie musi potwierdzać/,'the child confirms nothing');
 assert.doesNotMatch(sec,/App Store|TestFlight|pobierz/i,'no promise of a released app');
+assert.equal((sec.match(/class="sHelp" role="tabpanel"/g)||[]).length,4,'instructions for each tab');
+assert.match(sec,/nie klikaj „Przejmij alert”/,'the old demo hint lives in the show panel instructions');
+assert.match(sec,/niczego nie musi potwierdzać/);assert.match(sec,/nie oznacza utraty danych z czujnika/,'server loss is not sensor loss');
+assert.doesNotMatch(sec,/kalkulator|dawk[ai] (insuliny|glukagonu)/i,'no tools the app does not have, no doses');
 
 // 2. The worker: named pictures only, after sign-in.
 const asked=[];
@@ -73,6 +77,10 @@ try{
           const tab=()=>page.evaluate(()=>[...document.querySelectorAll('#appTabs button')].findIndex(b=>b.getAttribute('aria-selected')==='true'));
           assert.equal(await tab(),1,'slide 2 is in the child part');
           await page.click('#appTabs button:nth-child(3)');await settle(3);assert.equal(await tab(),2,'Rodzic opens the parent part');
+          // Instructions per tab (2026-12-29 owner: "sam napisz instrukcje … te jakie były w menu"): only the tab's own panel shows.
+          const help=()=>page.evaluate(()=>[...document.querySelectorAll('.sHelp')].map(h=>!h.hidden));
+          assert.deepEqual(await help(),[false,false,true,false],'the parent instructions show with the parent tab');
+          assert.match(await page.textContent('#appHelp2'),/Przejęcie to jeszcze nie kontakt, a kontakt nie jest dowodem pomocy/);
           await page.click('#appTabs button:nth-child(4)');await settle(8);assert.equal(await tab(),3);
           // "Pokaż, jak działa": from the first screen, then on by itself; a second press stops it.
           await page.click('#appPlay');await settle(0);assert.equal(await page.getAttribute('#appPlay','aria-pressed'),'true');
