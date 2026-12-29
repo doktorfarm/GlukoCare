@@ -18,9 +18,15 @@ el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"research
 // Every view sees the alert, the case and the reading first; the calculators and the help nearby stay folded until
 // opened (2026-12-22: fewer options at once). Only the desk opens them, because it prepares the ZRM hand-over there.
 const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox"));
-// The menu's "Narzędzia" lands on the folded tools: open them when the address points there.
-const openTools=()=>{if(tools&&location.hash==="#toolsBox")tools.open=true;};
-if(typeof addEventListener==="function")addEventListener("hashchange",openTools);openTools();
+// Links to places on this page (the menu's "Ten telefon", "Panel pokazu") scroll there without touching the address:
+// on GitHub Pages the address's #hash names the view, so a #historyCard there would reload the page as the patient.
+// "Narzędzia" also opens the folded tools.
+if(typeof document.addEventListener==="function")document.addEventListener("click",e=>{
+ const a=/** @type {any} */ (e.target)?.closest?.('a[href^="#"]');if(!a)return;
+ const id=a.getAttribute("href").slice(1),target=id==="top"?document.body:el(id);if(!target)return;
+ e.preventDefault();if(id==="toolsBox"&&tools)tools.open=true;
+ const menu=/** @type {any} */ (document.getElementById("navMore"));if(menu)menu.open=false;
+ target.scrollIntoView({behavior:reduced?.matches?"auto":"smooth",block:"start"});});
 if(role==="D"&&tools)tools.open=true;
 // The demo room, the scenarios, the simulator controls and the role switch live in the demo panel below the app
 // (2026-12-29 UX audit: the phone shows what the person would see; the show's tools sit apart). Each view names itself
