@@ -11,10 +11,13 @@ const view=new URL(location.href).searchParams.get("widok");
 // Inside the presenter page /razem each view sits in a frame with ?osadzony=1; the page then drops its own header, tabs
 // and the cards that do not belong to the alert flow (CSS on html[data-embedded]). Nothing else changes.
 if(new URL(location.href).searchParams.get("osadzony")==="1")document.documentElement.dataset.embedded="true";
-const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
+// The parent who watches (2026-12-29, second UX audit point 5) is apart from the carer who acts: the same case and the
+// same carer A account on the server, but this phone only shows it; the same person can switch to act as carer A.
+const observer=view==="rodzic";
+const role=view==="opiekun"||observer?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
-el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
+el(observer?"parentTab":role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
 // Every view sees the alert, the case and the reading first; the calculators and the help nearby stay folded until
 // opened (2026-12-22: fewer options at once). Only the desk opens them, because it prepares the ZRM hand-over there.
 const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox"));
@@ -37,7 +40,19 @@ const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
  B:["Zgłoszenie","Alarm trafia do Ciebie, gdy opiekun A nie zareaguje.","Telefon opiekuna B (zastępczy)"],
  D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
  R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
-{const [t,x,n]=ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
+if(document.documentElement?.dataset)document.documentElement.dataset.role=observer?"O":role??"P";
+{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
+// The demo panel is a mode of its own, opened on request (second UX audit point 7): the phone shows only the app until
+// the person asks for the panel ("Panel pokazu"); the choice is kept in this browser. Inside /razem and the mock-up the
+// frames keep their own small part of it.
+const DEMO_KEY="glukocare-demo";
+/** @param {boolean} on */
+function demoMode(on){const de=document.documentElement;if(!de?.dataset)return;if(on)de.dataset.demo="1";else delete de.dataset.demo;
+ try{if(on)localStorage.setItem(DEMO_KEY,"1");else localStorage.removeItem(DEMO_KEY);}catch{/* private mode: only this page */}}
+{let on=false;try{on=localStorage.getItem(DEMO_KEY)==="1";}catch{/* none */}
+ if(on||location.hash==="#demoPanel"||new URL(location.href).searchParams.get("pokaz")==="1")demoMode(true);}
+for(const a of document.querySelectorAll?.('a[href="#demoPanel"]')??[])a.addEventListener("click",(/** @type {Event} */ e)=>{e.preventDefault();demoMode(true);el("demoPanel")?.scrollIntoView?.({block:"start"});document.getElementById("navMore")?.removeAttribute("open");});
+el("demoClose")?.addEventListener?.("click",()=>{demoMode(false);scrollTo?.(0,0);});
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
@@ -110,12 +125,14 @@ function controls(){
  for(const [id,[mode]] of Object.entries(presets)){el(id).disabled=busy||!online;const on=String(model?.scenario===mode);if(typeof el(id).setAttribute==="function"&&el(id).getAttribute?.("aria-pressed")!==on)el(id).setAttribute("aria-pressed",on);}
  const loopOpen=Boolean(model?.safety&&model.safety.closedAt==null);
  const action=playing?null:loopOpen&&["A","B","D"].includes(/** @type {string} */ (role))&&!(role==="D"&&model?.deskPhase==="no_result"&&model?.deskAttempt!=null)?"safety-confirm":role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
- const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
+ // The patient's main screen has no "start" (second UX audit point 2): the simulation starts in the demo panel.
+ const ds=el("demoStart");if(ds){ds.hidden=carer||!(p==="idle"||p==null)||playing;ds.disabled=busy||!online;}
+ const b=el("primary"); b.hidden=!action||(action==="start"&&!carer);if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
  const timer=el("demoTimer");
  const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft??(loopOpen?model?.safety?.nextSeconds:null);
  timer.hidden=!online||seconds==null;
  if(!timer.hidden)timer.textContent=(model?.deskSeconds==null&&model?.familySeconds==null&&model?.secondsLeft==null?"Następna runda pętli bezpieczeństwa za ":model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":/** @type {LiveState} */ (model).target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
- el("testHint").hidden=carer||p!=="idle";
+ el("testHint").hidden=true;
  const failed=el("failedContact");failed.hidden=action!=="contact"&&action!=="desk-confirm";
  const lose=el("sensorLoss");lose.hidden=carer||playing||p!=="monitoring"||model?.sensorLost!=null;lose.disabled=busy||!online;
  const cut=el("serverLoss");cut.hidden=!outage()&&(!online||!p||p==="idle");cut.disabled=busy&&!outage();
@@ -125,9 +142,56 @@ function controls(){
 }
 // The patient's own controls (lib/patient-trend.mjs): which way the fictional reading goes, and "Widzę alarm".
 // At idle a trend starts the manual run with it; during a manual run it changes the reading from the next sample on.
+// One case for every screen (2026-12-29, stage 3): a run linked to the dashboards' case shows that case's next step in
+// this phone's words; its reading comes from the case's sensor, so the patient's trend controls step aside.
+const LINK_STAGES=/** @type {Record<string, string>} */ ({watch:"Czujnik działa",onway:"Alarm z czujnika",scene:"Ratownicy na miejscu",transport:"Karetka jedzie na SOR",hospital:"Na SOR",home:"W domu",closed:"Sprawa zamknięta"});
+/** @param {LiveState} v */
+function linkCard(v){
+ const card=el("caseLink");if(!card)return;
+ card.hidden=!v.linked;if(!v.linked)return;
+ el("linkStage").textContent=LINK_STAGES[v.linked.stage]??"Dalsze kroki";
+ el("linkText").textContent=v.linked.text;
+ el("linkVariant").textContent="Ta sama sprawa co na pulpitach poradni, SOR i ZRM: "+v.linked.variant.toLowerCase()+"."+(v.linked.open?" Sprawa otwarta.":"");
+}
+// One parent's phone (2026-12-29, owner: "na makiecie jest inny telefon rodzica… sam wygląd"): the carers' phones (A, B)
+// show the case the way the mock-up's parent phone did: reading, what is happening, who reacts with the buttons, and the
+// steps of the case. The mock-up now shows this very page in its frame, so there is one look. Read-only for the case;
+// the buttons are the alert's own (take over, contact, no contact), and contact is never told as help.
+const FAM_STEPS=/** @type {Record<string, [string, string][]>} */ ({hypo:[["onway","Alarm z czujnika"],["scene","Ratownicy na miejscu"],["transport","Karetka jedzie na SOR"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]],
+ dka:[["onway","Bardzo wysoka glikemia"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]]});
+const FAM_TONE=/** @type {Record<string, string>} */ ({watch:"",onway:"bad",scene:"warn",transport:"warn",hospital:"info",home:"ok",closed:"ok"});
+const famRole=role==="A"||role==="B";
+if(famRole){const de=document.documentElement;if(de?.dataset)de.dataset.fam="1";const slot=el("famActs");if(typeof slot?.append==="function")slot.append(el("demoTimer"),el("actions"));}
+/** @param {string} id @param {string} text */
+const famText=(id,text)=>{const n=el(id);if(n&&n.textContent!==text)n.textContent=text;};
+/** @param {LiveState|null} v */
+function famPhone(v){
+ const box=el("famPhone");if(!box)return;box.hidden=!famRole;if(!famRole)return;
+ const k=v?.linked??null,r=k?.reading??null,vals=v?.samples??[],idle=!k&&(!v?.phase||v.phase==="idle");
+ famText("famPill",observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
+ el("famActs").hidden=observer;const sw=el("famSwitch");if(sw)sw.hidden=!observer;
+ famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):idle?"Twoje dziecko (dane fikcyjne)":"Test zasad alarmu (dane fikcyjne)");
+ el("famLost").hidden=online;
+ const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
+ famText("famMg",mg!=null?String(mg):"–");
+ el("famGlu").dataset.old=String(!online||mg==null||!!v?.sensorStale||past||onSite);
+ const lv=v?.level,kindText=r?.kindText??lv?.text??"";famText("famKind",kindText);
+ el("famKind").dataset.k=r?.kind?(/2/.test(r.kind)?"bad":r.kind==="range"?"ok":"warn"):lv?(lv.key==="in_range"?"ok":/very|urgent|severe/.test(lv.key)?"bad":"warn"):"";
+ famText("famSrc",!online?"ostatni odczyt z serwera, może być nieaktualny":mg==null?"brak odczytu z czujnika":past?"ostatni odczyt z czasu epizodu":onSite?"odczyt z czasu alarmu; teraz glikemię mierzą "+(k?.stage==="hospital"?"lekarze SOR":"ratownicy"):v?.sensorStale?"stary odczyt: brak nowych danych z czujnika":"z czujnika, świeży odczyt");
+ const msg=el("famMsg");
+ famText("famMsgText",k?k.text:idle?"Brak sprawy. Gdy czujnik wykryje zagrożenie, zobaczysz tu, co się dzieje i kto się nim zajmuje.":el("headline").textContent+". "+el("detail").textContent);
+ famText("famMsgNote",k&&k.open&&k.stage!=="watch"?"Sprawa otwarta, dopóki poradnia nie potwierdzi wyniku.":"");
+ msg.dataset.tone=k?FAM_TONE[k.stage]??"":v?.family?.tone??"";
+ famText("famFam",v?.family?.text??"Brak alarmu.");el("famReact").dataset.tone=v?.family?.tone??"";
+ const list=k?FAM_STEPS[k.scenario==="dka"?"dka":"hypo"]:null,ol=el("famSteps");ol.hidden=!list;
+ if(list&&k){let at=-1;list.forEach((s,i)=>{if(s[0]===k.stage)at=i;});if(k.stage==="watch")at=-1;
+  const key=list.map(s=>s[0]).join()+":"+k.stage+":"+k.stayed;
+  if(ol.dataset.key!==key){ol.dataset.key=key;ol.replaceChildren(...list.map((s,i)=>{const li=document.createElement("li"),skip=k.stayed&&(s[0]==="transport"||s[0]==="hospital");
+   li.dataset.s=skip?"skip":i<at||(i===at&&k.stage==="closed")?"done":i===at?"now":"todo";li.append(document.createElement("i"),skip?s[1]+" (nie było potrzeby)":s[1]);return li;}));}}
+}
 /** @param {string|undefined} p @param {boolean} playing */
 function pilot(p,playing){
- const card=el("pilotCard");card.hidden=carer;if(carer)return;
+ const card=el("pilotCard");card.hidden=carer||!!model?.linked;if(carer||model?.linked)return;
  const canStart=p==="idle"||p==null,canSteer=!playing&&!!model?.steerable;
  for(const [key] of TREND_KEYS){
   const btn=el("trend-"+key);btn.disabled=busy||!online||!(canStart||canSteer);
@@ -250,6 +314,9 @@ function stages(v){
 /** @param {LiveState} v */
 function render(v){
  model=v;
+ // No "Gotowi do testu" card on the patient's own screen at rest (second UX audit point 2): the reading comes first.
+ el("statusCard").hidden=!carer&&(!v.phase||v.phase==="idle");
+ linkCard(v);
  const variant=v.scenario||"";
  const steady=v.phase==="monitoring"&&!variant&&v.alertAt==null&&v.trend!=null&&v.level?v.level.key:"";
  const copyKey=[v.phase,v.acceptedBy,v.failedA,v.timedA,v.deliveryA,v.deskPhase,v.deskLate,v.deskAttempt,v.sensorLost,v.safetyConfirmed,variant,steady].join(":");
@@ -345,7 +412,7 @@ function render(v){
  el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
  setWave(waveState(v,online));
- plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();
+ plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();famPhone(v);
 }
 // Decorative wave behind the reading card. Its colour and motion come only from the real state:
 // open alert, someone owns it, flow closed, sensor data stale, server unreachable. It never implies an outcome.
@@ -417,7 +484,7 @@ function readingLabels(v){
 function network(ok){
  online=ok;setWave(waveState(model,ok));el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
  if(!ok)el("network").textContent=(outage()?"Symulowany brak serwera na tym urządzeniu (demo). Serwer i pozostałe widoki działają dalej. ":"")+"Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
- readingLabels(model);controls();
+ readingLabels(model);controls();famPhone(model);
 }
 /** Starts the demo outage on this device, or ends it early; either way the next poll asks the server at once. */
 function toggleServerLoss(){
@@ -446,6 +513,7 @@ async function sync(action,scenario,trend){
  finally{if(action){busy=false;controls();}else{polling=false;}}
 }
 el("primary").onclick=()=>sync(el("primary").dataset.action);
+if(el("demoStart"))el("demoStart").onclick=()=>sync("start");
 el("restart").onclick=()=>sync("start",undefined,model?.scenario?undefined:model?.trend??undefined);
 for(const [key] of TREND_KEYS)el("trend-"+key).onclick=()=>{
  pilotMessage("");

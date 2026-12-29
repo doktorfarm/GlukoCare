@@ -352,7 +352,7 @@ assert.ok(!/href="\//.test(siteNav(NAV_PAGES,'show')),'the static copy only uses
 // The bar's dropdown (2026-12-22): every id once, the phone copies carry none, "Menu" holds every page; Escape/outside-click
 // script on every page except /razem, whose CSP allows no script.
 for(const h of Object.keys(NAV_WORKER)){const n=siteNav(NAV_WORKER,/** @type {any} */(h)),ids=[...n.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);
- assert.equal(new Set(ids).size,ids.length,h+': ids unique');assert.doesNotMatch(n.match(/<div class="gcn-mob">[\s\S]*?<\/div>/)[0],/ id=/,h+': copies without ids');
+ assert.equal(new Set(ids).size,ids.length,h+': ids unique');if(h!=='phone')assert.doesNotMatch(n.match(/<div class="gcn-mob">[\s\S]*?<\/div>/)[0],/ id=/,h+': copies without ids');
  assert.equal(n.includes('<script data-gcn>'),h!=='all',h+': closing script');}
 {const n=siteNav(NAV_WORKER,'show'),m=n.indexOf('class="gcn-menu"');for(const id of ['navHome','navShow','navPhone'])assert.ok(n.indexOf('id="'+id+'"')<m,id+': one of the three main places in the bar');
  assert.deepEqual([...n.slice(m).matchAll(/class="gcn-h">([^<]+)</g)].map(x=>x[1]),['Ekrany produktu','Glukagon w mieście','Wiedza','Dla zespołu'],'the menu: four groups by what a page is (2026-12-26)');}

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/index.js';
 const sqlite=new DatabaseSync(':memory:');
-for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql','0011_safety.sql','0012_patient.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
+for(const file of ['0000_demo.sql','0001_demo_actor.sql','0002_failed_contact.sql','0003_demo_scenario.sql','0004_demo_desk.sql','0005_demo_sensor.sql','0006_research.sql','0007_chat.sql','0008_zrm.sql','0009_room.sql','0010_loop.sql','0011_safety.sql','0012_patient.sql','0013_demo_loop.sql']) sqlite.exec(readFileSync(new URL('../drizzle/'+file,import.meta.url),'utf8'));
 const env={DB:{prepare(q){return {bind(...args){const s=sqlite.prepare(q);return {first:async()=>s.get(...args)??null,run:async()=>({meta:s.run(...args)})};}};}}};
 const original=Date.now;
 let now=Date.now();
@@ -1131,7 +1131,9 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.equal((await call('/razem',{method:'POST',body:{}})).status,405);
  const html=(await call('/')).payload;
  // The shared top bar (lib/site-nav.mjs) leads to /razem from the "Więcej" menu; nothing else on the page lists pages.
- assert.match(html,/<a id="navAll" href="\/razem"><b>Tryb prezentera<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
+ // The family app's menu (2026-12-29, second UX audit) holds only the phone's places and one way back to the site;
+ // the presenter page is listed in the menu of the site's other pages.
+ assert.doesNotMatch(html,/id="navAll"/);assert.match((await call('/makieta')).payload,/<a id="navAll" href="\/razem"><b>Tryb prezentera<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
  assert.doesNotMatch(html,/class="allroles"|id="allRoles"/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');

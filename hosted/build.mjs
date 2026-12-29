@@ -71,7 +71,9 @@ if (/<\/script|<!--/i.test(glue)) throw new Error("hosted/build.mjs: inline glue
 // Every page carries the same top bar (lib/site-nav.mjs); here it points at the files beside it.
 const nav = (page, here) => swap(page, siteNav(NAV_WORKER, here), siteNav(NAV_PAGES, here));
 html = nav(html, "phone");
-for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
+for (const v of ["pacjent", "rodzic", "rezerwowy", "dyzur", "badacz"]) html = swap(html, `href="/?widok=${v}"`, `href="#${v}"`);
+// The carer A view is linked twice: its tab and the watching parent's "act as carer A" link (2026-12-29).
+html = swap(html, `href="/?widok=opiekun"`, `href="#opiekun"`, 2);
 html = swap(html, 'const view=new URL(location.href).searchParams.get("widok");',
   'const view=location.hash.slice(1)||new URL(location.href).searchParams.get("widok");');
 // The presenter page /razem becomes razem.html. Its frames are telefon.html with the view by #hash; they share the demo
@@ -83,6 +85,8 @@ for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem
 let mockup = nav(MOCKUP_PAGE, "mock");
 mockup = swap(mockup, 'src="/pulpit?rola=pacjent&amp;osadzony=1"', 'src="pulpit.html?rola=pacjent&amp;osadzony=1"');
 mockup = swap(mockup, 'src="/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E"', 'src="pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E"');
+// The parent's phone is the family app's carer screen (2026-12-29: one look), telefon.html with the view by #hash.
+mockup = swap(mockup, 'src="/?widok=rodzic&amp;osadzony=1"', 'src="telefon.html?osadzony=1#rodzic"');
 // The technical page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue, so its two columns
 // talk to the same in-browser server and share its state with the other pages of this browser.
 let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");
@@ -94,7 +98,7 @@ landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 8);
 landing = swap(landing, 'id="toGdansk" href="/gdansk"', 'id="toGdansk" href="gdansk.html"');
 landing = swap(landing, 'id="toCity" href="/glukagon"', 'id="toCity" href="glukagon.html"');
 // An old link to the phone app (./#opiekun, ./?widok=dyzur) still opens the app, now telefon.html.
-landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|opiekun|rezerwowy|dyzur|badacz)$/.test(location.hash)||/[?&]widok=/.test(location.search))location.replace("telefon.html"+location.search+location.hash);</script>\n<script>\n/* landing */');
+landing = swap(landing, "<script>\n/* landing */", '<script>if(/^#(pacjent|rodzic|opiekun|rezerwowy|dyzur|badacz)$/.test(location.hash)||/[?&]widok=/.test(location.search))location.replace("telefon.html"+location.search+location.hash);</script>\n<script>\n/* landing */');
 // Old addresses keep working: start.html and the slide story (now the dashboards' "Krok po kroku") forward.
 const forward = (to, title) => '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + title +
   '</title><meta http-equiv="refresh" content="0; url=' + to + '"><link rel="canonical" href="' + to + '"><script>location.replace("' + to +
