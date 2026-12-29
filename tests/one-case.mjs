@@ -78,10 +78,17 @@ try{
    assert.match((await loop('K',who)).family.text,/sprawa u dyżuru/);
    await step(21000);const d2=await state('D',who);assert.equal(d2.deskPhase,'unattended');
    assert.match((await loop('K',who)).family.text,/Sprawa zostaje otwarta/,'no contact keeps the case open');}
+  // 6b. An adult patient (senior): the first carer is a close person, never a parent (variant pages audit 2026-12-29).
+  {const who='one-senior';
+   assert.equal((await call('/api/loop/start',{who,view:'K',body:{role:'K',scenario:'hypo',variant:'senior'}})).status,200);
+   for(let i=0;i<80;i++){await step(700);if((await loop('M',who)).case.detected)break;}
+   const f=(await loop('K',who)).family;assert.ok(f,'the adult case raises the family alarm');assert.match(f.text,/bliska osoba/);assert.doesNotMatch(f.text,/rodzic|dzieck/);
+   assert.equal((await call('/api/accept',{who,view:'A',body:{run:(await state('A',who)).run,role:'A'}})).status,200);
+   assert.doesNotMatch((await loop('C',who)).family.text,/rodzic|dzieck/);}
   // 7. Ketoacidosis: no family alarm from the case.
   {const who='one-dka';
    assert.equal((await call('/api/loop/start',{who,view:'K',body:{role:'K',scenario:'dka'}})).status,200);
    for(let i=0;i<40;i++){await step(700);await loop('K',who);}
    assert.equal((await state('A',who)).phase,'idle');assert.equal((await loop('K',who)).family,null);}
-  console.log('PASS: one case: the family alert starts from the case sensor, same readings on phones and dashboards, A/B/desk rules kept, who reacts shown read-only, phone test bench not overwritten, no alarm for ketoacidosis');
+  console.log('PASS: one case: the family alert starts from the case sensor, same readings on phones and dashboards, A/B/desk rules kept, who reacts shown read-only (no parent for an adult), phone test bench not overwritten, no alarm for ketoacidosis');
 }finally{Date.now=real;}

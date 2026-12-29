@@ -851,13 +851,15 @@ function liveState(row,k,now,view){
 /** Who took the family alarm, for the dashboards and the mock-up (read-only). @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now */
 function familyOf(row,k,now){
   if(!row||!k||row.loop_id!==k.id)return null;
-  const v=stateOf(row,now),who=/** @type {Record<string,string>} */ ({A:"opiekun A (rodzic)",B:"opiekun B"});
+  // An adult patient has no parents in the case: their first carer is a close person, not a parent (variant pages audit).
+  const adult=!!variantOf(k).adultPatient,a=adult?"opiekun A (bliska osoba)":"opiekun A (rodzic)";
+  const v=stateOf(row,now),who=/** @type {Record<string,string>} */ ({A:a,B:"opiekun B"});
   const text=v.phase==="contacted"?"Kontakt potwierdził "+(who[String(v.acceptedBy)]??"opiekun")+". To nie jest potwierdzenie pomocy.":
     v.deskPhase==="confirmed"?"Dyżur potwierdził kontakt. To nie jest potwierdzenie pomocy.":
     v.deskPhase==="unresolved"||v.deskPhase==="unattended"||v.deskPhase==="no_result"?"Dyżur bez kontaktu. Sprawa zostaje otwarta.":
     v.deskPhase?"Opiekunowie bez kontaktu: sprawa u dyżuru.":
     v.phase==="accepted"?"Alarm przejął "+(who[String(v.acceptedBy)]??"opiekun")+". Kontakt nie jest jeszcze potwierdzony.":
-    v.phase==="alert"?"Alarm u opiekuna A (rodzic). Nikt go jeszcze nie przejął.":
+    v.phase==="alert"?"Alarm u opiekuna A ("+(adult?"bliska osoba":"rodzic")+"). Nikt go jeszcze nie przejął.":
     v.phase==="backup"?"Opiekun A nie zareagował. Alarm u opiekuna B.":"Alarm do bliskich: brak przejęcia.";
   return {phase:v.phase,deskPhase:v.deskPhase??null,acceptedBy:v.acceptedBy??null,contacted:v.contacted??null,text,
     tone:v.phase==="contacted"||v.deskPhase==="confirmed"?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":"bad"};
