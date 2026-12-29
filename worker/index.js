@@ -66,7 +66,8 @@ const LOOP_SENSOR_EVERY=700;
 const LOOP_SENSOR_STALE=2500;
 /** @param {number} now @returns {import("../lib/care-loop.mjs").Clock} */
 const loopClock=now=>{const g=DEFINITIONS.thresholds["mg/dL"];return {now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,
-  sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE,glucose:{veryLow:g.veryLow,low:g.low,high:g.high,veryHigh:g.veryHigh}};};
+  sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE,glucose:{veryLow:g.veryLow,low:g.low,high:g.high,veryHigh:g.veryHigh},
+  clinicOpen:nearest(positionOf("dom"),warsawClock(now)).clinics.find(p=>p.kind==="diab")?.openNow??null};};
 // How long a shared demo room stays open (demo parameter, not a clinical time).
 const ROOM_TTL=2*60*60*1000;
 const ROOM_ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
