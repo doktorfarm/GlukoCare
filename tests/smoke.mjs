@@ -1135,7 +1135,7 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.doesNotMatch(html,/class="allroles"|id="allRoles"/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');
- assert.deepEqual(rule[1].split(','),['.gcn','header','.intro','.tabs','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer']);
+ assert.deepEqual(rule[1].split(','),['.gcn','header','.intro','.tabs','#roomCard','#calcCard','#evCard','#installCard','#caseCard','footer','.role-line','.demo-head','.demo-sub']);
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  const run=async href=>{
   const root={dataset:{}};const urls=[];

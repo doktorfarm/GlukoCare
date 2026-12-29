@@ -17,10 +17,21 @@ const viewHeader={"X-GlukoCare-View":role??"P"};
 el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
 // Every view sees the alert, the case and the reading first; the calculators and the help nearby stay folded until
 // opened (2026-12-22: fewer options at once). Only the desk opens them, because it prepares the ZRM hand-over there.
-const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox")),roomCard=el("roomCard"),chatCard=el("chatCard");
+const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox"));
+// The menu's "Narzędzia" lands on the folded tools: open them when the address points there.
+const openTools=()=>{if(tools&&location.hash==="#toolsBox")tools.open=true;};
+if(typeof addEventListener==="function")addEventListener("hashchange",openTools);openTools();
 if(role==="D"&&tools)tools.open=true;
-// The demo room (joining from another phone) sits below the alert in every view: the alert is the first thing seen.
-if(roomCard&&chatCard&&typeof chatCard.before==="function")chatCard.before(roomCard);
+// The demo room, the scenarios, the simulator controls and the role switch live in the demo panel below the app
+// (2026-12-29 UX audit: the phone shows what the person would see; the show's tools sit apart). Each view names itself
+// at the top, so a parent does not read "Jeden alert. Kto zareaguje?" over their child's reading.
+const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
+ P:["Moja glikemia","Twój odczyt z czujnika i to, kto reaguje na alarm. Nie musisz niczego potwierdzać.","Telefon pacjenta"],
+ A:["Zgłoszenie","Alarm przychodzi najpierw do Ciebie. Przejmij go i zapisz, czy udało się skontaktować.","Telefon opiekuna A (rodzic)"],
+ B:["Zgłoszenie","Alarm trafia do Ciebie, gdy opiekun A nie zareaguje.","Telefon opiekuna B (zastępczy)"],
+ D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
+ R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
+{const [t,x,n]=ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
@@ -280,6 +291,7 @@ function render(v){
  if(v.safety){loop.dataset.state=v.safety.closedAt!=null?"closed":"open";loop.textContent=v.safety.text;}
  const sm=v.summary,mNode=el("metrics");
  mNode.hidden=!sm?.percent;
+ {const mc=el("metricsCard");if(mc)mc.hidden=mNode.hidden;}
  if(sm?.percent){
    const p=/** @param {number} x */ x=>Math.round(x)+"%";
    mNode.textContent="Z odczytów demo: w zakresie 70–180 mg/dL "+p(sm.percent.inRange)+", poniżej 70: "+p(sm.percent.below)+", powyżej 180: "+p(sm.percent.above)+
@@ -306,11 +318,13 @@ function render(v){
  if(tKey!==lastTimeline){
    lastTimeline=tKey;
    el("timeline").replaceChildren(...(v.timeline||[]).map(event=>{
-      const li=document.createElement("li"), time=document.createElement("time"), message=document.createElement("span"), who=document.createElement("strong");
-      time.textContent="+"+dur.format(event.offset/1000)+" s";
+      // One event: the clock time and who on the first line, what happened under it (2026-12-29: "+0 sSystem:" ran
+      // together). The offset from the start stays as a small note for the demo.
+      const li=document.createElement("li"), time=document.createElement("time"), message=document.createElement("span"), who=document.createElement("strong"), off=document.createElement("small");
+      time.textContent=tz.format(event.at);
       time.setAttribute("datetime",new Date(event.at).toISOString());
-      who.textContent=event.actor+": ";
-      message.append(who,event.label);li.append(time,message);return li;
+      who.textContent=event.actor;off.textContent="+"+dur.format(event.offset/1000)+" s";
+      message.textContent=event.label;li.append(time,who,off,message);return li;
    }));
  }
  readingLabels(v);
@@ -381,6 +395,14 @@ function readingLabels(v){
  el("readingCard").dataset.stale=String(stale);
  el("readingCard").dataset.server=lost?"lost":"ok";
  el("readingLabel").textContent=lost?"Ostatni odczyt z serwera (może być nieaktualny)":stale?"Ostatni dostępny odczyt":"Odczyt z symulatora";
+ // One plain state for the reading (2026-12-29 UX audit, UX-06), in words, a sign and a colour: a fresh reading, the
+ // last one available, no data from the sensor, no server, an open alarm, or contact confirmed (never "help given").
+ const ph=v?.phase,dp=v?.deskPhase,has=!!v?.samples?.length;
+ const rs=lost?["server","⚠ Brak połączenia z serwerem"]:stale?["sensor","⚠ Brak nowych danych z sensora"]:
+  (ph==="contacted"||dp==="confirmed")?["contact","✓ Kontakt potwierdzony · to nie jest potwierdzenie pomocy"]:
+  (["alert","backup","accepted","no_contact","unclaimed"].includes(String(ph))||["waiting","owned","attempted","unresolved","unattended","no_result"].includes(String(dp)))?["alarm","● Alarm aktywny · sprawa otwarta"]:
+  has?["current","Aktualny odczyt"]:["none","Brak odczytu"];
+ const rsNode=el("readState");if(rsNode){rsNode.dataset.state=rs[0];rsNode.textContent=rs[1];}
  el("sampleClock").hidden=!stale&&!lost;
  if(lost)el("sampleClock").textContent="Ostatnia odpowiedź serwera: "+(lastServerAt?tz.format(lastServerAt):"—")+". To brak połączenia z serwerem, nie utrata danych z sensora."+(stale?" Już wcześniej nie docierały nowe próbki.":"");
  else if(stale&&v?.sampleObservedAt)el("sampleClock").textContent="Godzina ostatniej próbki: "+tz.format(v.sampleObservedAt);
