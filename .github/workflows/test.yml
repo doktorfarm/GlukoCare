@@ -95,6 +95,7 @@ jobs:
       - run: node tests/alert-sound-browser.mjs
       # The mock-up page /makieta: three devices without scroll, one case, late and lost answers (tests/mockup-browser.mjs).
       - run: node tests/mockup-browser.mjs
+      - run: node tests/ux-audit-browser.mjs
 
   variants:
     # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold
@@ -155,6 +156,7 @@ jobs:
       - run: node tests/read-time.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/ux-audit.mjs
       - run: node tests/login.mjs
       - run: node tests/gdansk.mjs
       - run: node tests/city-site.mjs
