@@ -83,6 +83,8 @@ for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem
 let mockup = nav(MOCKUP_PAGE, "mock");
 mockup = swap(mockup, 'src="/pulpit?rola=pacjent&amp;osadzony=1"', 'src="pulpit.html?rola=pacjent&amp;osadzony=1"');
 mockup = swap(mockup, 'src="/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E"', 'src="pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E"');
+// The parent's phone is the family app's carer screen (2026-12-29: one look), telefon.html with the view by #hash.
+mockup = swap(mockup, 'src="/?widok=opiekun&amp;osadzony=1"', 'src="telefon.html?osadzony=1#opiekun"');
 // The technical page /przychodnia-sor becomes przychodnia-sor.html with the same worker and glue, so its two columns
 // talk to the same in-browser server and share its state with the other pages of this browser.
 let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");

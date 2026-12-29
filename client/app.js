@@ -130,6 +130,41 @@ function linkCard(v){
  el("linkText").textContent=v.linked.text;
  el("linkVariant").textContent="Ta sama sprawa co na pulpitach poradni, SOR i ZRM: "+v.linked.variant.toLowerCase()+"."+(v.linked.open?" Sprawa otwarta.":"");
 }
+// One parent's phone (2026-12-29, owner: "na makiecie jest inny telefon rodzica… sam wygląd"): the carers' phones (A, B)
+// show the case the way the mock-up's parent phone did: reading, what is happening, who reacts with the buttons, and the
+// steps of the case. The mock-up now shows this very page in its frame, so there is one look. Read-only for the case;
+// the buttons are the alert's own (take over, contact, no contact), and contact is never told as help.
+const FAM_STEPS=/** @type {Record<string, [string, string][]>} */ ({hypo:[["onway","Alarm z czujnika"],["scene","Ratownicy na miejscu"],["transport","Karetka jedzie na SOR"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]],
+ dka:[["onway","Bardzo wysoka glikemia"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]]});
+const FAM_TONE=/** @type {Record<string, string>} */ ({watch:"",onway:"bad",scene:"warn",transport:"warn",hospital:"info",home:"ok",closed:"ok"});
+const famRole=role==="A"||role==="B";
+if(famRole){const de=document.documentElement;if(de?.dataset)de.dataset.fam="1";const slot=el("famActs");if(typeof slot?.append==="function")slot.append(el("demoTimer"),el("actions"));}
+/** @param {string} id @param {string} text */
+const famText=(id,text)=>{const n=el(id);if(n&&n.textContent!==text)n.textContent=text;};
+/** @param {LiveState|null} v */
+function famPhone(v){
+ const box=el("famPhone");if(!box)return;box.hidden=!famRole;if(!famRole)return;
+ const k=v?.linked??null,r=k?.reading??null,vals=v?.samples??[],idle=!k&&(!v?.phase||v.phase==="idle");
+ famText("famPill",role==="B"?"Opiekun B":k?.adult?"Bliska osoba":"Rodzic");
+ famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):idle?"Twoje dziecko (dane fikcyjne)":"Test zasad alarmu (dane fikcyjne)");
+ el("famLost").hidden=online;
+ const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
+ famText("famMg",mg!=null?String(mg):"–");
+ el("famGlu").dataset.old=String(!online||mg==null||!!v?.sensorStale||past||onSite);
+ const lv=v?.level,kindText=r?.kindText??lv?.text??"";famText("famKind",kindText);
+ el("famKind").dataset.k=r?.kind?(/2/.test(r.kind)?"bad":r.kind==="range"?"ok":"warn"):lv?(lv.key==="in_range"?"ok":/very|urgent|severe/.test(lv.key)?"bad":"warn"):"";
+ famText("famSrc",!online?"ostatni odczyt z serwera, może być nieaktualny":mg==null?"brak odczytu z czujnika":past?"ostatni odczyt z czasu epizodu":onSite?"odczyt z czasu alarmu; teraz glikemię mierzą "+(k?.stage==="hospital"?"lekarze SOR":"ratownicy"):v?.sensorStale?"stary odczyt: brak nowych danych z czujnika":"z czujnika, świeży odczyt");
+ const msg=el("famMsg");
+ famText("famMsgText",k?k.text:idle?"Brak sprawy. Gdy czujnik wykryje zagrożenie, zobaczysz tu, co się dzieje i kto się nim zajmuje.":el("headline").textContent+". "+el("detail").textContent);
+ famText("famMsgNote",k&&k.open&&k.stage!=="watch"?"Sprawa otwarta, dopóki poradnia nie potwierdzi wyniku.":"");
+ msg.dataset.tone=k?FAM_TONE[k.stage]??"":v?.family?.tone??"";
+ famText("famFam",v?.family?.text??"Brak alarmu.");el("famReact").dataset.tone=v?.family?.tone??"";
+ const list=k?FAM_STEPS[k.scenario==="dka"?"dka":"hypo"]:null,ol=el("famSteps");ol.hidden=!list;
+ if(list&&k){let at=-1;list.forEach((s,i)=>{if(s[0]===k.stage)at=i;});if(k.stage==="watch")at=-1;
+  const key=list.map(s=>s[0]).join()+":"+k.stage+":"+k.stayed;
+  if(ol.dataset.key!==key){ol.dataset.key=key;ol.replaceChildren(...list.map((s,i)=>{const li=document.createElement("li"),skip=k.stayed&&(s[0]==="transport"||s[0]==="hospital");
+   li.dataset.s=skip?"skip":i<at||(i===at&&k.stage==="closed")?"done":i===at?"now":"todo";li.append(document.createElement("i"),skip?s[1]+" (nie było potrzeby)":s[1]);return li;}));}}
+}
 /** @param {string|undefined} p @param {boolean} playing */
 function pilot(p,playing){
  const card=el("pilotCard");card.hidden=carer||!!model?.linked;if(carer||model?.linked)return;
@@ -351,7 +386,7 @@ function render(v){
  el("deskEndedLabel").textContent=(v.deskPhase==="confirmed"?"Dyżur: kontakt potwierdzony":"Dyżur: brak kontaktu")+(v.deskLate?" (po terminie)":"");
  el("acceptedLabel").textContent=v.acceptedBy?"Przejęcie · Opiekun "+v.acceptedBy:"Przejęcie alertu";
  setWave(waveState(v,online));
- plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();
+ plot(v);if(v.sensorStale)el("sampleInfo").textContent="Trend zatrzymany";controls();famPhone(v);
 }
 // Decorative wave behind the reading card. Its colour and motion come only from the real state:
 // open alert, someone owns it, flow closed, sensor data stale, server unreachable. It never implies an outcome.
@@ -423,7 +458,7 @@ function readingLabels(v){
 function network(ok){
  online=ok;setWave(waveState(model,ok));el("networkBadge").textContent=ok?"Serwer online":"Brak łączności";el("network").hidden=ok;
  if(!ok)el("network").textContent=(outage()?"Symulowany brak serwera na tym urządzeniu (demo). Serwer i pozostałe widoki działają dalej. ":"")+"Widoczne dane mogą być nieaktualne. Ponawiam połączenie.";
- readingLabels(model);controls();
+ readingLabels(model);controls();famPhone(model);
 }
 /** Starts the demo outage on this device, or ends it early; either way the next poll asks the server at once. */
 function toggleServerLoss(){

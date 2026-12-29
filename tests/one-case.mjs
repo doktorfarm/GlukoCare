@@ -44,6 +44,9 @@ try{
   // The phones show the case's readings, the dashboards' numbers.
   const c1=(await loop('C')).case;assert.equal(a1.samples.at(-1),c1.reading.mgdl,'same last reading on the phone and the dashboards');
   assert.equal(a1.steerable,false);
+  // The parent's phone (one look in the app and the mock-up) draws the case from the same data the child's view has.
+  assert.equal(a1.linked.reading.mgdl,c1.reading.mgdl,'parent phone: the case reading');assert.equal(a1.linked.scenario,'hypo');assert.equal(a1.linked.stage,c1.stage);
+  assert.equal(a1.family.text,(await loop('K')).family.text,'parent phone and dashboards: the same words for who reacts');
   const fam1=(await loop('K')).family;assert.equal(fam1.phase,'alert');assert.match(fam1.text,/Nikt go jeszcze nie przejął/);
   assert.match((await loop('C')).family.text,/opiekuna A/,'the mock-up parent sees it too');
   // 2. The reading of a linked run is not steered on the phone.

@@ -4,6 +4,7 @@
 //  - on a phone the devices go one under another without sideways scroll;
 //  - "▶ Odtwórz scenariusz" plays one case on all three: the parent's phone and the patient's screen show the same
 //    reading as the crew's tablet, the tablet moves from the crew to the SOR by itself, the line "Teraz" follows;
+//  - the parent's phone is the family app's carer screen (one look, 2026-12-29), with who reacts and the take-over button;
 //  - a late answer to the parent's phone never shows an older step (one request held back on purpose), and a lost server
 //    is told as a lost server with the last reading kept, not as lost sensor data;
 //  - no script errors in the page or the frames.
@@ -25,7 +26,7 @@ await new Promise((ok,fail)=>{const t=setTimeout(()=>fail(new Error('server did 
 const errors=[];
 const watch=(p,label)=>{p.on('pageerror',e=>errors.push(label+': '+e.message));return p;};
 const box=(p,s)=>p.evaluate(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height};},s);
-const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':'rola=pacjent')});
+const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='parent'?'widok=opiekun':'rola=pacjent')});
 const until=async(fn,ms,what)=>{const t0=Date.now();for(;;){const v=await fn();if(v)return v;if(Date.now()-t0>ms)throw new Error('timeout: '+what);await new Promise(r=>setTimeout(r,400));}};
 try{
   for(const name of wanted){const browser=await ENGINES[name].launch();
@@ -51,44 +52,49 @@ try{
         await p.goto(origin+'/makieta');await p.waitForTimeout(1200);
         assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=0,name+' iPhone: no sideways scroll');
         const a=await box(p,'#dev-patient'),b=await box(p,'#dev-parent');assert.ok(b.top>=a.bottom-1,name+' iPhone: devices one under another');await ctx.close();}
-      // 3. One case on three devices; late and lost answers on the parent's phone.
+      // 3. One case on three devices; late and lost answers on the parent's phone, which is the family app's carer screen
+      //    in a frame (2026-12-29: one look of the parent's phone in the app and here).
       {const ctx=await browser.newContext({viewport:{width:1440,height:900}});const p=watch(await ctx.newPage(),name+' play');
-        p.on('frameattached',()=>{});
-        // Requests of the page itself (the parent's phone), not of the frames: some held back, later all refused.
+        // Requests of the parent's phone frame: one held back, later all refused.
         let n=0,hold=null,down=false;
-        await p.route(u=>u.pathname==='/api/loop',async(route,req)=>{
-          if(req.frame()!==p.mainFrame())return route.continue();
+        await ctx.route(u=>u.pathname==='/api/state',async(route,req)=>{
+          if(!String(req.frame().url()).includes('widok=opiekun'))return route.continue();
           if(down)return route.abort('internetdisconnected');
           // The answer is taken from the server now and handed to the page only later, so it is really an old answer.
-          n++;if(n===6&&!hold){const old=await route.fetch();hold={route,old};return;}return route.continue();});
+          n++;if(n===8&&!hold){const old=await route.fetch();hold={route,old};return;}return route.continue();});
         await p.goto(origin+'/makieta');await p.waitForTimeout(1500);
+        const par=()=>frame(p,'parent');
+        assert.equal(await par().evaluate(()=>document.documentElement.dataset.fam),'1','the parent\'s frame is the family app\'s carer phone');
+        assert.equal(await par().evaluate(()=>document.getElementById('statusCard').getClientRects().length),0,'only the parent\'s phone screen in the frame');
         // Every family message the parent's phone shows, in order.
-        await p.evaluate(()=>{window.__msgs=[];new MutationObserver(()=>{const m=document.querySelector('#app-parent .msg');const t=m&&m.firstChild&&m.firstChild.textContent||'';if(t&&window.__msgs.at(-1)!==t)window.__msgs.push(t);}).observe(document.getElementById('app-parent'),{childList:true,subtree:true,characterData:true});});
+        await par().evaluate(()=>{window.__msgs=[];new MutationObserver(()=>{const t=document.getElementById('famMsgText').textContent||'';if(t&&window.__msgs.at(-1)!==t)window.__msgs.push(t);}).observe(document.getElementById('famPhone'),{childList:true,subtree:true,characterData:true});});
         await p.click('#chips [data-v="hypo:wf"]');await p.click('#play');
         await until(()=>p.evaluate(()=>/Zatrzymaj/.test(document.getElementById('play').textContent)),8000,'play starts');
         // The alarm: the same reading on the parent's phone, the patient's screen and the crew's tablet.
-        await until(()=>p.evaluate(()=>/Alarm z czujnika/.test((document.querySelector('#app-parent .msg')||{}).textContent||'')),40000,'alarm on the parent\'s phone');
+        await until(()=>par().evaluate(()=>/Alarm z czujnika/.test(document.getElementById('famMsgText').textContent)),40000,'alarm on the parent\'s phone');
+        assert.match(await par().textContent('#famFam'),/opiekun/,'who reacts is shown');
+        assert.equal(await par().evaluate(()=>!document.getElementById('primary').hidden&&!!document.getElementById('primary').closest('#famPhone')),true,'the take-over button sits on the parent\'s phone');
         // While the case moves on, the request held since the start answers late: it must not take the phone back.
         await p.waitForTimeout(2500);assert.ok(hold,'one answer held back');await hold.route.fulfill({response:hold.old});hold=null;
-        const same=await until(async()=>{const par=await p.evaluate(()=>document.querySelector('#app-parent .glu b').textContent);
+        const same=await until(async()=>{const pa=await par().evaluate(()=>document.getElementById('famMg').textContent);
           const pat=await frame(p,'patient').evaluate(()=>document.getElementById('cRing').innerText.match(/\d+/)?.[0]||'');
           const crew=await frame(p,'crew').evaluate(()=>{const e=document.getElementById('mG');return e?e.innerText.match(/\d+/)?.[0]||'':''});
-          return par===pat&&pat===crew&&/^\d+$/.test(par)?par:null;},20000,'one reading on three devices');
+          return pa===pat&&pat===crew&&/^\d+$/.test(pa)?pa:null;},20000,'one reading on three devices');
         assert.ok(Number(same)<54,'the alarm reading is a level 2 low ('+same+')');
         assert.match(await p.textContent('#prog'),/Etap \d z \d/);
         // The tablet moves to the SOR by itself once the SOR admits the patient.
         await until(()=>frame(p,'crew').evaluate(()=>document.getElementById('dE').dataset.on==='1'),90000,'tablet on the SOR');
         assert.match(await p.textContent('#cap-crew'),/pulpit SOR/);
-        await until(()=>p.evaluate(()=>/pod opieką SOR/.test((document.querySelector('#app-parent .msg')||{}).textContent||'')),15000,'parent: at the SOR');
-        const msgs=await p.evaluate(()=>window.__msgs);
-        const order=[/Czujnik działa/,/Alarm z czujnika/,/Ratownicy są przy/,/Karetka wiezie/,/pod opieką SOR/];
-        const idx=msgs.map(t=>order.findIndex(r=>r.test(t)));for(let i=1;i<idx.length;i++)assert.ok(idx[i]>=idx[i-1],'a late answer never shows an older step: '+msgs.join(' → '));
+        await until(()=>par().evaluate(()=>/pod opieką SOR/.test(document.getElementById('famMsgText').textContent)),15000,'parent: at the SOR');
+        const msgs=await par().evaluate(()=>window.__msgs);
+        const order=[/Brak sprawy|Czujnik działa/,/Alarm z czujnika/,/Ratownicy są przy/,/Karetka wiezie/,/pod opieką SOR/];
+        const idx=msgs.map(t=>order.findIndex(r=>r.test(t))).filter(i=>i>=0);for(let i=1;i<idx.length;i++)assert.ok(idx[i]>=idx[i-1],'a late answer never shows an older step: '+msgs.join(' → '));
         // The server lost: the phone keeps the last reading and says it is the server, not the sensor.
-        const before=await p.textContent('#app-parent .glu b');down=true;
-        await until(()=>p.evaluate(()=>document.getElementById('off').dataset.on==='1'),8000,'server loss shown');
-        const lost=await p.textContent('#app-parent');assert.match(lost,/Brak połączenia z serwerem/);assert.match(lost,/nie jest utrata danych z czujnika/);
-        assert.equal(await p.textContent('#app-parent .glu b'),before,'the last reading stays');
-        down=false;await until(()=>p.evaluate(()=>document.getElementById('off').dataset.on==='0'),8000,'server back');
+        const before=await par().textContent('#famMg');down=true;
+        await until(()=>par().evaluate(()=>!document.getElementById('famLost').hidden),12000,'server loss shown');
+        const lost=await par().textContent('#famLost');assert.match(lost,/Brak połączenia z serwerem/);assert.match(lost,/nie jest utrata danych z czujnika/);
+        assert.equal(await par().textContent('#famMg'),before,'the last reading stays');
+        down=false;await until(()=>par().evaluate(()=>document.getElementById('famLost').hidden),12000,'server back');
         await p.click('#play');await until(()=>p.evaluate(()=>/Odtwórz/.test(document.getElementById('play').textContent)),8000,'stop');
         await ctx.close();}
     }finally{await browser.close();}

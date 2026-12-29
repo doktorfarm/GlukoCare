@@ -10,6 +10,8 @@ import {chromium,webkit,devices} from 'playwright';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+// A phone page is ready: the parent's phone on the carers' views (2026-12-29, one look), the alert card on the others.
+const READY="#famPhone:not([hidden]), html:not([data-fam]) #statusCard";
 
 const ENGINES={chromium:{type:chromium,device:{viewport:{width:390,height:844}}},webkit:{type:webkit,device:devices['iPhone 13']}};
 const wanted=(process.env.BROWSERS||'chromium').split(',').map(s=>s.trim()).filter(Boolean);
@@ -122,7 +124,7 @@ const SCENARIOS={
     await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/\/razem$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=i=>p.frames().find(f=>f.url().includes(['widok=pacjent','widok=opiekun','widok=rezerwowy','widok=dyzur'][i]));
-    for(let i=0;i<4;i++)await col(i).waitForSelector('#statusCard');
+    for(let i=0;i<4;i++)await col(i).waitForSelector(READY);
     for(let i=0;i<4;i++){assert.equal(await col(i).isVisible('.tabs'),false);assert.equal(await col(i).isVisible('#calcCard'),false);}
     const boxes=await Promise.all([0,1,2,3].map(i=>p.locator('iframe').nth(i).boundingBox()));
     assert.equal(new Set(boxes.map(b=>Math.round(b.y))).size,1,'four columns side by side: '+JSON.stringify(boxes));
@@ -246,7 +248,7 @@ const SCENARIOS={
     await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/razem\.html$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=v=>p.frames().find(f=>f.url().endsWith('#'+v));
-    for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector('#statusCard');
+    for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector(READY);
     assert.equal(await col('opiekun').isVisible('.tabs'),false);
     // On a timeout, say what each frame shows, whether it was reloaded, and what the shared storage holds.
     const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>{const b=document.getElementById('primary');return [document.getElementById('headline').textContent,document.getElementById('networkBadge').textContent,
@@ -454,10 +456,12 @@ const SCENARIOS={
   },
   // The parent's phone screen: the alert first; calculators and help nearby folded; the demo room below the alert.
   async 'telefon rodzica: najpierw alert, narzędzia zwinięte'({ctx,watch,base}){
-    const a=watch(await ctx.newPage(),'rodzic');await a.goto(base+'/?widok=opiekun');await a.waitForSelector('#headline');
+    // The parent's phone is the mock-up's parent phone (2026-12-29, one look): its own screen first, the old alert card hidden.
+    const a=watch(await ctx.newPage(),'rodzic');await a.goto(base+'/?widok=opiekun');await a.waitForSelector('#famPhone:not([hidden])');
+    assert.equal(await a.isVisible('#statusCard'),false,'one parent phone: no second alert card');assert.equal(await a.isVisible('#primary'),false,'no button before an alarm');
     assert.equal(await a.evaluate(()=>document.getElementById('toolsBox').open),false,'tools folded for the parent');
     assert.equal(await a.isVisible('#calcCard'),false);assert.equal(await a.isVisible('#chatCard'),true,'messages stay in view');
-    assert.ok(await a.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the alert comes before the demo room');
+    assert.ok(await a.evaluate(()=>!!(document.getElementById('famPhone').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the parent\'s phone comes before the demo room');
     assert.equal(await a.locator('#aiAsk').count(),0,'no AI button in the phone app (2026-12-25)');await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
     // The role bar: five tabs on one line, each one row of text, the same height.
     const tabs=await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].map(x=>{const r=x.getBoundingClientRect();return {top:Math.round(r.top),h:Math.round(r.height),lines:Math.round(r.height/parseFloat(getComputedStyle(x).lineHeight||'16'))}}));
@@ -622,7 +626,7 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     // The address in every e-mail opens the landing page; old links (start.html, the phone app by #hash) still work.
     const p=watch(await desk.newPage(),'index.html');await p.goto(base+'/start.html');await p.waitForURL(base+'/');
-    const old=watch(await desk.newPage(),'stary link');await old.goto(base+'/#opiekun');await old.waitForURL(/telefon\.html#opiekun$/);await old.waitForSelector('#statusCard');await old.close();
+    const old=watch(await desk.newPage(),'stary link');await old.goto(base+'/#opiekun');await old.waitForURL(/telefon\.html#opiekun$/);await old.waitForSelector(READY);await old.close();
     await p.goto(base+'/jak-to-dziala.html');await p.waitForURL(/pulpit\.html\?.*tempo=krok/);
     await p.goto(base+'/');assert.match(await p.locator('h1').first().textContent(),/Nowa era\s*szybkiej pomocy\./);
     await p.waitForTimeout(1500);
@@ -735,7 +739,7 @@ const SCENARIOS={
   async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
     const base=hosted();const p=watch(await ctx.newPage(),'logowanie.html');
     await p.goto(base+'/logowanie.html');await p.click('#lv-opiekunowie');await p.click('#det-opiekunowie .go');
-    await p.waitForURL(/telefon\.html#opiekun$/);await p.waitForSelector('#statusCard');
+    await p.waitForURL(/telefon\.html#opiekun$/);await p.waitForSelector(READY);
     await p.goto(base+'/logowanie.html?poziom=zrm');await p.click('#det-zrm .go');await p.waitForURL(/pulpit\.html\?rola=zrm$/);
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true');assert.equal(await p.getAttribute('#navLogin','href'),'logowanie.html');
   },

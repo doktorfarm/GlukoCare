@@ -74,7 +74,9 @@ type LiveState = {
   level?: ReturnType<typeof import("../lib/patient-trend.mjs").levelOf>;
   trend?: import("../lib/patient-trend.mjs").Trend | null; trendSteps?: number; steerable?: boolean; patientSeen?: number | null;
   // A run linked to the dashboards' case (drizzle/0013): its id, variant, stage and the next step in this phone's words.
-  linked?: { caseId: string; variant: string; stage: string; open: boolean; text: string };
+  linked?: { caseId: string; variant: string; stage: string; open: boolean; text: string; scenario?: string; stayed?: boolean; name?: string | null; adult?: boolean;
+    reading?: { mgdl: number; stale: boolean; lost: boolean; kind: string | null; kindText: string | null } | null };
+  family?: { phase?: string; deskPhase: string | null; acceptedBy: string | null; contacted: number | null; text: string; tone: string };
 };
 /** One person of the fixed synthetic cohort as /api/research/synthetic and its CSV use it. */
 type CohortMember = {

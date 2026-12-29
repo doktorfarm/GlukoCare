@@ -33,7 +33,9 @@ try{
           const sx=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
           assert.ok(sx<=0,`${name} ${w}px ${u}: no sideways scroll (${sx})`);
           if(u!=='/makieta'&&w<600){const y=s=>p.evaluate(s=>document.querySelector(s).getBoundingClientRect().top+scrollY,s);
-            assert.ok(await y('#statusCard')<await y('#readingCard')&&await y('#readingCard')<await y('#demoPanel'),`${name} ${w}px ${u}: alert, reading, then the panel`);}
+            // The carers' phones (A, B) are the parent's phone of the mock-up (2026-12-29): reading, then who reacts with the buttons.
+            if(/opiekun|rezerwowy/.test(u))assert.ok(await y('#famGlu')<await y('#famReact')&&await y('#famReact')<await y('#demoPanel')&&await p.isVisible('#famPhone'),`${name} ${w}px ${u}: parent's phone: reading, who reacts, then the panel`);
+            else assert.ok(await y('#statusCard')<await y('#readingCard')&&await y('#readingCard')<await y('#demoPanel'),`${name} ${w}px ${u}: alert, reading, then the panel`);}
           if(u==='/makieta'){const flat=await p.evaluate(()=>document.documentElement.dataset.flat==='1');
             assert.equal(flat,w<600,`${name} ${w}px: flat screens only on a phone`);
             if(flat){const tf=await p.evaluate(()=>[...document.querySelectorAll('.screen>*')].map(e=>e.style.transform));

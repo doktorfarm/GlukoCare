@@ -839,30 +839,39 @@ async function linkFamily(db,owner,now){
  */
 function liveState(row,k,now,view){
   const state=stateOf(row,now);
-  if(!row||!k||row.loop_id!==k.id||!k.sensor)return summarize(state,now);
+  if(!row||!k||row.loop_id!==k.id||!k.sensor){const out=summarize(state,now);return {...out,family:familyWords(state,false)};}
   const c=loopClock(now),st=sensorState(k,c),rs=st.readings,mg=rs.map(r=>r.mgdl),g=DEFINITIONS.thresholds["mg/dL"];
   const r=/** @type {any} */ (readerView(k,c,"C",patientOf(k)));
   const end=Math.max((rs.at(-1)?.at??k.sensor.start)+LOOP_SENSOR_EVERY,Math.min(now,k.sensor.start+SENSOR_TRACES.hypo.length*LOOP_SENSOR_EVERY));
   return {...state,started:k.sensor.start,samples:mg,sampleMs:LOOP_SENSOR_EVERY,totalSamples:SENSOR_TRACES.hypo.length,sampleObservedAt:rs.at(-1)?.at??state.sampleObservedAt,
     direction:directionOf(mg),level:levelOf(mg.at(-1),g),steerable:false,sensorStale:st.stale||st.lost,
     summary:mg.length?cgmMetrics(rs.map(x=>({t:x.at,value:x.mgdl})),{start:k.sensor.start,end,intervalMin:LOOP_SENSOR_EVERY/60000}):undefined,
-    linked:{caseId:k.id,variant:variantOf(k).label,stage:r.stage,open:r.open,text:view==="P"?r.stageText:r.familyText}};
+    family:familyWords(state,!!variantOf(k).adultPatient),
+    // The parent's phone (2026-12-29: one look in the app and in the mock-up) draws the case from these, like the child's view.
+    linked:{caseId:k.id,variant:variantOf(k).label,stage:r.stage,open:r.open,text:view==="P"?r.stageText:r.familyText,scenario:k.scenario,stayed:!!r.stayed,
+      name:r.patient?.name??null,adult:!!variantOf(k).adultPatient,reading:r.reading?{mgdl:r.reading.mgdl,stale:!!r.reading.stale,lost:!!r.reading.lost,kind:r.reading.kind??null,kindText:r.reading.kindText??null}:null}};
 }
-/** Who took the family alarm, for the dashboards and the mock-up (read-only). @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now */
-function familyOf(row,k,now){
-  if(!row||!k||row.loop_id!==k.id)return null;
-  // An adult patient has no parents in the case: their first carer is a close person, not a parent (variant pages audit).
-  const adult=!!variantOf(k).adultPatient,a=adult?"opiekun A (bliska osoba)":"opiekun A (rodzic)";
-  const v=stateOf(row,now),who=/** @type {Record<string,string>} */ ({A:a,B:"opiekun B"});
+/** Who took the family alarm, in words: the same sentence on the parent's phone, the dashboards and the mock-up.
+ * Contact is never told as help; without contact the case stays open. @param {LiveState} v @param {boolean} adult */
+function familyWords(v,adult){
+  const a=adult?"opiekun A (bliska osoba)":"opiekun A (rodzic)",who=/** @type {Record<string,string>} */ ({A:a,B:"opiekun B"});
   const text=v.phase==="contacted"?"Kontakt potwierdził "+(who[String(v.acceptedBy)]??"opiekun")+". To nie jest potwierdzenie pomocy.":
     v.deskPhase==="confirmed"?"Dyżur potwierdził kontakt. To nie jest potwierdzenie pomocy.":
     v.deskPhase==="unresolved"||v.deskPhase==="unattended"||v.deskPhase==="no_result"?"Dyżur bez kontaktu. Sprawa zostaje otwarta.":
     v.deskPhase?"Opiekunowie bez kontaktu: sprawa u dyżuru.":
     v.phase==="accepted"?"Alarm przejął "+(who[String(v.acceptedBy)]??"opiekun")+". Kontakt nie jest jeszcze potwierdzony.":
     v.phase==="alert"?"Alarm u opiekuna A ("+(adult?"bliska osoba":"rodzic")+"). Nikt go jeszcze nie przejął.":
-    v.phase==="backup"?"Opiekun A nie zareagował. Alarm u opiekuna B.":"Alarm do bliskich: brak przejęcia.";
+    v.phase==="backup"?"Opiekun A nie zareagował. Alarm u opiekuna B.":
+    v.phase==="monitoring"?"Czujnik działa. Alarmu do bliskich nie ma.":
+    v.phase==="idle"||v.phase==null?"Brak alarmu.":"Alarm do bliskich: brak przejęcia.";
   return {phase:v.phase,deskPhase:v.deskPhase??null,acceptedBy:v.acceptedBy??null,contacted:v.contacted??null,text,
-    tone:v.phase==="contacted"||v.deskPhase==="confirmed"?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":"bad"};
+    tone:v.phase==="contacted"||v.deskPhase==="confirmed"?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":v.phase==="idle"||v.phase==="monitoring"||v.phase==null?"":"bad"};
+}
+/** Who took the family alarm, for the dashboards and the mock-up (read-only). @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now */
+function familyOf(row,k,now){
+  if(!row||!k||row.loop_id!==k.id)return null;
+  // An adult patient has no parents in the case: their first carer is a close person, not a parent (variant pages audit).
+  return familyWords(stateOf(row,now),!!variantOf(k).adultPatient);
 }
 // AI summaries already written, per account, case and case version: pressing the button again does not pay for a second
 // call. Lost with the isolate, which only means one more call.
@@ -1404,6 +1413,30 @@ details.more{margin-top:12px}details.more>summary{cursor:pointer;display:inline-
 .pilot-now{font-size:1.05rem;margin-top:10px}.chart .low-line{stroke:#fb7185;stroke-dasharray:4 5;stroke-width:1.2}.owner.seen{background:#60a5fa24;color:#bfdbfe}
 /* The shared top bar (lib/site-nav.mjs); a page inside /razem (?osadzony=1) drops it with the rest of the chrome. */
 ${SITE_NAV_CSS}
+/* One parent's phone (2026-12-29): the carers' phones in the mock-up's look; inside the mock-up only this screen. */
+html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam] main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
+.famphone{display:flex;flex-direction:column;gap:12px;margin:0 0 16px;font-size:16px;line-height:1.4}
+.famphone .ftop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.famphone .fbrand{display:flex;align-items:center;gap:8px;font-weight:700}.famphone .fbrand i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#bfe3ff 32%,#9aa6ff 62%,#e7a6e6)}
+.famphone .fpill{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#a9c2ff;border:1px solid rgba(91,140,255,.35);border-radius:999px;padding:3px 8px}
+.famphone .fwho{margin:0;color:var(--muted,#97a4c6);font-size:14px}.famphone .flost{margin:0;color:#fde68a;font-size:14px}
+.famphone .fcard,.famphone .fmsg{border:1px solid rgba(140,170,255,.16);border-radius:20px;padding:14px 16px;background:rgba(16,26,52,.66)}
+.famphone .fglu{display:flex;align-items:baseline;gap:8px}.famphone .fglu b{font-size:58px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.famphone .fglu small{color:var(--muted,#97a4c6);font-size:15px}
+.famphone .fglu[data-old="true"] b{color:#8d9bbd}
+.famphone .fkind{margin:6px 0 0;font-weight:700;font-size:15px}.famphone .fkind:empty{display:none}.famphone .fkind[data-k="bad"]{color:#fda4af}.famphone .fkind[data-k="warn"]{color:#fcd34d}.famphone .fkind[data-k="ok"]{color:#86efac}
+.famphone .fsrc{margin:4px 0 0;color:var(--muted,#97a4c6);font-size:13px}
+.famphone .fmsg{font-size:17px;font-weight:600}
+.famphone .fmsg[data-tone="bad"]{background:rgba(251,113,133,.16);border-color:rgba(251,113,133,.5)}.famphone .fmsg[data-tone="warn"]{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.45)}
+.famphone .fmsg[data-tone="info"]{background:rgba(77,141,255,.14);border-color:rgba(77,141,255,.45)}.famphone .fmsg[data-tone="ok"]{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.45)}
+.famphone .fmsg small{display:block;margin-top:6px;font-weight:500;font-size:13px;color:var(--muted,#97a4c6)}.famphone .fmsg small:empty{display:none}.famphone .fmsg small.fhead{margin:0 0 4px}
+.famphone .facts .actions{margin-top:12px}.famphone .facts .demo-timer{margin:10px 0 0;font-size:14px;font-weight:500}
+.famphone .fsteps{list-style:none;margin:0;padding:0;display:grid;gap:2px}.famphone .fsteps[hidden]{display:none}
+.famphone .fsteps li{display:flex;align-items:center;gap:10px;padding:7px 4px;font-size:15px;color:var(--muted,#97a4c6)}
+.famphone .fsteps i{width:12px;height:12px;border-radius:50%;border:2px solid #4a5a82;flex:none}
+.famphone .fsteps li[data-s="done"]{color:var(--text,#e8eefc)}.famphone .fsteps li[data-s="done"] i{background:#34d399;border-color:#34d399}
+.famphone .fsteps li[data-s="now"]{color:var(--text,#e8eefc);font-weight:700}.famphone .fsteps li[data-s="now"] i{background:#5b8cff;border-color:#5b8cff;box-shadow:0 0 0 4px rgba(91,140,255,.25)}
+.famphone .fsteps li[data-s="skip"]{text-decoration:line-through}
+.famphone .ffoot{margin:0;color:var(--muted,#97a4c6);font-size:12px}
 html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer,.role-line,.demo-head,.demo-sub){display:none!important}html[data-embedded] .demo-panel{margin:0;padding:0;border:0;background:none}html[data-embedded] main{padding:10px 8px 16px}
 
 /* 2026-12-29 UX audit: the app part (reading, alarm, who reacts) first; the show's controls in one panel below it. */
@@ -1430,6 +1463,13 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <body id="top">${siteNav(NAV_WORKER,"phone")}<main><header><span><svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12h5l3-7 4 14 3-7h5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>GlukoCare</span><strong class="badge">Prywatne demo</strong></header>
 <section class="intro"><h1 id="introTitle">Moja glikemia</h1><p id="introText">Prototyp na danych fikcyjnych. Najpierw odczyt i stan alarmu; sterowanie pokazem jest niżej, w panelu pokazu.</p></section>
 <p class="role-line" id="roleLine"><span id="roleName">Telefon pacjenta</span><a class="lablink" href="#demoPanel">Panel pokazu</a></p>
+<section class="famphone" id="famPhone" aria-label="Telefon rodzica" aria-live="polite" hidden><div class="ftop"><span class="fbrand"><i></i>GlukoCare</span><span class="fpill" id="famPill">Rodzic</span></div>
+<p class="fwho" id="famWho"></p><p class="flost" id="famLost" hidden>Brak połączenia z serwerem: ostatni znany stan. To nie jest utrata danych z czujnika.</p>
+<div class="fcard"><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fsrc" id="famSrc"></p></div>
+<div class="fmsg" id="famMsg"><span id="famMsgText"></span><small id="famMsgNote"></small></div>
+<div class="fmsg" id="famReact"><small class="fhead">Kto reaguje</small><span id="famFam"></span><div class="facts" id="famActs"></div></div>
+<ol class="fsteps" id="famSteps" aria-label="Przebieg sprawy" hidden></ol>
+<p class="ffoot">Ten telefon nie wysyła SMS-ów ani powiadomień poza pokazem i nie podaje dawek. Kontakt nie jest potwierdzeniem pomocy.</p></section>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>
