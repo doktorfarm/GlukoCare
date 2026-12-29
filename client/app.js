@@ -11,10 +11,13 @@ const view=new URL(location.href).searchParams.get("widok");
 // Inside the presenter page /razem each view sits in a frame with ?osadzony=1; the page then drops its own header, tabs
 // and the cards that do not belong to the alert flow (CSS on html[data-embedded]). Nothing else changes.
 if(new URL(location.href).searchParams.get("osadzony")==="1")document.documentElement.dataset.embedded="true";
-const role=view==="opiekun"?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
+// The parent who watches (2026-12-29, second UX audit point 5) is apart from the carer who acts: the same case and the
+// same carer A account on the server, but this phone only shows it; the same person can switch to act as carer A.
+const observer=view==="rodzic";
+const role=view==="opiekun"||observer?"A":view==="rezerwowy"?"B":view==="dyzur"?"D":view==="badacz"?"R":null;
 const carer=role!==null;
 const viewHeader={"X-GlukoCare-View":role??"P"};
-el(role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
+el(observer?"parentTab":role==="A"?"carer":role==="B"?"backup":role==="D"?"desk":role==="R"?"researcher":"patient").setAttribute("aria-current","page");
 // Every view sees the alert, the case and the reading first; the calculators and the help nearby stay folded until
 // opened (2026-12-22: fewer options at once). Only the desk opens them, because it prepares the ZRM hand-over there.
 const tools=/** @type {HTMLDetailsElement|null} */ (el("toolsBox"));
@@ -31,7 +34,19 @@ const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
  B:["Zgłoszenie","Alarm trafia do Ciebie, gdy opiekun A nie zareaguje.","Telefon opiekuna B (zastępczy)"],
  D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
  R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
-{const [t,x,n]=ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
+document.documentElement.dataset.role=observer?"O":role??"P";
+{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
+// The demo panel is a mode of its own, opened on request (second UX audit point 7): the phone shows only the app until
+// the person asks for the panel ("Panel pokazu"); the choice is kept in this browser. Inside /razem and the mock-up the
+// frames keep their own small part of it.
+const DEMO_KEY="glukocare-demo";
+/** @param {boolean} on */
+function demoMode(on){const de=document.documentElement;if(!de?.dataset)return;if(on)de.dataset.demo="1";else delete de.dataset.demo;
+ try{if(on)localStorage.setItem(DEMO_KEY,"1");else localStorage.removeItem(DEMO_KEY);}catch{/* private mode: only this page */}}
+{let on=false;try{on=localStorage.getItem(DEMO_KEY)==="1";}catch{/* none */}
+ if(on||location.hash==="#demoPanel"||new URL(location.href).searchParams.get("pokaz")==="1")demoMode(true);}
+for(const a of document.querySelectorAll?.('a[href="#demoPanel"]')??[])a.addEventListener("click",(/** @type {Event} */ e)=>{e.preventDefault();demoMode(true);el("demoPanel")?.scrollIntoView?.({block:"start"});document.getElementById("navMore")?.removeAttribute("open");});
+el("demoClose")?.addEventListener?.("click",()=>{demoMode(false);scrollTo?.(0,0);});
 let model=/** @type {LiveState|null} */ (null),reading="",busy=false,online=false;
 // Demo of a lost server on this device only: until outageUntil the live requests (state, actions, messages, ZRM) fail
 // as they would with no network, so the page takes its ordinary offline path. The server and the other views go on.
@@ -104,12 +119,14 @@ function controls(){
  for(const [id,[mode]] of Object.entries(presets)){el(id).disabled=busy||!online;const on=String(model?.scenario===mode);if(typeof el(id).setAttribute==="function"&&el(id).getAttribute?.("aria-pressed")!==on)el(id).setAttribute("aria-pressed",on);}
  const loopOpen=Boolean(model?.safety&&model.safety.closedAt==null);
  const action=playing?null:loopOpen&&["A","B","D"].includes(/** @type {string} */ (role))&&!(role==="D"&&model?.deskPhase==="no_result"&&model?.deskAttempt!=null)?"safety-confirm":role==="D"?(deskAction[/** @type {string} */ (model?.deskPhase)]||(model?.deskPhase==="no_result"&&model?.deskAttempt!=null?"desk-confirm":null)):carer?(model?.target===role?"accept":p==="accepted"&&model?.acceptedBy===role?"contact":null):p==="idle"?"start":null;
- const b=el("primary"); b.hidden=!action;if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
+ // The patient's main screen has no "start" (second UX audit point 2): the simulation starts in the demo panel.
+ const ds=el("demoStart");if(ds){ds.hidden=carer||!(p==="idle"||p==null)||playing;ds.disabled=busy||!online;}
+ const b=el("primary"); b.hidden=!action||(action==="start"&&!carer);if(action){b.dataset.action=action;b.textContent=actionLabels[action]+(action==="desk-confirm"&&model?.deskPhase==="no_result"?" (po terminie)":"");}
  const timer=el("demoTimer");
  const seconds=model?.deskSeconds??model?.familySeconds??model?.secondsLeft??(loopOpen?model?.safety?.nextSeconds:null);
  timer.hidden=!online||seconds==null;
  if(!timer.hidden)timer.textContent=(model?.deskSeconds==null&&model?.familySeconds==null&&model?.secondsLeft==null?"Następna runda pętli bezpieczeństwa za ":model?.deskSeconds!=null?"Czas na następny krok dyżuru: ":model?.familySeconds!=null?"Czas na zapis wyniku kontaktu: ":/** @type {LiveState} */ (model).target==="A"?"Do przekazania opiekunowi B: ":"Do końca oczekiwania: ")+seconds+" s (demo)";
- el("testHint").hidden=carer||p!=="idle";
+ el("testHint").hidden=true;
  const failed=el("failedContact");failed.hidden=action!=="contact"&&action!=="desk-confirm";
  const lose=el("sensorLoss");lose.hidden=carer||playing||p!=="monitoring"||model?.sensorLost!=null;lose.disabled=busy||!online;
  const cut=el("serverLoss");cut.hidden=!outage()&&(!online||!p||p==="idle");cut.disabled=busy&&!outage();
@@ -145,7 +162,8 @@ const famText=(id,text)=>{const n=el(id);if(n&&n.textContent!==text)n.textConten
 function famPhone(v){
  const box=el("famPhone");if(!box)return;box.hidden=!famRole;if(!famRole)return;
  const k=v?.linked??null,r=k?.reading??null,vals=v?.samples??[],idle=!k&&(!v?.phase||v.phase==="idle");
- famText("famPill",role==="B"?"Opiekun B":k?.adult?"Bliska osoba":"Rodzic");
+ famText("famPill",observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
+ el("famActs").hidden=observer;const sw=el("famSwitch");if(sw)sw.hidden=!observer;
  famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):idle?"Twoje dziecko (dane fikcyjne)":"Test zasad alarmu (dane fikcyjne)");
  el("famLost").hidden=online;
  const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
@@ -290,6 +308,8 @@ function stages(v){
 /** @param {LiveState} v */
 function render(v){
  model=v;
+ // No "Gotowi do testu" card on the patient's own screen at rest (second UX audit point 2): the reading comes first.
+ el("statusCard").hidden=!carer&&(!v.phase||v.phase==="idle");
  linkCard(v);
  const variant=v.scenario||"";
  const steady=v.phase==="monitoring"&&!variant&&v.alertAt==null&&v.trend!=null&&v.level?v.level.key:"";
@@ -487,6 +507,7 @@ async function sync(action,scenario,trend){
  finally{if(action){busy=false;controls();}else{polling=false;}}
 }
 el("primary").onclick=()=>sync(el("primary").dataset.action);
+if(el("demoStart"))el("demoStart").onclick=()=>sync("start");
 el("restart").onclick=()=>sync("start",undefined,model?.scenario?undefined:model?.trend??undefined);
 for(const [key] of TREND_KEYS)el("trend-"+key).onclick=()=>{
  pilotMessage("");
