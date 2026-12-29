@@ -691,7 +691,13 @@ const SCENARIOS={
       const box=await p.locator('.gcn-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.y+box.height<=740+1,'the menu fits the screen');
       await p.keyboard.press('Escape');assert.equal(await p.isVisible('#navTech'),false,'Escape closes the menu');
       assert.equal(await p.evaluate(()=>document.activeElement===document.querySelector('#navMore summary')),true,'focus goes back to "Menu"');
-      await p.click('#navMore summary');await p.mouse.click(width/2,700);assert.equal(await p.isVisible('#navTech'),false,'a click outside closes it');
+      // "Outside" is the strip left of the menu: the phone menu now reaches almost to the bottom of the screen (four
+      // groups, 2026-12-26), so the old fixed point low on the screen landed on one of its links.
+      await p.click('#navMore summary');{const mb=await p.locator('.gcn-menu').boundingBox();
+        assert.ok(mb.x>=6,'the phone menu leaves a strip at the left edge');
+        const x=mb.x/2,y=mb.y+mb.height/2;assert.equal(await p.evaluate(([x,y])=>!document.elementFromPoint(x,y).closest('.gcn-menu,a,button,summary'),[x,y]),true,'the point is outside the menu and on no control');
+        await p.mouse.click(x,y);}
+      assert.equal(await p.isVisible('#navTech'),false,'a click outside closes it');
       await p.click('#navMore summary');await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).click();await p.waitForURL(/\/logowanie$/);
       assert.equal(await p.getAttribute('#navMore','open'),null,'the menu is closed on the new page');
       await c.close();
