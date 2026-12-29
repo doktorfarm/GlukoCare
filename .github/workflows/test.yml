@@ -159,6 +159,7 @@ jobs:
       - run: node tests/gdansk.mjs
       - run: node tests/city-site.mjs
       - run: node tests/consistency.mjs
+      - run: node tests/poz-poradnia.mjs
       - run: node tests/pastel.mjs
       - run: node tests/one-look.mjs
       - run: node tests/assistant.mjs

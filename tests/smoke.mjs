@@ -1084,7 +1084,7 @@ console.log('PASS: messaging API and card: channels per view, consent, moderatio
  const d=await ui('https://demo.invalid/?widok=dyzur');
  assert.deepEqual(d.g('zrmPlaces').children.map(b=>[b.id,b.attributes['aria-pressed']]),[['place-dom','true'],['place-szkola','false'],['place-basen','false'],['place-dziadkowie','false']]);
  assert.equal(d.texts('zrmStations')[0],'Stacja ZRM Północ · 1,8 km');
- assert.equal(d.texts('zrmClinics')[0],'Przychodnia Klonowa · 1,0 km · zamknięta teraz (pn–pt 8:00–18:00)');
+ assert.equal(d.texts('zrmClinics')[0],'POZ Klonowa · 1,0 km · zamknięta teraz (pn–pt 8:00–18:00)');
  assert.match(d.texts('zrmClinics').find(t=>t.startsWith('Nocna')),/ · otwarta teraz \(/);
  assert.match(d.g('zrmNote').textContent,/fikcyjne/);
  assert.ok(d.g('zrmMap').children.some(n=>n.tag==='circle'&&n.attributes.class==='me'));
