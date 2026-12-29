@@ -1010,9 +1010,9 @@ async function handle(request,env){
     return new Response(themed("landing",LANDING_PAGE,PASTEL_PAGES.landing),{headers:{...headers,"Content-Type":"text/html; charset=utf-8",
       "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; media-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"}});
   }
-  // The landing film (media/): three named files only, served after sign-in from the static assets of wrangler.toml
+  // The landing film and the app mock-up slides (media/): named files only, served after sign-in from the static assets of wrangler.toml
   // (run_worker_first), so Range requests (Safari plays video only with them) are answered by Cloudflare itself.
-  const film=/^\/media\/(start-film(?:-petla)?\.mp4|start-film-plakat\.jpg)$/.exec(u.pathname);
+  const film=/^\/media\/(start-film(?:-petla)?\.mp4|start-film-plakat\.jpg|aplikacja-[1-9]\.webp)$/.exec(u.pathname);
   if(film){
     if(request.method!=="GET"&&request.method!=="HEAD")return error("Nieobsługiwana metoda.",405);
     if(!env.ASSETS)return error("Film nie jest dostępny w tej wersji demo.",404);

@@ -9,11 +9,11 @@ for(const file of readdirSync(migrations).filter(f=>f.endsWith('.sql')).sort()){
  db.exec(readFileSync(new URL(file,migrations),'utf8'));
 }
 // Static assets like wrangler.toml [assets]: files from media/, with Range answers (Safari plays video only with them).
-const MEDIA_TYPES={'.mp4':'video/mp4','.jpg':'image/jpeg'};
+const MEDIA_TYPES={'.mp4':'video/mp4','.jpg':'image/jpeg','.webp':'image/webp'};
 const ASSETS={async fetch(request){
  const name=new URL(request.url).pathname.slice(1);
  const type=MEDIA_TYPES[name.slice(name.lastIndexOf('.'))];
- if(!/^[\w-]+\.(mp4|jpg)$/.test(name)||!type)return new Response(null,{status:404});
+ if(!/^[\w-]+\.(mp4|jpg|webp)$/.test(name)||!type)return new Response(null,{status:404});
  let body;try{body=readFileSync(new URL('./media/'+name,import.meta.url));}catch{return new Response(null,{status:404});}
  const size=body.length,m=/^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range')||'');
  const h={'Content-Type':type,'Accept-Ranges':'bytes','Cache-Control':'no-store'};
