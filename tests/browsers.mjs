@@ -11,7 +11,7 @@ import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 // A phone page is ready: the parent's phone on the carers' views (2026-12-29, one look), the alert card on the others.
-const READY="#famPhone:not([hidden]), html:not([data-fam]) #statusCard";
+const READY="#famPhone:not([hidden]), html:not([data-fam]) #readingCard";
 
 const ENGINES={chromium:{type:chromium,device:{viewport:{width:390,height:844}}},webkit:{type:webkit,device:devices['iPhone 13']}};
 const wanted=(process.env.BROWSERS||'chromium').split(',').map(s=>s.trim()).filter(Boolean);
@@ -42,7 +42,9 @@ async function scenario(engine,base,title,run,child){
   // that still run with every animation on, so the moving look stays checked in both engines.
   const reducedMotion=MOTION.has(title)?'no-preference':'reduce';
   const newContext=browser.newContext.bind(browser);
-  browser.newContext=(options={})=>newContext({reducedMotion,...options});
+  // These scenarios drive the show from the phone's demo panel, a mode opened on request since 2026-12-29 (second UX
+  // audit): every page here starts with it open; tests/ux-audit-browser.mjs checks the closed default.
+  browser.newContext=async(options={})=>{const c=await newContext({reducedMotion,...options});await c.addInitScript(()=>{try{localStorage.setItem('glukocare-demo','1');}catch{}});return c;};
   const ctx=await browser.newContext({...device});
   const errors=[],cancelled=[];
   // WebKit reports a request to this same server that a reload or a stopped server cut off as "... /api/x due to access
@@ -88,7 +90,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8'],'/miasto/':['miasto/index.html','text/html; charset=utf-8'],'/miasto/index.html':['miasto/index.html','text/html; charset=utf-8'],'/miasto/planer.html':['miasto/planer.html','text/html; charset=utf-8'],'/miasto/zestaw.html':['miasto/zestaw.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/makieta.html':['makieta.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8'],'/miasto/':['miasto/index.html','text/html; charset=utf-8'],'/miasto/index.html':['miasto/index.html','text/html; charset=utf-8'],'/miasto/planer.html':['miasto/planer.html','text/html; charset=utf-8'],'/miasto/zestaw.html':['miasto/zestaw.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -100,7 +102,7 @@ const SCENARIOS={
   // Patient starts, the alert reaches A, A takes it and records contact; the patient sees who owns the case.
   async 'alert: pacjent → opiekun A → kontakt'({open}){
     const patient=await open(),carer=await open('opiekun');
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await patient.click('#demoStart');
     await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
     // The patient's page reads the state on its own schedule (every 0.4 s), so wait for it rather than assume it.
     await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:5000});
@@ -121,7 +123,8 @@ const SCENARIOS={
     const p=await open();
     await p.setViewportSize({width:1440,height:900});
     assert.equal(await p.isVisible('#navAll'),false,'the page is under "Więcej" in the top bar');
-    await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/\/razem$/);
+    // Since 2026-12-29 the family app's menu lists only the phone's places; the presenter page is in the site's menu.
+    await p.goto(p.url().replace(/\/(\?.*)?$/,'/makieta'));await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/\/razem$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=i=>p.frames().find(f=>f.url().includes(['widok=pacjent','widok=opiekun','widok=rezerwowy','widok=dyzur'][i]));
     for(let i=0;i<4;i++)await col(i).waitForSelector(READY);
@@ -129,7 +132,7 @@ const SCENARIOS={
     const boxes=await Promise.all([0,1,2,3].map(i=>p.locator('iframe').nth(i).boundingBox()));
     assert.equal(new Set(boxes.map(b=>Math.round(b.y))).size,1,'four columns side by side: '+JSON.stringify(boxes));
     const patient=col(0),carer=col(1);
-    await patient.waitForSelector('#primary:not([hidden])');await press(patient,'#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await press(patient,'#demoStart');
     await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
     await press(carer,'#primary');
     for(const i of [0,2,3])await col(i).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
@@ -138,7 +141,7 @@ const SCENARIOS={
   // loss; the patient's page stays online; when the cut ends, A sees what the server decided meanwhile (alert at B).
   async 'brak serwera u opiekuna A: odczyt oznaczony, serwer działa dalej'({open}){
     const patient=await open(),carer=await open('opiekun');
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await patient.click('#demoStart');
     await carer.waitForFunction(()=>document.getElementById('primary').textContent==='Przejmuję alert'&&!document.getElementById('primary').hidden,null,{timeout:20000});
     await carer.click('#serverLoss');
     await carer.waitForFunction(()=>document.getElementById('networkBadge').textContent==='Brak łączności');
@@ -211,7 +214,7 @@ const SCENARIOS={
   // Safety loop: after the desk records no contact, rounds repeat until someone confirms; B confirms from the phone.
   async 'pętla bezpieczeństwa: rundy aż do potwierdzenia kontaktu'({open}){
     const p=await open(),a=await open('opiekun'),b=await open('rezerwowy'),d=await open('dyzur');
-    await p.waitForSelector('#primary:not([hidden])');await p.click('#primary');
+    await p.waitForSelector('#demoStart:not([hidden])');await p.click('#demoStart');
     const press=async(page,label)=>{await page.waitForFunction(l=>{const x=document.getElementById('primary');return !x.hidden&&!x.disabled&&x.textContent.startsWith(l);},label,{timeout:20000});await page.click('#primary');};
     const fail=async page=>{await page.waitForSelector('#failedContact:not([hidden]):not([disabled])');await page.click('#failedContact');};
     await press(a,'Przejmuję alert');await fail(a);
@@ -245,7 +248,7 @@ const SCENARIOS={
     // profile stretched to 1440 px, a click inside these frames did not reach the button; cause not established.)
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'razem');await p.goto(base+'/telefon.html');
-    await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/razem\.html$/);
+    await p.goto(base+'/makieta.html');await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/razem\.html$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=v=>p.frames().find(f=>f.url().endsWith('#'+v));
     for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector(READY);
@@ -254,7 +257,7 @@ const SCENARIOS={
     const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>{const b=document.getElementById('primary');return [document.getElementById('headline').textContent,document.getElementById('networkBadge').textContent,
       document.getElementById('network').textContent,'primary '+b.textContent+(b.hidden?' hidden':'')+(b.disabled?' disabled':''),'nav '+performance.getEntriesByType('navigation').map(n=>n.type).join(','),
       'run '+(JSON.parse(localStorage.getItem('glukocare-demo')||'null')?.row?.run??'brak'),location.href].join(' / ');}).catch(x=>x.message));throw new Error(e.message+' | '+seen.join(' | '));};
-    await col('pacjent').waitForSelector('#primary:not([hidden])');await press(col('pacjent'),'#primary');
+    await col('pacjent').waitForSelector('#demoStart:not([hidden])');await press(col('pacjent'),'#demoStart');
     await col('pacjent').waitForFunction(()=>document.getElementById('headline').textContent!=='Gotowi do testu',null,{timeout:10000}).catch(report);
     await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000}).catch(report);
     await press(col('opiekun'),'#primary');
@@ -264,7 +267,7 @@ const SCENARIOS={
   async 'wersja hostowana (Pages): alert i kalkulator w samej przeglądarce'({ctx,watch}){
     const base=hosted();
     const patient=watch(await ctx.newPage(),'pacjent');await patient.goto(base+'/#pacjent');
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await patient.click('#demoStart');
     await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:20000});
     await patient.click('#toolsBox summary');await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
     await patient.waitForFunction(()=>/22,9/.test(document.getElementById('calcOut').textContent),null,{timeout:10000});

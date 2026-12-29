@@ -1131,7 +1131,9 @@ console.log('PASS: ZRM simulation API and card: fictional places, desk-only step
  assert.equal((await call('/razem',{method:'POST',body:{}})).status,405);
  const html=(await call('/')).payload;
  // The shared top bar (lib/site-nav.mjs) leads to /razem from the "Więcej" menu; nothing else on the page lists pages.
- assert.match(html,/<a id="navAll" href="\/razem"><b>Tryb prezentera<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
+ // The family app's menu (2026-12-29, second UX audit) holds only the phone's places and one way back to the site;
+ // the presenter page is listed in the menu of the site's other pages.
+ assert.doesNotMatch(html,/id="navAll"/);assert.match((await call('/makieta')).payload,/<a id="navAll" href="\/razem"><b>Tryb prezentera<\/b>/);assert.match(all.payload,/<nav class="gcn"/);
  assert.doesNotMatch(html,/class="allroles"|id="allRoles"/);
  const rule=html.match(/html\[data-embedded\] :is\(([^)]*)\)\{display:none!important\}/);
  assert.ok(rule,'framed pages hide their chrome');

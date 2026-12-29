@@ -4,7 +4,7 @@
 //  - on a phone the devices go one under another without sideways scroll;
 //  - "▶ Odtwórz scenariusz" plays one case on all three: the parent's phone and the patient's screen show the same
 //    reading as the crew's tablet, the tablet moves from the crew to the SOR by itself, the line "Teraz" follows;
-//  - the parent's phone is the family app's carer screen (one look, 2026-12-29), with who reacts and the take-over button;
+//  - the parent's phone is the family app's parent screen (one look, 2026-12-29), with who reacts, read-only;
 //  - a late answer to the parent's phone never shows an older step (one request held back on purpose), and a lost server
 //    is told as a lost server with the last reading kept, not as lost sensor data;
 //  - no script errors in the page or the frames.
@@ -26,7 +26,7 @@ await new Promise((ok,fail)=>{const t=setTimeout(()=>fail(new Error('server did 
 const errors=[];
 const watch=(p,label)=>{p.on('pageerror',e=>errors.push(label+': '+e.message));return p;};
 const box=(p,s)=>p.evaluate(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height};},s);
-const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='parent'?'widok=opiekun':'rola=pacjent')});
+const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='parent'?'widok=rodzic':'rola=pacjent')});
 const until=async(fn,ms,what)=>{const t0=Date.now();for(;;){const v=await fn();if(v)return v;if(Date.now()-t0>ms)throw new Error('timeout: '+what);await new Promise(r=>setTimeout(r,400));}};
 try{
   for(const name of wanted){const browser=await ENGINES[name].launch();
@@ -58,13 +58,13 @@ try{
         // Requests of the parent's phone frame: one held back, later all refused.
         let n=0,hold=null,down=false;
         await ctx.route(u=>u.pathname==='/api/state',async(route,req)=>{
-          if(!String(req.frame().url()).includes('widok=opiekun'))return route.continue();
+          if(!String(req.frame().url()).includes('widok=rodzic'))return route.continue();
           if(down)return route.abort('internetdisconnected');
           // The answer is taken from the server now and handed to the page only later, so it is really an old answer.
           n++;if(n===8&&!hold){const old=await route.fetch();hold={route,old};return;}return route.continue();});
         await p.goto(origin+'/makieta');await p.waitForTimeout(1500);
         const par=()=>frame(p,'parent');
-        assert.equal(await par().evaluate(()=>document.documentElement.dataset.fam),'1','the parent\'s frame is the family app\'s carer phone');
+        assert.equal(await par().evaluate(()=>document.documentElement.dataset.fam),'1','the parent\'s frame is the family app\'s parent phone');
         assert.equal(await par().evaluate(()=>document.getElementById('statusCard').getClientRects().length),0,'only the parent\'s phone screen in the frame');
         // Every family message the parent's phone shows, in order.
         await par().evaluate(()=>{window.__msgs=[];new MutationObserver(()=>{const t=document.getElementById('famMsgText').textContent||'';if(t&&window.__msgs.at(-1)!==t)window.__msgs.push(t);}).observe(document.getElementById('famPhone'),{childList:true,subtree:true,characterData:true});});
@@ -73,7 +73,8 @@ try{
         // The alarm: the same reading on the parent's phone, the patient's screen and the crew's tablet.
         await until(()=>par().evaluate(()=>/Alarm z czujnika/.test(document.getElementById('famMsgText').textContent)),40000,'alarm on the parent\'s phone');
         assert.match(await par().textContent('#famFam'),/opiekun/,'who reacts is shown');
-        assert.equal(await par().evaluate(()=>!document.getElementById('primary').hidden&&!!document.getElementById('primary').closest('#famPhone')),true,'the take-over button sits on the parent\'s phone');
+        // The watching parent (second UX audit, 2026-12-29): no buttons here; acting is carer A's phone.
+        assert.equal(await par().evaluate(()=>document.getElementById('famActs').hidden),true,'no buttons on the watching parent\'s phone');
         // While the case moves on, the request held since the start answers late: it must not take the phone back.
         await p.waitForTimeout(2500);assert.ok(hold,'one answer held back');await hold.route.fulfill({response:hold.old});hold=null;
         const same=await until(async()=>{const pa=await par().evaluate(()=>document.getElementById('famMg').textContent);

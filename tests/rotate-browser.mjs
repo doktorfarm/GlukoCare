@@ -46,6 +46,8 @@ for(const engine of wanted){
   const child=await server(port),base='http://127.0.0.1:'+port;
   const browser=await type.launch(),errors=[];
   const ctx=await browser.newContext({...device,reducedMotion:'reduce'});
+  // The role tabs sit in the demo panel, opened on request since 2026-12-29 (second UX audit): open it for this test.
+  await ctx.addInitScript(()=>{try{localStorage.setItem('glukocare-demo','1');}catch{}});
   /** @param {string} path */
   const open=async path=>{const p=await ctx.newPage();p.on('pageerror',e=>errors.push(engine+' '+path+': '+e.message));
     let loads=0;p.on('load',()=>loads++);await p.goto(base+path);await p.waitForTimeout(900);return {p,loads:()=>loads};};

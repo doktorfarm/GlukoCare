@@ -33,7 +33,7 @@ try{
   const csp=page.headers.get('content-security-policy');
   assert.match(csp,/default-src 'none'/);assert.match(csp,/connect-src 'self'/);assert.match(csp,/frame-src 'self'/);assert.doesNotMatch(csp,/https?:/,'no outside address allowed');
   const html=page.j;
-  assert.deepEqual([...html.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['/pulpit?rola=pacjent&amp;osadzony=1','/?widok=opiekun&amp;osadzony=1','/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E'],'patient and crew/SOR are the dashboards, the parent is the family app\'s carer screen, all framed');
+  assert.deepEqual([...html.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['/pulpit?rola=pacjent&amp;osadzony=1','/?widok=rodzic&amp;osadzony=1','/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E'],'patient and crew/SOR are the dashboards, the parent is the family app\'s parent screen, all framed');
   // One parent's phone (2026-12-29, owner: "inny telefon rodzica… sam wygląd"): no second drawing of it on this page.
   assert.ok(!html.includes('id="app-parent"')&&!html.includes('paintParent'),'the parent\'s phone is not drawn by the page');
   assert.deepEqual(MOCKUP_DEVICES.map(d=>d[2]),['Osoba chora','Rodzic / opiekun','ZRM / SOR']);
@@ -58,7 +58,7 @@ try{
   execFileSync(process.execPath,[new URL('../hosted/build.mjs',import.meta.url).pathname],{stdio:'ignore'});
   const file=new URL('../hosted/dist/makieta.html',import.meta.url);assert.ok(existsSync(file));
   const st=readFileSync(file,'utf8');
-  assert.deepEqual([...st.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['pulpit.html?rola=pacjent&amp;osadzony=1','telefon.html?osadzony=1#opiekun','pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E']);
+  assert.deepEqual([...st.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['pulpit.html?rola=pacjent&amp;osadzony=1','telefon.html?osadzony=1#rodzic','pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E']);
   assert.ok(st.includes('<script src="worker.js"></script>'),'the page gets the in-browser server');
   assert.ok(!/(src|href)="\//.test(st),'only relative addresses, so it works under a Pages subpath');
   assert.ok(st.includes('id="navMock" href="makieta.html"'));

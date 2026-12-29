@@ -40,7 +40,7 @@ const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
  B:["Zgłoszenie","Alarm trafia do Ciebie, gdy opiekun A nie zareaguje.","Telefon opiekuna B (zastępczy)"],
  D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
  R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
-document.documentElement.dataset.role=observer?"O":role??"P";
+if(document.documentElement?.dataset)document.documentElement.dataset.role=observer?"O":role??"P";
 {const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
 // The demo panel is a mode of its own, opened on request (second UX audit point 7): the phone shows only the app until
 // the person asks for the panel ("Panel pokazu"); the choice is kept in this browser. Inside /razem and the mock-up the

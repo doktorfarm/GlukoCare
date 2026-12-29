@@ -1413,6 +1413,14 @@ details.more{margin-top:12px}details.more>summary{cursor:pointer;display:inline-
 .pilot-now{font-size:1.05rem;margin-top:10px}.chart .low-line{stroke:#fb7185;stroke-dasharray:4 5;stroke-width:1.2}.owner.seen{background:#60a5fa24;color:#bfdbfe}
 /* The shared top bar (lib/site-nav.mjs); a page inside /razem (?osadzony=1) drops it with the rest of the chrome. */
 ${SITE_NAV_CSS}
+/* Second UX audit (2026-12-29): the demo panel only on request; the patient's reading right under a compact header. */
+html:not([data-demo]):not([data-embedded]) #demoPanel{display:none!important}
+.demo-close{float:right;margin:0 0 8px 8px}html[data-embedded] .demo-close{display:none}
+html[data-role="P"] .cols>.col:last-child{order:-1}html[data-role="P"] .cols{display:flex;flex-direction:column}
+@media(min-width:700px){html[data-role="P"] .cols{display:grid}html[data-role="P"] .cols>.col:last-child{order:0}}
+@media(max-width:599px){.intro{margin:12px 0 8px}.intro h1{font-size:1.6rem;margin:0}#introText{display:none}.role-line{margin:0 0 10px}}
+.contacts{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}.contacts li{display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid rgba(140,170,255,.12)}.contacts span{color:var(--muted,#97a4c6);font-size:14px}
+.famphone .fswitch{display:block;text-align:center;padding:12px;border-radius:14px;border:1px solid rgba(91,140,255,.45);color:#cfe0ff;font-weight:600;min-height:44px}.famphone .fswitch[hidden]{display:none}
 /* One parent's phone (2026-12-29): the carers' phones in the mock-up's look; inside the mock-up only this screen. */
 html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam] main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
 .famphone{display:flex;flex-direction:column;gap:12px;margin:0 0 16px;font-size:16px;line-height:1.4}
@@ -1468,6 +1476,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <div class="fcard"><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fsrc" id="famSrc"></p></div>
 <div class="fmsg" id="famMsg"><span id="famMsgText"></span><small id="famMsgNote"></small></div>
 <div class="fmsg" id="famReact"><small class="fhead">Kto reaguje</small><span id="famFam"></span><div class="facts" id="famActs"></div></div>
+<a class="fswitch" id="famSwitch" href="/?widok=opiekun" hidden>Działam też jako opiekun A: przejmuję kontakt →</a>
 <ol class="fsteps" id="famSteps" aria-label="Przebieg sprawy" hidden></ol>
 <p class="ffoot">Ten telefon nie wysyła SMS-ów ani powiadomień poza pokazem i nie podaje dawek. Kontakt nie jest potwierdzeniem pomocy.</p></section>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
@@ -1534,9 +1543,15 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <div class="chat-compose" id="chatCompose" hidden><label class="sr" for="chatText">Treść wiadomości</label><textarea id="chatText" maxlength="500" rows="2" placeholder="Napisz wiadomość"></textarea><button class="primary" id="chatSend">Wyślij</button></div>
 <p class="sub" id="chatMsg" role="alert" hidden></p>
 </section>
-<section class="demo-panel" id="demoPanel" aria-label="Panel pokazu"><div class="demo-head"><p class="label">PANEL POKAZU · NIE JEST CZĘŚCIĄ APLIKACJI</p><h2>Sterowanie pokazem</h2><p class="sub">Tu przełączasz widoki i uruchamiasz scenariusze. W prawdziwej aplikacji tego nie ma: pacjent, rodzic i opiekunowie widzą tylko ekran powyżej.</p></div>
+<section class="card" id="contactsCard" aria-labelledby="contactsTitle"><p class="label">KONTAKTY · OSOBY FIKCYJNE</p><h2 id="contactsTitle">Kontakty</h2>
+<ul class="contacts"><li><b>Opiekun A (rodzic)</b><span>pierwszy dostaje alarm i przejmuje kontakt</span></li><li><b>Opiekun B</b><span>dostaje alarm, gdy A nie zareaguje</span></li><li><b>Dyżur GlukoCare</b><span>gdy opiekunowie nie potwierdzą kontaktu</span></li><li><b>Poradnia diabetologiczna</b><span>pon.–pt. 8–15, po epizodzie</span></li></ul>
+<p class="sub">W zagrożeniu życia dzwoni się pod 112 od razu, bez czekania na eskalację. GlukoCare nie wzywa służb i nie dzwoni za nikogo.</p></section>
+<section class="card" id="settingsCard" aria-labelledby="settingsTitle"><p class="label">USTAWIENIA · PROTOTYP</p><h2 id="settingsTitle">Ustawienia</h2>
+<ul class="contacts"><li><b>Jednostka</b><span>mg/dL (stała w prototypie)</span></li><li><b>Powiadomienia</b><span>tylko na tej stronie: bez SMS-ów i push</span></li><li><b>Dane</b><span>wyłącznie fikcyjne, zapisane w tym pokazie</span></li></ul>
+<div class="actions"><a class="lablink" href="#toolsBox">Narzędzia: kalkulatory bez dawek</a><a class="lablink" href="#demoPanel">Panel pokazu</a></div></section>
+<section class="demo-panel" id="demoPanel" aria-label="Panel pokazu"><div class="demo-head"><p class="label">PANEL POKAZU · NIE JEST CZĘŚCIĄ APLIKACJI</p><button type="button" class="secondary demo-close" id="demoClose">Zamknij panel pokazu</button><h2>Sterowanie pokazem</h2><p class="sub">Tu przełączasz widoki i uruchamiasz scenariusze. W prawdziwej aplikacji tego nie ma: pacjent, rodzic i opiekunowie widzą tylko ekran powyżej.</p></div>
 <h3 class="demo-sub">Przełącz widok</h3>
-<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur demo">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
+<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="parentTab" href="/?widok=rodzic">Rodzic</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur demo">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
 <p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
 <p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
@@ -1549,7 +1564,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <button id="goDeskFail">Dyżur bez kontaktu<small>A, B i dyżur bez kontaktu. Sprawa zostaje otwarta; dyżur może przygotować zgłoszenie do ZRM (symulacja).</small></button>
 <button id="goUnknown">Brak potwierdzenia dostawy<small>Nie potwierdzono dostarczenia do A. Brak potwierdzenia to nie odbiór: alert idzie do B.</small></button>
 </div></details></section>
-<div class="actions demo-actions" id="demoActions"><button id="restart" class="secondary" hidden>Uruchom od nowa</button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="serverLoss" class="secondary" hidden>Symuluj brak serwera (8 s)</button></div>
+<div class="actions demo-actions" id="demoActions"><button id="demoStart" hidden>Uruchom symulację</button><button id="restart" class="secondary" hidden>Uruchom od nowa</button><button id="sensorLoss" class="secondary" hidden>Symuluj utratę sensora</button><button id="serverLoss" class="secondary" hidden>Symuluj brak serwera (8 s)</button></div>
 <section class="card pilot" id="pilotCard" aria-label="Twój czujnik: sterowanie symulacją" hidden><p class="label">TWÓJ CZUJNIK · SYMULACJA</p><h2>Jak zmienia się odczyt?</h2>
 <p class="sub" id="pilotNote">Dotknij kierunku: symulacja ruszy, a opiekunowie A, B i dyżur zobaczą te same liczby. W trakcie możesz zmienić kierunek.</p>
 <p class="level pilot-now" id="pilotNow" aria-live="polite" hidden></p>

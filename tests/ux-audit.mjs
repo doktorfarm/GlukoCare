@@ -55,13 +55,23 @@ assert.doesNotMatch(script,/who\.textContent=event\.actor\+": "/);
 // 5. The menu: the phone app starts with the phone's own places; other pages do not get them.
 const phoneNav=siteNav(NAV_WORKER,'phone'),showNav=siteNav(NAV_WORKER,'show'),pagesNav=siteNav(NAV_PAGES,'phone');
 for(const nav of [phoneNav,pagesNav]){
-  assert.ok(nav.indexOf('Ten telefon')<nav.indexOf('Serwis GlukoCare')&&nav.indexOf('Serwis GlukoCare')<nav.indexOf('id="navCity"'),'own places, then the site');
-  for(const h of ['#top','#historyCard','#chatCard','#toolsBox','#demoPanel'])assert.ok(nav.includes('href="'+h+'"'),h);}
+  // Second UX audit (2026-12-29, point 1): home, history, messages, contacts, settings and one way back to the site.
+  const menu=nav.slice(nav.indexOf('class="gcn-menu"'));const links=[...menu.matchAll(/<a [^>]*href="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(links.slice(0,5),['#top','#historyCard','#chatCard','#contactsCard','#settingsCard'],'own places');
+  assert.equal(links.length,6,'six links in the menu, not 21: '+links.join(' '));assert.match(nav,/id="navBackSite"/);assert.doesNotMatch(menu,/id="navCity"|gcn-mob/);}
 assert.doesNotMatch(showNav,/Ten telefon|navOwn/);
 assert.match(html,/<body id="top">/);
 
 // 6. The mock-up page: flat on a phone screen, no scale() there, no camera island, frames kept on wider screens.
-assert.match(MOCKUP_PAGE,/matchMedia\("\(max-width:599px\)"\)\.matches\)\{document\.documentElement\.dataset\.flat="1"/);
+// Flat on a phone held upright or sideways (844×390, second UX audit point 4).
+assert.match(MOCKUP_PAGE,/matchMedia\("\(max-width:599px\),\(max-height:500px\)"\)\.matches\)\{document\.documentElement\.dataset\.flat="1"/);
+// Second UX audit (2026-12-29): no start or demo hints on the patient's main screen, the demo panel on request, the
+// patient's reading first, the watching parent apart from the carer who acts.
+assert.match(script,/b\.hidden=!action\|\|\(action==="start"&&!carer\)/,'no start on the patient\'s main screen');
+assert.match(script,/el\("testHint"\)\.hidden=true/);
+for(const id of ['demoStart','demoClose','contactsCard','settingsCard','famSwitch','parentTab'])assert.ok(html.includes('id="'+id+'"'),id);
+assert.ok(html.includes('html:not([data-demo]):not([data-embedded]) #demoPanel{display:none!important}'),'the demo panel only on request');assert.match(script,/const observer=view==="rodzic"/);
+assert.match(script,/el\("famActs"\)\.hidden=observer/,'the watching parent has no buttons');
 assert.match(MOCKUP_PAGE,/inner\.style\.transform="none"/);
 assert.match(MOCKUP_PAGE,/html\[data-flat\] \.dev\.phone \.body::after\{display:none\}/);
 assert.match(MOCKUP_PAGE,/inner\.style\.transform="scale\("\+k\+"\)"/,'wider screens keep the device frames');
