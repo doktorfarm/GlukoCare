@@ -3,7 +3,8 @@
 //  - the files: nine small WebP pictures in media/, the page asks for each one, the first loads at once, the rest lazily;
 //  - the words: fictional data, a mock-up drawn from the app's code (not a screenshot), contact is not help;
 //  - the worker: the nine named pictures only, after sign-in, from the assets; local.mjs serves them as image/webp;
-//  - in a browser (390 px phone and 1440 px laptop): one slide in the middle is marked, arrows and dots move it, a swipe
+//  - in a browser (390 px phone and 1440 px laptop): one slide in the middle is marked, arrows, dots and tabs move it,
+//    "Pokaż, jak działa" plays the screens and stops on a second press, a swipe
 //    (scroll) marks the slide now in the middle, nothing pushes the page sideways, no script errors.
 // Usage: node tests/app-slides.mjs                    (Chromium)
 //        BROWSERS=chromium,webkit node tests/app-slides.mjs
@@ -68,6 +69,16 @@ try{
           await page.click('#appNext');await settle(1);await page.click('#appNext');await settle(2);
           assert.equal(await dot(),2,`${name}: arrows move the slides and the dots follow`);
           await page.click('#appPrev');await settle(1);
+          // Tabs (2026-12-29 owner: "dalsze instrukcje … w zakładkach"): a tab jumps to its part, the marked tab follows the slide.
+          const tab=()=>page.evaluate(()=>[...document.querySelectorAll('#appTabs button')].findIndex(b=>b.getAttribute('aria-selected')==='true'));
+          assert.equal(await tab(),1,'slide 2 is in the child part');
+          await page.click('#appTabs button:nth-child(3)');await settle(3);assert.equal(await tab(),2,'Rodzic opens the parent part');
+          await page.click('#appTabs button:nth-child(4)');await settle(8);assert.equal(await tab(),3);
+          // "Pokaż, jak działa": from the first screen, then on by itself; a second press stops it.
+          await page.click('#appPlay');await settle(0);assert.equal(await page.getAttribute('#appPlay','aria-pressed'),'true');
+          await page.waitForFunction(()=>document.querySelector('#appS2')?.hasAttribute('data-on'),null,{timeout:6000});
+          await page.click('#appPlay');assert.equal(await page.getAttribute('#appPlay','aria-pressed'),'false','pressed again: stopped');
+          await page.waitForTimeout(4200);assert.equal(await on(),1,'stopped: the slide stays');
         }else{
           assert.equal(await page.isVisible('#appPrev'),false,'on the phone the slides are swiped, no arrows');
           // A swipe is a scroll of the track: the slide that ends in the middle is marked.
