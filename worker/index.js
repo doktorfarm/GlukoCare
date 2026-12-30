@@ -1452,7 +1452,7 @@ html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embe
 .famphone .fspark polyline{fill:none;stroke:#b48cff;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .famphone .fspark line{stroke-width:1.5;stroke-dasharray:6 6;vector-effect:non-scaling-stroke}.famphone .fspark .f70{stroke:#f5a524}.famphone .fspark .f54{stroke:#e5484d}.famphone .fspark circle{fill:#e8eefc}.famphone .fcard:has(.fglu[data-low="true"]) .fspark circle{fill:#f05252}.famphone .fspark polyline{stroke:#b48cff!important}
 /* The patient's phone (2026-12-30, owner's screenshot vs the mock-up): the child's screen of the mock-up, no show's words. */
-html[data-kid] .famphone .fmsg#famMsg{font-size:19px}html[data-kid] .famphone .fwho{display:none}html[data-kid] .famphone .fglu b{font-size:72px}
+html[data-kid] .famphone .fmsg#famMsg{font-size:19px}html[data-kid] .famphone .fwho{display:none}html[data-kid] .famphone .fpill{text-transform:none;letter-spacing:.02em;font-size:13px}html[data-kid] .famphone .fglu b{font-size:72px}
 html[data-kid] .role-line #roleName{flex:1;text-align:center;font-weight:700;font-size:18px;padding-left:72px}
 .famphone .fglu[data-low="true"] b{color:#f05252}.famphone .fglu[data-old="true"] b{color:#8d9bbd!important}html[data-kid] #famReact,html[data-kid] #famSwitch{display:none!important}
 .famphone .ffoot{margin:0;color:var(--muted,#97a4c6);font-size:12px}
