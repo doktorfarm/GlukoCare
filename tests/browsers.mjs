@@ -722,11 +722,12 @@ const SCENARIOS={
     assert.equal(await q.getAttribute('#navMore summary','data-here'),'1','"Menu" marks a page from the menu');
     await d.close();
   },
-  // Dark look (2026-12-22): on a phone no pale card is left from the pastel days (the AI and tools cards were light grey
-  // with violet text on an iPhone) and no text reads below 3.2:1 against the solid background behind it.
+  // Dark look (2026-12-22) of the control-room views: on a phone no pale card is left from the pastel days (the AI and
+  // tools cards were light grey with violet text on an iPhone) and no text reads below 3.2:1 against the solid
+  // background behind it. The screens for people are warm and light since 2026-12-30 (next test).
   async 'ciemny wygląd: bez jasnych kart, czytelny tekst na telefonie'({ctx,watch,base}){
     const c=await ctx.browser().newContext({viewport:{width:390,height:844}});const p=watch(await c.newPage(),'ciemny wygląd');
-    for(const u of ['/start','/pulpit','/','/?widok=opiekun','/przychodnia-sor','/glukagon','/gdansk','/sciezka','/sfera','/logowanie']){
+    for(const u of ['/pulpit','/przychodnia-sor','/glukagon','/gdansk','/sciezka']){
       await p.goto(base+u);await p.waitForTimeout(400);await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
       const bad=await p.evaluate(()=>{const parse=c=>(c.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},out=[];
         for(const el of document.querySelectorAll('body *')){if(el.closest('svg,canvas,.gcn'))continue;const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')continue;const rc=el.getBoundingClientRect();if(rc.width<20||rc.height<10)continue;
@@ -737,6 +738,33 @@ const SCENARIOS={
         return [...new Set(out)];});
       assert.deepEqual(bad,[],u+': pale cards or faint text');
     }
+    await c.close();
+  },
+  // Warm light look (2026-12-30, owner: "jest ciemno, nieprzyjaźnie, smutno"): Start, the phone app of every role, the
+  // mock-up, sign-in and Sfera AI. On a phone no dark card is left (devices drawn as devices are: the film, the 3D scene,
+  // framed screens, the app slides' pictures), text reads at 4.5:1 or more against the solid background behind it, and
+  // a running alarm on the patient's phone has a strong red border and a dark red heading.
+  async 'jasny wygląd: bez ciemnych kart, czytelny tekst, wyraźny alarm'({ctx,watch,base}){
+    const c=await ctx.browser().newContext({viewport:{width:390,height:844}});const p=watch(await c.newPage(),'jasny wygląd');
+    const audit=()=>p.evaluate(()=>{const parse=c=>(c.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},out=[];
+      const device='svg,canvas,video,iframe,img,.gcn,.film,.filmDlg,.screen,.phone,.tablet,.dev,.slides,.aslides,.hp,.stagew,dialog';
+      for(const el of document.querySelectorAll('body *')){if(el.closest(device))continue;const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')continue;const rc=el.getBoundingClientRect();if(rc.width<20||rc.height<10)continue;
+        const bg=parse(cs.backgroundColor);if((bg.length>3?bg[3]:1)>.5&&L(bg)<.12&&!/^(BUTTON|INPUT|SELECT|MARK|I|A|KBD|CODE)$/.test(el.tagName))out.push('dark '+(el.id||el.className));
+        if(![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>1)||+cs.opacity<.5)continue;const fg=parse(cs.color);if(fg.length>3&&fg[3]<.4)continue;
+        let n=el,b=null;while(n&&n.nodeType===1){const k=getComputedStyle(n);if(k.backgroundImage!=='none')break;const v=parse(k.backgroundColor);if((v.length>3?v[3]:1)>.5){b=v;break;}n=n.parentElement;}
+        if(b){const x=L(fg),y=L(b);if((Math.max(x,y)+.05)/(Math.min(x,y)+.05)<4.5)out.push('text '+(el.id||el.className)+' "'+el.textContent.trim().slice(0,30)+'"');}}
+      return [...new Set(out)];});
+    for(const u of ['/start','/','/?widok=rodzic','/?widok=opiekun','/makieta','/sfera','/logowanie']){
+      await p.goto(base+u);await p.waitForTimeout(400);await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
+      assert.equal(await p.evaluate(()=>getComputedStyle(document.documentElement).colorScheme.includes('dark')),false,u+': not a dark colour scheme');
+      assert.deepEqual(await audit(),[],u+': dark cards or faint text');
+    }
+    await p.goto(base+'/?widok=pacjent');await p.waitForSelector(READY);await p.click('.role-line a[href="#demoPanel"]');await p.click('#goQuick');
+    await p.waitForSelector('.alertcard[data-phase="alert"]',{timeout:20000});
+    const al=await p.$eval('.alertcard[data-phase="alert"]',el=>{const cs=getComputedStyle(el),h=el.querySelector('h2'),parse=c=>(c.match(/[\d.]+/g)||[]).map(Number);
+      return {w:parseFloat(cs.borderTopWidth),border:parse(cs.borderTopColor),ink:h?parse(getComputedStyle(h).color):[]};});
+    assert.ok(al.w>=2,'alarm border '+al.w+' px');assert.ok(al.border[0]>200&&al.border[1]<60,'alarm border is red: '+al.border);
+    assert.ok(al.ink[0]>150&&al.ink[0]<215&&al.ink[1]<70,'alarm heading is dark red: '+al.ink);
     await c.close();
   },
   async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
