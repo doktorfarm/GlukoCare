@@ -18,15 +18,19 @@ assert.equal(blueShift('a{color:#a78bfa55;fill:rgba(124,58,237,.4)}b{color:#fb71
 assert.equal(blueShift('#bad-x #abcdefg'),'#bad-x #abcdefg','only whole colour codes');
 
 // 2. Every page but the main one carries the shared layer once, with the site's background and font.
+// Since 2026-12-30 the screens for people (phone app, sign-in, Sfera AI, Start, mock-up) are served in the warm light
+// look instead (tests/pastel.mjs); they keep the type scale and the phone app's single logo, without the night.
 const pages={phone:'/',tech:'/przychodnia-sor',all:'/razem',desk:'/pulpit',path:'/sciezka',city:'/glukagon',gdansk:'/gdansk',sphere:'/sfera',login:'/logowanie'};
+const WARM=new Set(Object.keys(pages));
 const html={};for(const [k,p] of Object.entries(pages)){html[k]=await get(p);
+ if(WARM.has(k)){assert.doesNotMatch(html[k],/GlukoCare jeden schemat/,k+': warm, not the night layer');continue;}
  assert.equal(html[k].split('GlukoCare jeden schemat').length,2,k+': the shared layer once');assert.ok(html[k].includes('html{background:'+TOKENS.bg+'}'),k+': the night of the main page');}
 assert.doesNotMatch(await get('/start'),/GlukoCare jeden schemat/,'the main page is the reference, left as drawn');
 // 3. The violet pages have no violet left in their styles; the dashboards keep the violet of the Centrum role and
 // Sfera AI its violet "after" tone, because there the colour means something.
 for(const k of VIOLET_PAGES){const css=[...html[k].matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('');
  const left=[...css.matchAll(/#([0-9a-f]{6})(?![0-9a-z])/gi)].map(m=>'#'+m[1]).filter(c=>violet(hex(c)));assert.deepEqual(left,[],k+': no violet in the styles');}
-assert.match(html.desk,/--c:#a78bfa/,'the Centrum role keeps its colour');assert.match(html.sphere,/--accent:#8b6cff/,'the "after" tone of Sfera AI stays apart from calm');
+assert.match(html.desk,/--c:#a78bfa/,'the Centrum role keeps its colour');
 // 4. The phone app: one logo (the top bar's); the line "Prototyp · dane fikcyjne" leads the page like on the others.
 assert.match(html.phone,/main>header\{display:none\}/);assert.match(html.phone,/\.intro::before\{content:"Prototyp · dane fikcyjne"/);
 // 5. One type scale on every screen, on every page but the main one: three screen classes (a phone held sideways is a
@@ -39,5 +43,5 @@ assert.match(typeScale('phone'),/body h1:not\(\.gcn h1\)\{font-size:26px!importa
 assert.doesNotMatch(typeScale('desk'),/body h2/,'dashboard card labels stay small');assert.match(typeScale('path'),/body h2:not\(\.gcn h2\)\{font-size:19px/);
 assert.match(typeScale('tech'),/\.chip>time/);assert.doesNotMatch(typeScale('phone'),/\.chip>time/,'page-only small print stays on its page');
 // 6. Twice is once.
-assert.equal(oneLook('phone',html.phone),html.phone);
+{const once=oneLook('tech','<html><head><style>a{}</style></head></html>');assert.equal(oneLook('tech',once),once);}
 console.log('PASS: one look: violet pages turned blue, states and meaningful violet kept, shared font and night on every page but the main one, one logo on the phone app, one type scale on every screen');

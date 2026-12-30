@@ -1,7 +1,7 @@
 // The site's look (lib/pastel.mjs): served dark high-tech since 2026-12-22; the pastel mapping is still checked so it can be switched back.
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
-import {mapColor,flipColors,pastelPage,themed,PASTEL_PAGES,THEME_COLOR,SKIP_OPEN,SKIP_CLOSE,LOOK,darkPage,DARK_PAGES,DARK_THEME_COLOR} from '../lib/pastel.mjs';
+import {mapColor,flipColors,pastelPage,themed,PASTEL_PAGES,THEME_COLOR,SKIP_OPEN,SKIP_CLOSE,LOOK,darkPage,DARK_PAGES,DARK_THEME_COLOR,warmPage,warmLight,WARM_KEYS,WARM_THEME_COLOR} from '../lib/pastel.mjs';
 import {DESK_PAGE} from '../lib/desk.mjs';
 import {TWO_SYSTEMS_PAGE} from '../lib/two-systems.mjs';
 import {SITE_NAV_CSS} from '../lib/site-nav.mjs';
@@ -59,24 +59,41 @@ for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO
   assert.equal(strip(text(out)).replace(/\s+/g,' '),strip(text(page)).replace(/\s+/g,' '),name+': same texts and script logic');
 }
 
-// 4. The site is served in the dark high-tech look (owner's choice 2026-12-22, LOOK="dark"): every page dark, with the
-// dark layer, the browser bar colour of the dark look, no pastel layer; the pastel mapping above stays available.
+// 4. Warm light look everywhere (owner 2026-12-30: "jest ciemno, nieprzyjaźnie, smutno", then "nadal tło nie jest
+// jasne"): every page, dashboards included, is served warm and light. The dark layer and the pastel mapping stay
+// available (DARK_PAGES, pastelPage), unused.
 assert.equal(LOOK,'dark');
+assert.deepEqual([...WARM_KEYS].sort(),['ai','all','city','desk','gdansk','landing','login','mock','path','phone','sphere','tech']);
 const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'pastel-test'}}),{});assert.equal(r.status,200,path);return r.text();};
-for(const path of ['/','/start','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka','/sfera','/logowanie']){
+const lastScheme=html=>(html.match(/color-scheme:\s*\w+/g)||[]).at(-1)||'';
+for(const path of ['/','/?widok=rodzic','/?widok=opiekun','/start','/makieta','/sfera','/logowanie','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka']){
   const html=await get(path);
-  const schemes=html.match(/color-scheme:\s*\w+/g)||[];assert.match(schemes.at(-1)||'',/dark/,path+' is dark (its last colour scheme wins)');
-  assert.match(html,/GlukoCare ciemny high-tech/,path+' carries the dark layer');assert.doesNotMatch(html,/GlukoCare jasny pastel/,path+' no pastel layer');
-  assert.equal(darkPage(html),html,path+': running it twice changes nothing');
+  assert.doesNotMatch(lastScheme(html),/dark/,path+' is light (its last colour scheme, if any, is not dark)');
+  assert.equal(html.split('GlukoCare jasny ciepły').length,2,path+' carries the warm layer once');
+  assert.doesNotMatch(html,/GlukoCare ciemny high-tech|GlukoCare jeden schemat|GlukoCare jasny pastel/,path+' no dark, one-look or pastel layer');
+  assert.match(html,/html \.gcn\{background:rgba\(255,251,245/,path+': the top bar is light too');
 }
-for(const path of ['/','/logowanie'])assert.match(await get(path),new RegExp('<meta name="theme-color" content="'+DARK_THEME_COLOR+'">'),path);
-// The three pages drawn light get a hand-written layer that turns their ink light and their surfaces dark.
-for(const k of ['login','sphere','ai'])assert.match(DARK_PAGES[k],/--(ink|text):#e8eefc/,k+': light ink');
+for(const path of ['/','/logowanie'])assert.match(await get(path),new RegExp('<meta name="theme-color" content="'+WARM_THEME_COLOR+'">'),path);
+// Running the warm look twice changes nothing.
+const phone=await get('/');assert.equal(warmPage('phone',phone),phone);assert.equal(warmLight('login',await get('/logowanie')),await get('/logowanie'));
+// The ink of a dark page turned warm reads well on the cream page (≥ 7:1), the muted text too (≥ 4.5:1).
+{const lum=([r,g,b])=>{const f=c=>{c/=255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4;};return .2126*f(r)+.7152*f(g)+.0722*f(b);};
+ const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+.05)/(y+.05);};
+ const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+ const out=warmPage('x','<html><head><style>:root{color-scheme:dark}body{background:#0b0a18;color:#ece9fb}.m{color:#aca6cc}</style></head><body></body></html>');
+ const ink=out.match(/body\{background:(#[0-9a-f]{6});color:(#[0-9a-f]{6})\}/),muted=out.match(/\.m\{color:(#[0-9a-f]{6})\}/);
+ assert.ok(ink&&muted,'colours turned');const cream=hx(WARM_THEME_COLOR);
+ assert.ok(ratio(hx(ink[2]),cream)>=7,'ink on cream '+ratio(hx(ink[2]),cream).toFixed(2));assert.ok(ratio(hx(ink[2]),hx(ink[1]))>=7,'ink on the turned surface');
+ assert.ok(ratio(hx(muted[1]),cream)>=4.5,'muted on cream '+ratio(hx(muted[1]),cream).toFixed(2));
+ // The alarm stays loud: a strong red border and dark red heading on the phone app, red kept where it was strong.
+ assert.match(phone,/:root\{--red:#c0233f\}/);assert.match(phone,/\.alertcard\[data-phase="alert"\][^{]*\{border:2px solid #e11d48/);
+ assert.ok(ratio(hx('#c0233f'),[255,240,242])>=4.5,'alarm heading on the alarm card');
+ const red=mapColor([244,63,94],'surface');assert.deepEqual(red[0],[244,63,94],'strong alarm red is kept');}
 // Alarm and sensor palettes of the sphere stay as written: black screen, red or amber edge.
 assert.match(await get('/sfera'),/html\[data-tone=alarm\]\{--text:#fff;[^}]*--screen:#000/);
 // The print view of the case card stays black on white.
-assert.ok((await get('/')).includes('@media print{html,body{background:#fff!important;color:#000!important}'));
+assert.ok(phone.includes('@media print{html,body{background:#fff!important;color:#000!important}'));
 const man=JSON.parse(await (await worker.fetch(new Request('https://demo.invalid/manifest.webmanifest',{headers:{'oai-authenticated-user-id':'pastel-test'}}),{})).text());
-assert.equal(man.theme_color,DARK_THEME_COLOR);
+assert.equal(man.theme_color,WARM_THEME_COLOR,'the installed phone app has the warm frame');
 
-console.log('PASS: look: site served dark high-tech (all pages, light-drawn pages too, alarm palettes kept); pastel mapping still correct when switched on');
+console.log('PASS: look: every page warm and light (readable ink, loud alarm); pastel mapping still correct when switched on');
