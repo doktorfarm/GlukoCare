@@ -1425,7 +1425,7 @@ html[data-role="P"] .cols>.col:last-child{order:-1}html[data-role="P"] .cols{dis
 .contacts{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}.contacts li{display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid rgba(140,170,255,.12)}.contacts span{color:var(--muted,#97a4c6);font-size:14px}
 .famphone .fswitch{display:block;text-align:center;padding:12px;border-radius:14px;border:1px solid rgba(91,140,255,.45);color:#cfe0ff;font-weight:600;min-height:44px}.famphone .fswitch[hidden]{display:none}
 /* One parent's phone (2026-12-29): the carers' phones in the mock-up's look; inside the mock-up only this screen. */
-html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam]:not([data-kid]) main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
+html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam]:is(:not([data-kid]),[data-screen]) main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
 .famphone{display:flex;flex-direction:column;gap:12px;margin:0 0 16px;font-size:16px;line-height:1.4}
 .famphone .ftop{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .famphone .fbrand{display:flex;align-items:center;gap:8px;font-weight:700}.famphone .fbrand i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#bfe3ff 32%,#9aa6ff 62%,#e7a6e6)}

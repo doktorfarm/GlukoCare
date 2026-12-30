@@ -26,7 +26,7 @@ await new Promise((ok,fail)=>{const t=setTimeout(()=>fail(new Error('server did 
 const errors=[];
 const watch=(p,label)=>{p.on('pageerror',e=>errors.push(label+': '+e.message));return p;};
 const box=(p,s)=>p.evaluate(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height};},s);
-const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='parent'?'widok=rodzic':'rola=pacjent')});
+const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='parent'?'widok=rodzic':'widok=pacjent')});
 const until=async(fn,ms,what)=>{const t0=Date.now();for(;;){const v=await fn();if(v)return v;if(Date.now()-t0>ms)throw new Error('timeout: '+what);await new Promise(r=>setTimeout(r,400));}};
 try{
   for(const name of wanted){const browser=await ENGINES[name].launch();
@@ -41,7 +41,12 @@ try{
           assert.ok(b.top>=0&&b.left>=0&&b.right<=w&&c.bottom<=h,`${name} ${w}×${h}: ${d} whole on screen ${JSON.stringify(b)}`);
           assert.ok(b.h>=(d==='crew'?250:400),`${name} ${w}×${h}: ${d} large enough (${Math.round(b.h)} px)`);}
         const crew=await box(p,'#dev-crew .body'),phone=await box(p,'#dev-patient .body');assert.ok(crew.w>phone.w*1.5,'the tablet is wider than a phone');
-        for(const id of ['patient','crew']){const f=frame(p,id);await f.waitForSelector('main');
+        // The patient's phone is Ola's screen of the phone app (2026-12-30, owner: "tego nie ma w trybach"): only that screen.
+        {const f=frame(p,'patient');await f.waitForSelector('#famPhone:not([hidden])');
+          assert.equal(await f.textContent('#famPill'),'Ola, 9 lat','Ola on the patient\'s phone');
+          assert.equal(await f.evaluate(()=>[...document.querySelectorAll('main>*')].filter(e=>e.id!=='famPhone'&&e.getClientRects().length).map(e=>e.id||e.className).join()),'','only the child\'s screen in the frame');
+          assert.equal(await f.evaluate(()=>getComputedStyle(document.querySelector('.gcn')).display),'none','no site bar inside the device');}
+        for(const id of ['crew']){const f=frame(p,id);await f.waitForSelector('main');
           const chrome=await f.evaluate(()=>({nav:!!document.querySelector('.gcn')&&getComputedStyle(document.querySelector('.gcn')).display!=='none',ctl:getComputedStyle(document.querySelector('.ctl')).display,
             tabs:[...document.querySelectorAll('.tabs button')].filter(b=>getComputedStyle(b).display!=='none').map(b=>b.textContent.trim()),top:getComputedStyle(document.querySelector('.top')).display}));
           assert.equal(chrome.nav,false,id+': no site bar inside the device');assert.equal(chrome.ctl,'none',id+': no show controls inside the device');
@@ -78,7 +83,7 @@ try{
         // While the case moves on, the request held since the start answers late: it must not take the phone back.
         await p.waitForTimeout(2500);assert.ok(hold,'one answer held back');await hold.route.fulfill({response:hold.old});hold=null;
         const same=await until(async()=>{const pa=await par().evaluate(()=>document.getElementById('famMg').textContent);
-          const pat=await frame(p,'patient').evaluate(()=>document.getElementById('cRing').innerText.match(/\d+/)?.[0]||'');
+          const pat=await frame(p,'patient').evaluate(()=>document.getElementById('famMg').textContent);
           const crew=await frame(p,'crew').evaluate(()=>{const e=document.getElementById('mG');return e?e.innerText.match(/\d+/)?.[0]||'':''});
           return pa===pat&&pat===crew&&/^\d+$/.test(pa)?pa:null;},20000,'one reading on three devices');
         assert.ok(Number(same)<54,'the alarm reading is a level 2 low ('+same+')');
