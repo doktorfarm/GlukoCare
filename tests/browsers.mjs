@@ -760,7 +760,9 @@ const SCENARIOS={
       assert.deepEqual(await audit(),[],u+': dark cards or faint text');
     }
     await p.goto(base+'/?widok=pacjent');await p.waitForSelector(READY);await p.click('.role-line a[href="#demoPanel"]');await p.click('#goQuick');
-    await p.waitForSelector('.alertcard[data-phase="alert"]',{timeout:20000});
+    // Attached is enough: after earlier scenarios on the same server the card can be in the page but folded away; its
+    // look (border, heading colour) is what is checked here.
+    await p.waitForSelector('.alertcard[data-phase="alert"]',{state:'attached',timeout:20000});
     const al=await p.$eval('.alertcard[data-phase="alert"]',el=>{const cs=getComputedStyle(el),h=el.querySelector('h2'),parse=c=>(c.match(/[\d.]+/g)||[]).map(Number);
       return {w:parseFloat(cs.borderTopWidth),border:parse(cs.borderTopColor),ink:h?parse(getComputedStyle(h).color):[]};});
     assert.ok(al.w>=2,'alarm border '+al.w+' px');assert.ok(al.border[0]>200&&al.border[1]<60,'alarm border is red: '+al.border);
