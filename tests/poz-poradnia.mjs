@@ -7,7 +7,7 @@
 // Demo on fictional data; no dose anywhere.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {FOLLOW_UP,TASK_TEXT,TASK_TITLES,SYSTEMS} from '../lib/care-loop.mjs';
+import {FOLLOW_UP,TASK_TEXT,TASK_TITLES,SYSTEMS,CLINIC_HOURS,newCase,act} from '../lib/care-loop.mjs';
 import {TREES} from '../lib/pathway.mjs';
 import {LOGIN_LEVELS} from '../lib/login.mjs';
 import {PLACES,KIND_NAMES} from '../lib/zrm.mjs';
@@ -53,3 +53,14 @@ for(const [sc,tree] of Object.entries(TREES))for(const [id,st] of Object.entries
 }
 assert.ok(booked>=2,'both trees book the clinic visit at discharge');
 console.log('PASS: POZ and the diabetes clinic: one name per place (views, ?system=, sign-in, town), follow-up visit in the clinic on dashboards and pathway, primary care informed');
+
+// 5. The clinic keeps its hours: a card read while it is closed (Warsaw clock, or a night story) says it waited in GlukoCare.
+assert.equal(CLINIC_HOURS,PLACES.find(p=>p.kind==='diab').hours,'one source for the clinic hours');
+const T=1797000000000,D=1800;
+const atCard=variant=>{const k=newCase('h-'+variant,'hypo',T,variant);return {...k,owner:'E',msgs:[...k.msgs,{id:'m9',kind:'discharge',from:'E',to:'K',sent:T,linkDown:false,read:null,accepted:null,attempt:1}]};};
+const read=(variant,clinicOpen)=>{const k=atCard(variant);return act(k,{now:T+D+10,delivery:D,timeout:5000,clinicOpen},{who:'K',step:'read',version:k.version}).log.at(-1).what;};
+assert.doesNotMatch(read('wf',true),/zamknięta/,'open clinic, day story: no note');
+assert.match(read('wf',false),/Poradnia była zamknięta \(pn–pt 8:00–15:00\): karta czekała w GlukoCare/,'closed now: the card waited');
+assert.match(read('night',true),/Poradnia była zamknięta/,'a night story is read on the next working day');
+assert.doesNotMatch(read('wf',null),/zamknięta/,'unknown hours: no claim either way');
+console.log('PASS: clinic hours: a card that comes while the clinic is closed waits in GlukoCare until the next working day');
