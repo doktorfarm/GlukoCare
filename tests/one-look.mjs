@@ -21,7 +21,7 @@ assert.equal(blueShift('#bad-x #abcdefg'),'#bad-x #abcdefg','only whole colour c
 // Since 2026-12-30 the screens for people (phone app, sign-in, Sfera AI, Start, mock-up) are served in the warm light
 // look instead (tests/pastel.mjs); they keep the type scale and the phone app's single logo, without the night.
 const pages={phone:'/',tech:'/przychodnia-sor',all:'/razem',desk:'/pulpit',path:'/sciezka',city:'/glukagon',gdansk:'/gdansk',sphere:'/sfera',login:'/logowanie'};
-const WARM=new Set(['phone','sphere','login']);
+const WARM=new Set(Object.keys(pages));
 const html={};for(const [k,p] of Object.entries(pages)){html[k]=await get(p);
  if(WARM.has(k)){assert.doesNotMatch(html[k],/GlukoCare jeden schemat/,k+': warm, not the night layer');continue;}
  assert.equal(html[k].split('GlukoCare jeden schemat').length,2,k+': the shared layer once');assert.ok(html[k].includes('html{background:'+TOKENS.bg+'}'),k+': the night of the main page');}
@@ -43,5 +43,5 @@ assert.match(typeScale('phone'),/body h1:not\(\.gcn h1\)\{font-size:26px!importa
 assert.doesNotMatch(typeScale('desk'),/body h2/,'dashboard card labels stay small');assert.match(typeScale('path'),/body h2:not\(\.gcn h2\)\{font-size:19px/);
 assert.match(typeScale('tech'),/\.chip>time/);assert.doesNotMatch(typeScale('phone'),/\.chip>time/,'page-only small print stays on its page');
 // 6. Twice is once.
-assert.equal(oneLook('tech',html.tech),html.tech);
+{const once=oneLook('tech','<html><head><style>a{}</style></head></html>');assert.equal(oneLook('tech',once),once);}
 console.log('PASS: one look: violet pages turned blue, states and meaningful violet kept, shared font and night on every page but the main one, one logo on the phone app, one type scale on every screen');

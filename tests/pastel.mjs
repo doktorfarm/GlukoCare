@@ -59,25 +59,19 @@ for(const [name,page,key] of [['pulpit',DESK_PAGE,'desk'],['przychodnia-sor',TWO
   assert.equal(strip(text(out)).replace(/\s+/g,' '),strip(text(page)).replace(/\s+/g,' '),name+': same texts and script logic');
 }
 
-// 4. Two looks (owner 2026-12-30: "jest ciemno, nieprzyjaźnie, smutno"): the screens for people (Start, the phone app of
-// every role, the mock-up, sign-in, Sfera AI) are served warm and light; the control-room views (dashboards, clinic ⇄
-// SOR, all roles, Gdańsk planner, pathway, city kits) stay dark high-tech. The pastel mapping above stays available.
+// 4. Warm light look everywhere (owner 2026-12-30: "jest ciemno, nieprzyjaźnie, smutno", then "nadal tło nie jest
+// jasne"): every page, dashboards included, is served warm and light. The dark layer and the pastel mapping stay
+// available (DARK_PAGES, pastelPage), unused.
 assert.equal(LOOK,'dark');
-assert.deepEqual([...WARM_KEYS].sort(),['ai','landing','login','mock','phone','sphere']);
+assert.deepEqual([...WARM_KEYS].sort(),['ai','all','city','desk','gdansk','landing','login','mock','path','phone','sphere','tech']);
 const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'pastel-test'}}),{});assert.equal(r.status,200,path);return r.text();};
 const lastScheme=html=>(html.match(/color-scheme:\s*\w+/g)||[]).at(-1)||'';
-for(const path of ['/','/?widok=rodzic','/?widok=opiekun','/start','/makieta','/sfera','/logowanie']){
+for(const path of ['/','/?widok=rodzic','/?widok=opiekun','/start','/makieta','/sfera','/logowanie','/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka']){
   const html=await get(path);
   assert.doesNotMatch(lastScheme(html),/dark/,path+' is light (its last colour scheme, if any, is not dark)');
   assert.equal(html.split('GlukoCare jasny ciepły').length,2,path+' carries the warm layer once');
   assert.doesNotMatch(html,/GlukoCare ciemny high-tech|GlukoCare jeden schemat|GlukoCare jasny pastel/,path+' no dark, one-look or pastel layer');
   assert.match(html,/html \.gcn\{background:rgba\(255,251,245/,path+': the top bar is light too');
-}
-for(const path of ['/pulpit','/przychodnia-sor','/razem','/glukagon','/gdansk','/sciezka']){
-  const html=await get(path);
-  assert.match(lastScheme(html),/dark/,path+' stays dark (its last colour scheme wins)');
-  assert.match(html,/GlukoCare ciemny high-tech/,path+' carries the dark layer');assert.doesNotMatch(html,/GlukoCare jasny/,path+' no light layer');
-  assert.equal(darkPage(html),html,path+': running it twice changes nothing');
 }
 for(const path of ['/','/logowanie'])assert.match(await get(path),new RegExp('<meta name="theme-color" content="'+WARM_THEME_COLOR+'">'),path);
 // Running the warm look twice changes nothing.
@@ -102,4 +96,4 @@ assert.ok(phone.includes('@media print{html,body{background:#fff!important;color
 const man=JSON.parse(await (await worker.fetch(new Request('https://demo.invalid/manifest.webmanifest',{headers:{'oai-authenticated-user-id':'pastel-test'}}),{})).text());
 assert.equal(man.theme_color,WARM_THEME_COLOR,'the installed phone app has the warm frame');
 
-console.log('PASS: look: screens for people warm and light (readable ink, loud alarm), control-room views dark high-tech; pastel mapping still correct when switched on');
+console.log('PASS: look: every page warm and light (readable ink, loud alarm); pastel mapping still correct when switched on');
