@@ -21,6 +21,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: node tests/landing.mjs
+      - run: node tests/landing-sense.mjs
 
   browsers:
     # WebKit is the engine of Safari and of every browser on iPhone. Browsers come from Playwright's own download.
