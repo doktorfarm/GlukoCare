@@ -26,6 +26,8 @@ interface Env {
   ANTHROPIC_API_KEY?: string;
   /** Optional model name for that summary; defaults are in lib/sor-summary.mjs. */
   AI_MODEL?: string;
+  /** Static assets of wrangler.toml [assets] (media/: the landing film); local.mjs gives the same from disk. */
+  ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
 /** One row of `demo` (drizzle/0000–0005): the run of the alert demo. Times are ms since epoch. */
@@ -38,6 +40,7 @@ interface DemoRow {
   sensor_lost: number | null;
   safety_confirmed?: number | null; safety_by?: string | null;  // drizzle/0011
   trend_log?: string | null; patient_seen?: number | null;  // drizzle/0012, lib/patient-trend.mjs
+  loop_id?: string | null;  // drizzle/0013: the dashboards' case this family alert belongs to
 }
 /** One row of `research` (drizzle/0006): pseudonym and the append-only access log as JSON. */
 interface ResearchRow { owner: string; pseudonym: string; created: number; audit: string }
@@ -70,6 +73,10 @@ type LiveState = {
   direction?: ReturnType<typeof import("../lib/patient-trend.mjs").directionOf>;
   level?: ReturnType<typeof import("../lib/patient-trend.mjs").levelOf>;
   trend?: import("../lib/patient-trend.mjs").Trend | null; trendSteps?: number; steerable?: boolean; patientSeen?: number | null;
+  // A run linked to the dashboards' case (drizzle/0013): its id, variant, stage and the next step in this phone's words.
+  linked?: { caseId: string; variant: string; stage: string; open: boolean; text: string; scenario?: string; stayed?: boolean; name?: string | null; adult?: boolean;
+    reading?: { mgdl: number; stale: boolean; lost: boolean; kind: string | null; kindText: string | null } | null };
+  family?: { phase?: string; deskPhase: string | null; acceptedBy: string | null; contacted: number | null; text: string; tone: string };
 };
 /** One person of the fixed synthetic cohort as /api/research/synthetic and its CSV use it. */
 type CohortMember = {

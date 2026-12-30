@@ -1,12 +1,12 @@
 // The answers of the one communicator (lib/assistant.mjs): about the show, never a dose, never sends, alarm only for a
-// real emergency. Since 2026-12-22 ("może powinien być jeden… do opowiadania") they live in the guide on Start, which
-// also tells the case; /komunikator and every "Zapytaj AI" lead there with the question. The site-wide motion layer
-// stays switchable off and under the content.
+// real emergency. Since 2026-12-25 (owner: "nie rozumiem potrzeby tego komunikatora na stronie… potrzebny bardziej na
+// podstronach poradni") they answer in place on the clinic, SOR and ZRM dashboards ("Zapytaj AI"); Start, the menu and
+// the phone app have no communicator, and /komunikator leads to the clinic dashboard with its question. The site-wide
+// motion layer stays switchable off and under the content.
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import worker from '../worker/index.js';
 import {answer,answerFor,ASSISTANT_KB,ASSISTANT_CHIPS,ASSISTANT_TOPICS,ASSISTANT_GUARDS} from '../lib/assistant.mjs';
-import {guideLinks} from '../lib/landing.mjs';
 import {NAV_WORKER,NAV_PAGES} from '../lib/site-nav.mjs';
 import {pastelPage,PASTEL_BASE} from '../lib/pastel.mjs';
 
@@ -51,27 +51,39 @@ assert.match(ASSISTANT_TOPICS.find(t=>t.id==='stale').text,/utrata serwera to co
 const copy=new Function('return '+answerFor.toString())();
 for(const q of [...ASSISTANT_CHIPS,'Ile insuliny?','nieprzytomny','xyz'])assert.deepEqual(copy(q,ASSISTANT_KB),answer(q),q);
 
-// 5. One communicator: the guide on Start carries the answers and the voice, links only to real pages, sends nothing.
+// 5. Help where the work is: the clinic, SOR and ZRM dashboards answer in place with the same rules; no communicator
+// on Start, in the menu or in the phone app; the help sends and keeps nothing.
 const get=async path=>{const r=await worker.fetch(new Request('https://demo.invalid'+path,{headers:{'oai-authenticated-user-id':'assistant-test'}}),{});return r;};
-const start=await (await get('/start')).text();
-assert.ok(start.includes('var answerFor='),'the guide answers with the same rules');assert.ok(start.includes('id="sndOn"'),'voice and sound in the guide');
-assert.match(start,/searchParams\.get\("pytanie"\)/,'a question from an old link is asked');
-const guideJs=start.slice(start.indexOf('/* guide */'),start.indexOf('window.__guide'));
-assert.doesNotMatch(guideJs,/fetch\(|XMLHttpRequest|sendBeacon|localStorage|WebSocket/,'sends and keeps nothing');
-const links=guideLinks(NAV_WORKER);for(const t of all)for(const l of t.links)assert.ok(links[l.to],'link '+l.to+' of '+t.id);
+const desk=await (await get('/pulpit')).text();
+assert.ok(desk.includes(',answerFor='+answerFor.toString()+';'),'the dashboards answer with the same rules');
+const asks=[...desk.matchAll(/<button type="button" class="aiq" data-ai="([^"]+)"/g)].map(m=>m[1]);
+assert.deepEqual(asks,['Kto prowadzi sprawę?','Co dostaje SOR przy przekazaniu?','Dlaczego karetka czasem nie jedzie?'],'one question each: clinic, SOR, ZRM');
+for(const q of asks)assert.notEqual(answer(q).id,'fallback',q);
+const chips=new Function('return '+desk.match(/var AI_CHIPS=(\{[^;]*\});/)[1])();
+assert.deepEqual(Object.keys(chips),['K','E','M'],'help only on the clinic, SOR and ZRM dashboards');
+for(const r of Object.keys(chips))for(const c of chips[r]){const a=answer(c);assert.notEqual(a.id,'fallback',r+': '+c);assert.notEqual(a.tone,'alarm',r+': '+c);}
+assert.ok(desk.indexOf('data-r="C"')>0);
+{const c=desk.slice(desk.indexOf('<section class="dash" data-r="C"'));assert.doesNotMatch(c.slice(0,c.indexOf('</section>')),/class="aiq"/,'the patient dashboard stays simple: no AI button');}
+const aiJs=desk.slice(desk.indexOf('var AI_KB='),desk.indexOf('// Old links to the Komunikator'));
+assert.doesNotMatch(aiJs,/fetch\(|XMLHttpRequest|sendBeacon|localStorage|WebSocket|innerHTML=[^']/,'sends and keeps nothing; answers go in as text');
+assert.match(aiJs,/li\.textContent=a\.text/,'answer written as text, not markup');
+assert.doesNotMatch(desk,/href="[^"]*komunikator/,'no link away to a communicator page');
+for(const path of ['/start','/pulpit','/','/razem','/glukagon','/sciezka','/przychodnia-sor']){const t=await (await get(path)).text();
+  assert.doesNotMatch(t,/id="navAi"|Przewodnik AI|#przewodnik/,path+': no communicator in the bar or on the page');}
+{const start=await (await get('/start')).text();assert.doesNotMatch(start,/answerFor|id="gLog"|id="gFrame"|id="sndOn"/,'Start has no guide');}
+assert.doesNotMatch(await (await get('/')).text(),/id="aiAsk"|href="[^"]*komunikator/,'the phone app has no communicator button');
 
-// 6. Old addresses land in the guide with their question; the bar on every page leads to it; the static build too.
+// 6. Old addresses land on the clinic dashboard with their question answered there; the static build too.
 const r=await get('/komunikator?pytanie='+encodeURIComponent('Kto prowadzi sprawę?'));
-assert.equal(r.status,302);assert.equal(r.headers.get('Location'),'/start?pytanie='+encodeURIComponent('Kto prowadzi sprawę?')+'#przewodnik');
-assert.equal((await get('/komunikator')).headers.get('Location'),'/start#przewodnik');
-assert.equal((await get('/komunikator?pytanie='+'x'.repeat(500))).headers.get('Location').length,'/start?pytanie=#przewodnik'.length+300,'question cut to 300 characters');
-for(const path of ['/start','/pulpit','/','/razem','/glukagon','/sciezka','/przychodnia-sor'])
-  assert.ok((await (await get(path)).text()).includes('id="navAi" href="/start#przewodnik"'),'bar on '+path+' leads to the guide');
+assert.equal(r.status,302);assert.equal(r.headers.get('Location'),'/pulpit?rola=poradnia&pytanie='+encodeURIComponent('Kto prowadzi sprawę?'));
+assert.equal((await get('/komunikator')).headers.get('Location'),'/pulpit?rola=poradnia');
+assert.equal((await get('/komunikator?pytanie='+'x'.repeat(500))).headers.get('Location').length,'/pulpit?rola=poradnia&pytanie='.length+300,'question cut to 300 characters');
+assert.match(desk,/if\(q\.get\("pytanie"\)\)\{var aiB=/,'the dashboard asks a question from an old link');
 const dist=new URL('../hosted/dist/',import.meta.url);
 if(existsSync(new URL('komunikator.html',dist))){
-  assert.match(readFileSync(new URL('komunikator.html',dist),'utf8'),/location\.replace\("\.\/"\+location\.search\+"#przewodnik"\)/);
+  assert.match(readFileSync(new URL('komunikator.html',dist),'utf8'),/location\.replace\("pulpit\.html\?rola=poradnia"/);
   for(const f of ['index.html','pulpit.html','telefon.html','glukagon.html','sciezka.html'])
-    assert.ok(readFileSync(new URL(f,dist),'utf8').includes('id="navAi" href="./#przewodnik"'),f);
+    assert.doesNotMatch(readFileSync(new URL(f,dist),'utf8'),/id="navAi"|#przewodnik/,f);
 }
 
 // 7. Site-wide motion: layers under the content and without clicks, transform/opacity only, off for reduced motion.
@@ -81,4 +93,4 @@ assert.match(PASTEL_BASE,/animation:gcRise [^;]*backwards/,'card entry leaves no
 assert.match(PASTEL_BASE,/@keyframes gcRise\{from\{opacity:0\}\}/,'card entry only fades: layout stands still (presenter columns measured in the first frames)');
 for(const k of PASTEL_BASE.matchAll(/@keyframes \w+\{(.*?)\}\}/g))assert.doesNotMatch(k[1],/(width|height|top|left|margin|padding):/,'keyframes animate only cheap properties');
 
-console.log('PASS: one communicator: answers, no dose, emergency → 112 and nothing sent, carried by the guide on Start with voice, old /komunikator links land there with their question, bar link everywhere, motion switchable');
+console.log('PASS: Zapytaj AI: answers, no dose, emergency → 112 and nothing sent, only on the clinic, SOR and ZRM dashboards, none on Start, in the menu or the phone app, old /komunikator links land on the clinic with their question, motion switchable');

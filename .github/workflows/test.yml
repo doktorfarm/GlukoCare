@@ -56,19 +56,23 @@ jobs:
       - run: node tests/rotate-browser.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
-      # The guide on a phone: chat fits one screen, the next scene does not cover the dashboard (tests/guide-phone-browser.mjs).
-      - run: node tests/guide-phone-browser.mjs
-        env:
-          BROWSERS: ${{ matrix.engine }}
       # The show dashboard on iPhone upright and sideways: controls leave room for the dashboard, the step window
       # leaves the site bar free (tests/desk-phone-browser.mjs).
       - run: node tests/desk-phone-browser.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
+      # The film on Start (tests/start-film.mjs): loop only on screen and without reduced motion, window with sound.
+      - run: node tests/start-film.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
+      # App mock-up slides on Start (tests/app-slides.mjs): phone swipe, laptop arrows, dots, no sideways scroll.
+      - run: node tests/app-slides.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
 
   popups:
-    # Desk pop-up windows (school flow) and the "Komunikator AI" page. Own job: with it the browser job went past 15 minutes.
-    name: Okna na pulpicie i komunikator (Chromium)
+    # Desk pop-up windows (school flow) and "Zapytaj AI" on the dashboards. Own job: with it the browser job went past 15 minutes.
+    name: Okna na pulpicie i Zapytaj AI (Chromium)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -90,11 +94,13 @@ jobs:
       - run: node tests/desk-popups.mjs
       - run: node tests/read-time-browser.mjs
       - run: node tests/assistant-browser.mjs
-      - run: node tests/guide-browser.mjs
       # Pause pressed while the dashboard reads the server holds the case (tests/desk-pause-browser.mjs).
       - run: node tests/desk-pause-browser.mjs
       - run: node tests/screens-browser.mjs
       - run: node tests/alert-sound-browser.mjs
+      # The mock-up page /makieta: three devices without scroll, one case, late and lost answers (tests/mockup-browser.mjs).
+      - run: node tests/mockup-browser.mjs
+      - run: node tests/ux-audit-browser.mjs
 
   variants:
     # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold
@@ -151,16 +157,22 @@ jobs:
       - run: node tests/safety-loop.mjs
       - run: node tests/after-glucagon.mjs
       - run: node tests/school-guardian.mjs
+      - run: node tests/sor-monitor.mjs
       - run: node tests/read-time.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/ux-audit.mjs
+      - run: node tests/one-case.mjs
       - run: node tests/login.mjs
       - run: node tests/gdansk.mjs
+      - run: node tests/city-site.mjs
       - run: node tests/consistency.mjs
+      - run: node tests/poz-poradnia.mjs
       - run: node tests/pastel.mjs
       - run: node tests/one-look.mjs
       - run: node tests/assistant.mjs
-      - run: node tests/guide.mjs
+      - run: node tests/start-city.mjs
       - run: node tests/sphere.mjs
       - run: node tests/patient-trend.mjs
+      - run: node tests/mockup.mjs
       - run: node hosted/build.mjs

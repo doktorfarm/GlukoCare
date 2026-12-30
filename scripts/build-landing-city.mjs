@@ -1,7 +1,7 @@
 // Precomputes the landing page's "Glukagon jak AED" section from the Gdańsk plan (lib/gdansk.mjs) into
 // lib/landing-city.mjs: district outlines as SVG paths, and for 10, 30 and 60 kits the chosen sites and the coverage.
 // Kept as a file (not computed when the page is built) because lib/landing.mjs is part of the worker, which the Pages
-// copy runs in every visitor's browser. tests/guide.mjs checks that the file matches the plan.
+// copy runs in every visitor's browser. tests/start-city.mjs checks that the file matches the plan.
 // Usage: node scripts/build-landing-city.mjs
 import {writeFileSync} from "node:fs";
 import {planKits,districtPolygons,seaPolygon,GDANSK_HEIGHT,TARGETS,DISTRICTS} from "../lib/gdansk.mjs";
