@@ -165,6 +165,9 @@ const famRole=role==="A"||role==="B";
 // "Odczyt z symulatora", "Serwer online", sample counts and the desk's words on a child's phone): the reading with its
 // line, one sentence of what is happening, the alarm's steps, and nothing to confirm. The show's tools stay in the panel.
 const kid=!role&&!observer;
+// Who the fictional patient is (2026-12-30, owner: "Ola 9 lat"): the phone's own alarm test is Ola's; a case from the
+// dashboards keeps its own age there, so only the name is shown then, and an adult patient is just "Pacjent".
+const KID_NAME="Ola, 9 lat";
 if(famRole||kid){const de=document.documentElement;if(de?.dataset){de.dataset.fam="1";if(kid)de.dataset.kid="1";}}
 if(famRole){const slot=el("famActs");if(typeof slot?.append==="function")slot.append(el("demoTimer"),el("actions"));}
 const ALARM_PHASES=["alert","backup","accepted","contacted","no_contact","unclaimed"];
@@ -199,9 +202,9 @@ const famText=(id,text)=>{const n=el(id);if(n&&n.textContent!==text)n.textConten
 function famPhone(v){
  const box=el("famPhone");if(!box)return;box.hidden=!famRole&&!kid;if(!famRole&&!kid)return;
  const k=v?.linked??null,r=k?.reading??null,vals=v?.samples??[],idle=!k&&(!v?.phase||v.phase==="idle");
- famText("famPill",kid?"Dziecko":observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
+ famText("famPill",kid?(k?.adult?"Pacjent":k?"Ola":KID_NAME):observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
  el("famActs").hidden=observer;const sw=el("famSwitch");if(sw)sw.hidden=!observer;
- if(kid)famText("famWho","");else famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):idle?"Twoje dziecko (dane fikcyjne)":"Test zasad alarmu (dane fikcyjne)");
+ if(kid)famText("famWho","");else famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):KID_NAME+" · Twoje dziecko (dane fikcyjne)");
  el("famLost").hidden=online;
  const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
  famText("famMg",mg!=null?String(mg):"–");el("famGlu").dataset.low=String(mg!=null&&mg<70);

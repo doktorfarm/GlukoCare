@@ -70,7 +70,7 @@ try{
       // The patient's phone is the child's screen of the mock-up (2026-12-30, owner's screenshot): no simulator, server,
       // sample or desk words; the reading, one sentence, the alarm's steps, nothing to confirm, no buttons.
       const seen=async()=>(await pt.evaluate(()=>document.querySelector('main').innerText));
-      assert.equal(await pt.textContent('#famPill'),'Dziecko');assert.equal(await pt.isVisible('#famReact'),false,'the child does not react');
+      assert.equal(await pt.textContent('#famPill'),'Ola, 9 lat','the fictional patient by name (owner, 2026-12-30)');assert.equal(await pt.isVisible('#famReact'),false,'the child does not react');
       await pt.click('#goQuick');
       await until(async()=>await state(pt)==='alarm',15000,'alarm state');
       await until(async()=>/Niski odczyt\. GlukoCare powiadamia bliskich\. Nie musisz niczego potwierdzać\./.test(await pt.textContent('#famMsgText')),10000,'child: low reading, carers told');
