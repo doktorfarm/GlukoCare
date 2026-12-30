@@ -66,7 +66,8 @@ const LOOP_SENSOR_EVERY=700;
 const LOOP_SENSOR_STALE=2500;
 /** @param {number} now @returns {import("../lib/care-loop.mjs").Clock} */
 const loopClock=now=>{const g=DEFINITIONS.thresholds["mg/dL"];return {now,delivery:LOOP_DELIVERY,timeout:LOOP_TIMEOUT,taskWindow:LOOP_TASK_WINDOW,
-  sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE,glucose:{veryLow:g.veryLow,low:g.low,high:g.high,veryHigh:g.veryHigh}};};
+  sensorEvery:LOOP_SENSOR_EVERY,sensorStale:LOOP_SENSOR_STALE,glucose:{veryLow:g.veryLow,low:g.low,high:g.high,veryHigh:g.veryHigh},
+  clinicOpen:nearest(positionOf("dom"),warsawClock(now)).clinics.find(p=>p.kind==="diab")?.openNow??null};};
 // How long a shared demo room stays open (demo parameter, not a clinical time).
 const ROOM_TTL=2*60*60*1000;
 const ROOM_ALPHABET="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -857,6 +858,8 @@ function familyWords(v,adult){
   const a=adult?"opiekun A (bliska osoba)":"opiekun A (rodzic)",who=/** @type {Record<string,string>} */ ({A:a,B:"opiekun B"});
   const text=v.phase==="contacted"?"Kontakt potwierdził "+(who[String(v.acceptedBy)]??"opiekun")+". To nie jest potwierdzenie pomocy.":
     v.deskPhase==="confirmed"?"Dyżur potwierdził kontakt. To nie jest potwierdzenie pomocy.":
+    v.safetyConfirmed&&v.safety?.closedAt!=null?"Kontakt potwierdzony w pętli bezpieczeństwa. To nie jest potwierdzenie pomocy.":
+    v.safety?"Dyżur bez kontaktu. Sprawa zostaje otwarta, GlukoCare ponawia powiadomienia.":
     v.deskPhase==="unresolved"||v.deskPhase==="unattended"||v.deskPhase==="no_result"?"Dyżur bez kontaktu. Sprawa zostaje otwarta.":
     v.deskPhase?"Opiekunowie bez kontaktu: sprawa u dyżuru.":
     v.phase==="accepted"?"Alarm przejął "+(who[String(v.acceptedBy)]??"opiekun")+". Kontakt nie jest jeszcze potwierdzony.":
@@ -865,7 +868,7 @@ function familyWords(v,adult){
     v.phase==="monitoring"?"Czujnik działa. Alarmu do bliskich nie ma.":
     v.phase==="idle"||v.phase==null?"Brak alarmu.":"Alarm do bliskich: brak przejęcia.";
   return {phase:v.phase,deskPhase:v.deskPhase??null,acceptedBy:v.acceptedBy??null,contacted:v.contacted??null,text,
-    tone:v.phase==="contacted"||v.deskPhase==="confirmed"?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":v.phase==="idle"||v.phase==="monitoring"||v.phase==null?"":"bad"};
+    tone:v.phase==="contacted"||v.deskPhase==="confirmed"||(v.safetyConfirmed&&v.safety?.closedAt!=null)?"ok":v.phase==="accepted"||v.deskPhase==="owned"||v.deskPhase==="attempted"?"info":v.phase==="idle"||v.phase==="monitoring"||v.phase==null?"":"bad"};
 }
 /** Who took the family alarm, for the dashboards and the mock-up (read-only). @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now */
 function familyOf(row,k,now){
@@ -1422,7 +1425,7 @@ html[data-role="P"] .cols>.col:last-child{order:-1}html[data-role="P"] .cols{dis
 .contacts{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}.contacts li{display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid rgba(140,170,255,.12)}.contacts span{color:var(--muted,#97a4c6);font-size:14px}
 .famphone .fswitch{display:block;text-align:center;padding:12px;border-radius:14px;border:1px solid rgba(91,140,255,.45);color:#cfe0ff;font-weight:600;min-height:44px}.famphone .fswitch[hidden]{display:none}
 /* One parent's phone (2026-12-29): the carers' phones in the mock-up's look; inside the mock-up only this screen. */
-html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam] main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
+html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embedded][data-fam]:not([data-kid]) main>:not(#famPhone){display:none!important}html[data-embedded][data-fam] main{padding-top:44px}
 .famphone{display:flex;flex-direction:column;gap:12px;margin:0 0 16px;font-size:16px;line-height:1.4}
 .famphone .ftop{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .famphone .fbrand{display:flex;align-items:center;gap:8px;font-weight:700}.famphone .fbrand i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#bfe3ff 32%,#9aa6ff 62%,#e7a6e6)}
@@ -1444,6 +1447,14 @@ html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embe
 .famphone .fsteps li[data-s="done"]{color:var(--text,#e8eefc)}.famphone .fsteps li[data-s="done"] i{background:#34d399;border-color:#34d399}
 .famphone .fsteps li[data-s="now"]{color:var(--text,#e8eefc);font-weight:700}.famphone .fsteps li[data-s="now"] i{background:#5b8cff;border-color:#5b8cff;box-shadow:0 0 0 4px rgba(91,140,255,.25)}
 .famphone .fsteps li[data-s="skip"]{text-decoration:line-through}
+.famphone .fstepbox{font-size:16px;font-weight:400}.famphone .fstepbox[hidden]{display:none}
+.famphone .fspark{display:block;width:100%;height:70px;margin-top:10px;overflow:visible}.famphone .fspark[hidden]{display:none}
+.famphone .fspark polyline{fill:none;stroke:#b48cff;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.famphone .fspark line{stroke-width:1.5;stroke-dasharray:6 6;vector-effect:non-scaling-stroke}.famphone .fspark .f70{stroke:#f5a524}.famphone .fspark .f54{stroke:#e5484d}.famphone .fspark circle{fill:#e8eefc}.famphone .fcard:has(.fglu[data-low="true"]) .fspark circle{fill:#f05252}.famphone .fspark polyline{stroke:#b48cff!important}
+/* The patient's phone (2026-12-30, owner's screenshot vs the mock-up): the child's screen of the mock-up, no show's words. */
+html[data-kid] .famphone .fmsg#famMsg{font-size:19px}html[data-kid] .famphone .fwho{display:none}html[data-kid] .famphone .fpill{text-transform:none;letter-spacing:.02em;font-size:13px}html[data-kid] .famphone .fglu b{font-size:72px}
+html[data-kid] .role-line #roleName{flex:1;text-align:center;font-weight:700;font-size:18px;padding-left:72px}
+.famphone .fglu[data-low="true"] b{color:#f05252}.famphone .fglu[data-old="true"] b{color:#8d9bbd!important}html[data-kid] #famReact,html[data-kid] #famSwitch{display:none!important}
 .famphone .ffoot{margin:0;color:var(--muted,#97a4c6);font-size:12px}
 html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#installCard,#caseCard,footer,.role-line,.demo-head,.demo-sub){display:none!important}html[data-embedded] .demo-panel{margin:0;padding:0;border:0;background:none}html[data-embedded] main{padding:10px 8px 16px}
 
@@ -1473,12 +1484,13 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <p class="role-line" id="roleLine"><span id="roleName">Telefon pacjenta</span><a class="lablink" href="#demoPanel">Panel pokazu</a></p>
 <section class="famphone" id="famPhone" aria-label="Telefon rodzica" aria-live="polite" hidden><div class="ftop"><span class="fbrand"><i></i>GlukoCare</span><span class="fpill" id="famPill">Rodzic</span></div>
 <p class="fwho" id="famWho"></p><p class="flost" id="famLost" hidden>Brak połączenia z serwerem: ostatni znany stan. To nie jest utrata danych z czujnika.</p>
-<div class="fcard"><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fsrc" id="famSrc"></p></div>
+<div class="fcard"><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fsrc" id="famSrc"></p>
+<svg class="fspark" id="famSpark" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true" hidden><line class="f70" id="famL70" x1="0" x2="300"/><line class="f54" id="famL54" x1="0" x2="300"/><polyline id="famLine" points=""/><circle id="famDot" r="4"/></svg></div>
 <div class="fmsg" id="famMsg"><span id="famMsgText"></span><small id="famMsgNote"></small></div>
 <div class="fmsg" id="famReact"><small class="fhead">Kto reaguje</small><span id="famFam"></span><div class="facts" id="famActs"></div></div>
 <a class="fswitch" id="famSwitch" href="/?widok=opiekun" hidden>Działam też jako opiekun A: przejmuję kontakt →</a>
-<ol class="fsteps" id="famSteps" aria-label="Przebieg sprawy" hidden></ol>
-<p class="ffoot">Ten telefon nie wysyła SMS-ów ani powiadomień poza pokazem i nie podaje dawek. Kontakt nie jest potwierdzeniem pomocy.</p></section>
+<div class="fmsg fstepbox" id="famStepBox" hidden><small class="fhead" id="famStepsHead">Przebieg sprawy</small><ol class="fsteps" id="famSteps" aria-label="Przebieg sprawy"></ol></div>
+<p class="ffoot" id="famFoot">Ten telefon nie wysyła SMS-ów ani powiadomień poza pokazem i nie podaje dawek. Kontakt nie jest potwierdzeniem pomocy.</p></section>
 <section class="card research" id="research" aria-label="Eksport do badania" hidden><p class="label">BADACZ · DANE FIKCYJNE</p><h2>Eksport do badania</h2>
 <p class="sub" id="researchId">Pseudonim powstanie przy pierwszym eksporcie.</p>
 <p class="sub">Eksport zawiera tylko metryki podsumowania pod pseudonimem: bez imienia, identyfikatora konta i surowych odczytów. Każdy eksport i każde wczytanie zestawu syntetycznego trafia do dziennika dostępu. Ten widok nie ma dostępu do odczytów ani osi zdarzeń. Widoki w demo nie są logowaniem — prawdziwe badanie wymaga kont i kontroli dostępu.</p>

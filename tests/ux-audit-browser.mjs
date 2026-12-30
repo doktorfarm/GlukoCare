@@ -38,7 +38,7 @@ try{
             // Second UX audit (2026-12-29): the demo panel only on request; the patient's reading right under the header.
             assert.equal(await p.isVisible('#demoPanel'),false,`${name} ${w}px ${u}: no demo panel until asked for`);
             if(/rodzic|opiekun|rezerwowy/.test(u))assert.ok(await y('#famGlu')<await y('#famReact')&&await p.isVisible('#famPhone'),`${name} ${w}px ${u}: parent's phone: reading, then who reacts`);
-            else if(u==='/'){assert.ok(await y('#readingCard')<300,`${name} ${w}px: the reading right under the header (${await y('#readingCard')} px)`);
+            else if(u==='/'){assert.ok(await p.isVisible('#famGlu')&&await y('#famGlu')<300,`${name} ${w}px: the reading right under the header (${await y('#famGlu')} px)`);
               assert.equal(await p.isVisible('#statusCard'),false,'no "Gotowi do testu" on the patient\'s screen');assert.equal(await p.isVisible('#primary'),false,'no start button');}
             else assert.ok(await y('#statusCard')<await y('#readingCard'),`${name} ${w}px ${u}: alert, then reading`);}
           if(u==='/makieta'){const flat=await p.evaluate(()=>document.documentElement.dataset.flat==='1');
@@ -58,7 +58,7 @@ try{
         await mk.setViewportSize({width:844,height:390});await mk.waitForTimeout(400);assert.equal(await mk.evaluate(()=>document.documentElement.dataset.flat),'1','flat after turning back');
         for(const u of ['/','/?widok=rodzic','/?widok=opiekun']){const q=watch(await ctx.newPage(),name+' poziomo '+u);await q.goto(origin+u);await q.waitForTimeout(600);
           assert.ok(await q.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=0,u+': no sideways scroll at 844×390');
-          const top=await q.evaluate(s=>document.querySelector(s).getBoundingClientRect().top,u==='/'?'#readingCard':'#famGlu');assert.ok(top<390,u+': the reading starts on the first screen sideways ('+top+')');await q.close();}
+          const top=await q.evaluate(s=>document.querySelector(s).getBoundingClientRect().top,'#famGlu');assert.ok(top<390,u+': the reading starts on the first screen sideways ('+top+')');await q.close();}
         await ctx.close();}
       // 2. The reading's state follows the case, and the timeline reads clock · who · what.
       const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
@@ -67,8 +67,18 @@ try{
       await pt.click('.role-line a[href="#demoPanel"]');assert.equal(await pt.isVisible('#demoPanel'),true,'the panel opens on request');
       assert.equal(await pt.evaluate(()=>location.hash),'','no #hash for the panel');await pt.waitForSelector('#goQuick:not([disabled])');
       assert.equal(await state(pt),'none');
+      // The patient's phone is the child's screen of the mock-up (2026-12-30, owner's screenshot): no simulator, server,
+      // sample or desk words; the reading, one sentence, the alarm's steps, nothing to confirm, no buttons.
+      const seen=async()=>(await pt.evaluate(()=>document.querySelector('main').innerText));
+      assert.equal(await pt.textContent('#famPill'),'Ola, 9 lat','the fictional patient by name (owner, 2026-12-30)');assert.equal(await pt.isVisible('#famReact'),false,'the child does not react');
       await pt.click('#goQuick');
       await until(async()=>await state(pt)==='alarm',15000,'alarm state');
+      await until(async()=>/Niski odczyt\. GlukoCare powiadamia bliskich\. Nie musisz niczego potwierdzać\./.test(await pt.textContent('#famMsgText')),10000,'child: low reading, carers told');
+      {const t=(await seen()).split('Panel pokazu')[1].split('Historia zdarzeń')[0];
+        for(const bad of [/symulator/i,/Serwer online/,/próbek/,/Dyżur demo/,/Pętla bezpieczeństwa/,/Kropki/])assert.doesNotMatch(t,bad,'child screen: '+bad);
+        assert.match(t,/Przebieg alarmu/);assert.match(t,/Nie musisz niczego potwierdzać/);
+        assert.equal(await pt.locator('#famPhone button:visible').count(),0,'no button on the child\'s screen');
+        assert.equal(await pt.evaluate(()=>document.getElementById('famSpark').hasAttribute('hidden')),false,'the reading\'s line');}
       await until(async()=>await state(pt)==='contact',20000,'contact state');
       assert.match(await pt.textContent('#readState'),/to nie jest potwierdzenie pomocy/);
       const row=await pt.evaluate(()=>{const li=document.querySelector('#timeline li');return li&&{time:li.querySelector('time').textContent,who:li.querySelector('strong').textContent,what:li.querySelector('span').textContent};});

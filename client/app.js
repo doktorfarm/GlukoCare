@@ -41,7 +41,7 @@ const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
  D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
  R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
 if(document.documentElement?.dataset)document.documentElement.dataset.role=observer?"O":role??"P";
-{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=n;}
+{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=role?n:"Mój czujnik";}
 // The demo panel is a mode of its own, opened on request (second UX audit point 7): the phone shows only the app until
 // the person asks for the panel ("Panel pokazu"); the choice is kept in this browser. Inside /razem and the mock-up the
 // frames keep their own small part of it.
@@ -161,33 +161,82 @@ const FAM_STEPS=/** @type {Record<string, [string, string][]>} */ ({hypo:[["onwa
  dka:[["onway","Bardzo wysoka glikemia"],["hospital","Na SOR"],["home","W domu"],["closed","Sprawa zamknięta"]]});
 const FAM_TONE=/** @type {Record<string, string>} */ ({watch:"",onway:"bad",scene:"warn",transport:"warn",hospital:"info",home:"ok",closed:"ok"});
 const famRole=role==="A"||role==="B";
-if(famRole){const de=document.documentElement;if(de?.dataset)de.dataset.fam="1";const slot=el("famActs");if(typeof slot?.append==="function")slot.append(el("demoTimer"),el("actions"));}
+// The patient's phone is the child's screen of the mock-up (2026-12-30, owner's screenshot "Tak wygląda tel pacjenta":
+// "Odczyt z symulatora", "Serwer online", sample counts and the desk's words on a child's phone): the reading with its
+// line, one sentence of what is happening, the alarm's steps, and nothing to confirm. The show's tools stay in the panel.
+const kid=!role&&!observer;
+// Who the fictional patient is (2026-12-30, owner: "Ola 9 lat"): the phone's own alarm test is Ola's; a case from the
+// dashboards keeps its own age there, so only the name is shown then, and an adult patient is just "Pacjent".
+const KID_NAME="Ola, 9 lat";
+if(famRole||kid){const de=document.documentElement;if(de?.dataset){de.dataset.fam="1";if(kid)de.dataset.kid="1";}}
+if(famRole){const slot=el("famActs");if(typeof slot?.append==="function")slot.append(el("demoTimer"),el("actions"));}
+const ALARM_PHASES=["alert","backup","accepted","contacted","no_contact","unclaimed"];
+/** The family alarm's steps, the same as the iOS app's FamilyRules.steps: delivery to A, B and the desk, and contact, each a
+ *  line of its own; contact is never called help. @param {LiveState|null} v @returns {[string, string][]|null} */
+function alarmSteps(v){
+ const ph=String(v?.phase??""),dp=v?.deskPhase??null;
+ if(!ALARM_PHASES.includes(ph)&&!dp)return null;
+ const closed=ph==="contacted"||dp==="confirmed"||(!!v?.safetyConfirmed&&v?.safety?.closedAt!=null),byFamily=ph==="contacted",tookA=v?.acceptedBy==="A";
+ const reachedB=!!v?.backupAt||ph==="backup"||v?.acceptedBy==="B"||!!dp,reachedDesk=!!dp;
+ /** @param {boolean} done @param {boolean} now @param {boolean} [skip] */
+ const mark=(done,now,skip=false)=>skip?"skip":done?"done":now?"now":"todo";
+ return [["Niski odczyt z czujnika","done"],["Alarm u opiekuna A",mark(ph!=="alert",ph==="alert")],
+  ["Alarm u opiekuna B",mark(reachedB&&ph!=="backup",ph==="backup",!reachedB&&(tookA||byFamily))],
+  ["Dyżur GlukoCare",mark(dp==="confirmed"||closed&&reachedDesk,reachedDesk&&dp!=="confirmed",!reachedDesk&&(ph==="accepted"||byFamily))],
+  ["Kontakt potwierdzony",mark(closed,false)]];
+}
+/** The child's sentence: what is happening, in words a child reads; the rest comes from the family alarm's own words.
+ *  @param {LiveState|null} v */
+function kidWords(v){
+ const vals=v?.samples??[],ph=String(v?.phase??""),lv=v?.level?.key??"";
+ if(!online)return "Brak połączenia z serwerem. Widzisz ostatni znany odczyt.";
+ if(v?.sensorStale)return "Brak nowych danych z czujnika. Ostatni odczyt nie jest bieżący.";
+ if(!vals.length)return "Czekam na odczyt z czujnika.";
+ const last=vals[vals.length-1];
+ if(ALARM_PHASES.includes(ph)||v?.deskPhase)return (last<70?"Niski odczyt. ":last>180?"Wysoki odczyt. ":"")+(ph==="alert"?"GlukoCare powiadamia bliskich. Nie musisz niczego potwierdzać.":v?.family?.text??"");
+ return last<70||last>180||/low|high|urgent|severe/.test(lv)?"Odczyt poza zakresem. GlukoCare obserwuje czujnik.":"Czujnik działa. Nic nie musisz robić.";
+}
 /** @param {string} id @param {string} text */
 const famText=(id,text)=>{const n=el(id);if(n&&n.textContent!==text)n.textContent=text;};
 /** @param {LiveState|null} v */
 function famPhone(v){
- const box=el("famPhone");if(!box)return;box.hidden=!famRole;if(!famRole)return;
+ const box=el("famPhone");if(!box)return;box.hidden=!famRole&&!kid;if(!famRole&&!kid)return;
  const k=v?.linked??null,r=k?.reading??null,vals=v?.samples??[],idle=!k&&(!v?.phase||v.phase==="idle");
- famText("famPill",observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
+ famText("famPill",kid?(k?.adult?"Pacjent":k?"Ola":KID_NAME):observer?"Rodzic · podgląd":role==="B"?"Opiekun B":"Opiekun A");
  el("famActs").hidden=observer;const sw=el("famSwitch");if(sw)sw.hidden=!observer;
- famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):idle?"Twoje dziecko (dane fikcyjne)":"Test zasad alarmu (dane fikcyjne)");
+ if(kid)famText("famWho","");else famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):KID_NAME+" · Twoje dziecko (dane fikcyjne)");
  el("famLost").hidden=online;
  const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
- famText("famMg",mg!=null?String(mg):"–");
+ famText("famMg",mg!=null?String(mg):"–");el("famGlu").dataset.low=String(mg!=null&&mg<70);
  el("famGlu").dataset.old=String(!online||mg==null||!!v?.sensorStale||past||onSite);
  const lv=v?.level,kindText=r?.kindText??lv?.text??"";famText("famKind",kindText);
  el("famKind").dataset.k=r?.kind?(/2/.test(r.kind)?"bad":r.kind==="range"?"ok":"warn"):lv?(lv.key==="in_range"?"ok":/very|urgent|severe/.test(lv.key)?"bad":"warn"):"";
  famText("famSrc",!online?"ostatni odczyt z serwera, może być nieaktualny":mg==null?"brak odczytu z czujnika":past?"ostatni odczyt z czasu epizodu":onSite?"odczyt z czasu alarmu; teraz glikemię mierzą "+(k?.stage==="hospital"?"lekarze SOR":"ratownicy"):v?.sensorStale?"stary odczyt: brak nowych danych z czujnika":"z czujnika, świeży odczyt");
  const msg=el("famMsg");
- famText("famMsgText",k?k.text:idle?"Brak sprawy. Gdy czujnik wykryje zagrożenie, zobaczysz tu, co się dzieje i kto się nim zajmuje.":el("headline").textContent+". "+el("detail").textContent);
- famText("famMsgNote",k&&k.open&&k.stage!=="watch"?"Sprawa otwarta, dopóki poradnia nie potwierdzi wyniku.":"");
+ if(kid){famText("famMsgText",k?k.text:kidWords(v));famText("famMsgNote","");
+  famText("famFoot","Nie musisz niczego potwierdzać. Telefon niczego nie wysyła i nie podaje dawek. Dane fikcyjne.");
+  if(online&&mg!=null&&!v?.sensorStale&&!past&&!onSite)famText("famSrc","Pomiar: "+tz.format(v?.sampleObservedAt??v?.now??Date.now())+" · czujnik (dane fikcyjne)");}
+ else famText("famMsgText",k?k.text:idle?"Brak sprawy. Gdy czujnik wykryje zagrożenie, zobaczysz tu, co się dzieje i kto się nim zajmuje.":el("headline").textContent+". "+el("detail").textContent);
+ if(!kid)famText("famMsgNote",k&&k.open&&k.stage!=="watch"?"Sprawa otwarta, dopóki poradnia nie potwierdzi wyniku.":"");
  msg.dataset.tone=k?FAM_TONE[k.stage]??"":v?.family?.tone??"";
  famText("famFam",v?.family?.text??"Brak alarmu.");el("famReact").dataset.tone=v?.family?.tone??"";
- const list=k?FAM_STEPS[k.scenario==="dka"?"dka":"hypo"]:null,ol=el("famSteps");ol.hidden=!list;
+ spark(k?[]:vals);
+ const list=k?FAM_STEPS[k.scenario==="dka"?"dka":"hypo"]:null,ol=el("famSteps"),alarm=k?null:alarmSteps(v),stepBox=el("famStepBox");
+ if(stepBox)stepBox.hidden=!list&&!alarm;famText("famStepsHead",alarm?"Przebieg alarmu":"Przebieg sprawy");
+ if(alarm){const key="alarm:"+alarm.map(s=>s[1]).join();
+  if(ol.dataset.key!==key){ol.dataset.key=key;ol.replaceChildren(...alarm.map(([label,m])=>{const li=document.createElement("li");li.dataset.s=m;li.append(document.createElement("i"),label);return li;}));}}
  if(list&&k){let at=-1;list.forEach((s,i)=>{if(s[0]===k.stage)at=i;});if(k.stage==="watch")at=-1;
   const key=list.map(s=>s[0]).join()+":"+k.stage+":"+k.stayed;
   if(ol.dataset.key!==key){ol.dataset.key=key;ol.replaceChildren(...list.map((s,i)=>{const li=document.createElement("li"),skip=k.stayed&&(s[0]==="transport"||s[0]==="hospital");
    li.dataset.s=skip?"skip":i<at||(i===at&&k.stage==="closed")?"done":i===at?"now":"todo";li.append(document.createElement("i"),skip?s[1]+" (nie było potrzeby)":s[1]);return li;}));}}
+}
+/** The reading's line on the family phones, with the 70 and 54 lines, as in the mock-up. @param {number[]} vals */
+function spark(vals){
+ const svg=el("famSpark");if(!svg)return;svg.toggleAttribute?.("hidden",vals.length<2);if(vals.length<2)return;
+ const lo=Math.min(45,...vals),hi=Math.max(100,...vals)+10,y=(/** @type {number} */ g)=>(4+(hi-g)/(hi-lo)*72).toFixed(1),n=vals.length-1;
+ el("famLine").setAttribute("points",vals.map((g,i)=>(i/n*300).toFixed(1)+","+y(g)).join(" "));
+ for(const [id,g] of /** @type {[string, number][]} */ ([["famL70",70],["famL54",54]])){const l=el(id);l.setAttribute("y1",y(g));l.setAttribute("y2",y(g));}
+ const dot=el("famDot");dot.setAttribute("cx","300");dot.setAttribute("cy",y(vals[n]));
 }
 /** @param {string|undefined} p @param {boolean} playing */
 function pilot(p,playing){
