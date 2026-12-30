@@ -220,13 +220,16 @@ const SCENARIOS={
     await press(a,'Przejmuję alert');await fail(a);
     await press(b,'Przejmuję alert');await fail(b);
     await press(d,'Przejmuję sprawę');await press(d,'Zapisz próbę kontaktu');await fail(d);
-    await p.waitForSelector('#safety:not([hidden])',{timeout:10000});
+    // The patient's phone is the child's screen (2026-12-30): the loop in one sentence; the alert card stays in the page.
+    await p.waitForSelector('#safety:not([hidden])',{state:'attached',timeout:10000});
+    assert.match(await text(p,'#famMsgText'),/Sprawa zostaje otwarta, GlukoCare ponawia powiadomienia/);
     assert.match(await text(p,'#safety'),/^Pętla bezpieczeństwa: runda 1, następna za \d+ s\. .*\(symulacja, nic nie jest wysyłane\)\.$/);
     assert.equal(await p.getAttribute('#safety','data-state'),'open');
     assert.equal(await p.isVisible('#primary'),false,'the patient view does not record contact');
     await press(b,'Potwierdzam kontakt (pętla bezpieczeństwa)');
     await p.waitForFunction(()=>document.getElementById('safety').dataset.state==='closed',null,{timeout:10000});
     assert.equal(await text(p,'#headline'),'Kontakt potwierdzony w pętli bezpieczeństwa');
+    await p.waitForFunction(()=>/Kontakt potwierdzony w pętli bezpieczeństwa\. To nie jest potwierdzenie pomocy/.test(document.getElementById('famMsgText').textContent),null,{timeout:10000});
     assert.match(await text(p,'#safety'),/To nie jest potwierdzenie udzielenia pomocy\.$/);
     await d.waitForFunction(()=>document.getElementById('primary').hidden,null,{timeout:10000});
   },
