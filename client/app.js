@@ -11,6 +11,8 @@ const view=new URL(location.href).searchParams.get("widok");
 // Inside the presenter page /razem each view sits in a frame with ?osadzony=1; the page then drops its own header, tabs
 // and the cards that do not belong to the alert flow (CSS on html[data-embedded]). Nothing else changes.
 if(new URL(location.href).searchParams.get("osadzony")==="1")document.documentElement.dataset.embedded="true";
+// In the mock-up's phone frame only the phone's own screen shows (2026-12-30: the patient's device there is Ola's screen).
+if(new URL(location.href).searchParams.get("ekran")==="1")document.documentElement.dataset.screen="1";
 // The parent who watches (2026-12-29, second UX audit point 5) is apart from the carer who acts: the same case and the
 // same carer A account on the server, but this phone only shows it; the same person can switch to act as carer A.
 const observer=view==="rodzic";
