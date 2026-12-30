@@ -10,6 +10,8 @@ import {chromium,webkit,devices} from 'playwright';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+// A phone page is ready: the parent's phone on the carers' views (2026-12-29, one look), the alert card on the others.
+const READY="#famPhone:not([hidden]), html:not([data-fam]) #readingCard";
 
 const ENGINES={chromium:{type:chromium,device:{viewport:{width:390,height:844}}},webkit:{type:webkit,device:devices['iPhone 13']}};
 const wanted=(process.env.BROWSERS||'chromium').split(',').map(s=>s.trim()).filter(Boolean);
@@ -40,7 +42,9 @@ async function scenario(engine,base,title,run,child){
   // that still run with every animation on, so the moving look stays checked in both engines.
   const reducedMotion=MOTION.has(title)?'no-preference':'reduce';
   const newContext=browser.newContext.bind(browser);
-  browser.newContext=(options={})=>newContext({reducedMotion,...options});
+  // These scenarios drive the show from the phone's demo panel, a mode opened on request since 2026-12-29 (second UX
+  // audit): every page here starts with it open; tests/ux-audit-browser.mjs checks the closed default.
+  browser.newContext=async(options={})=>{const c=await newContext({reducedMotion,...options});await c.addInitScript(()=>{try{localStorage.setItem('glukocare-demo','1');}catch{}});return c;};
   const ctx=await browser.newContext({...device});
   const errors=[],cancelled=[];
   // WebKit reports a request to this same server that a reload or a stopped server cut off as "... /api/x due to access
@@ -86,7 +90,7 @@ let hostedBase=null;
 function hosted(){
   if(hostedBase)return hostedBase;
   execFileSync(process.execPath,['hosted/build.mjs'],{cwd:root,stdio:'ignore'});
-  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8'],'/miasto/':['miasto/index.html','text/html; charset=utf-8'],'/miasto/index.html':['miasto/index.html','text/html; charset=utf-8'],'/miasto/planer.html':['miasto/planer.html','text/html; charset=utf-8'],'/miasto/zestaw.html':['miasto/zestaw.html','text/html; charset=utf-8']};
+  const files={'/':['index.html','text/html; charset=utf-8'],'/index.html':['index.html','text/html; charset=utf-8'],'/worker.js':['worker.js','text/javascript; charset=utf-8'],'/razem.html':['razem.html','text/html; charset=utf-8'],'/makieta.html':['makieta.html','text/html; charset=utf-8'],'/przychodnia-sor.html':['przychodnia-sor.html','text/html; charset=utf-8'],'/jak-to-dziala.html':['jak-to-dziala.html','text/html; charset=utf-8'],'/telefon.html':['telefon.html','text/html; charset=utf-8'],'/pulpit.html':['pulpit.html','text/html; charset=utf-8'],'/start.html':['start.html','text/html; charset=utf-8'],'/glukagon.html':['glukagon.html','text/html; charset=utf-8'],'/sciezka.html':['sciezka.html','text/html; charset=utf-8'],'/logowanie.html':['logowanie.html','text/html; charset=utf-8'],'/miasto/':['miasto/index.html','text/html; charset=utf-8'],'/miasto/index.html':['miasto/index.html','text/html; charset=utf-8'],'/miasto/planer.html':['miasto/planer.html','text/html; charset=utf-8'],'/miasto/zestaw.html':['miasto/zestaw.html','text/html; charset=utf-8']};
   const srv=createServer((req,res)=>{const f=files[new URL(req.url,'http://x').pathname];
     if(!f){res.writeHead(404).end();return;}
     res.writeHead(200,{'Content-Type':f[1]}).end(readFileSync(new URL('hosted/dist/'+f[0],root)));});
@@ -98,7 +102,7 @@ const SCENARIOS={
   // Patient starts, the alert reaches A, A takes it and records contact; the patient sees who owns the case.
   async 'alert: pacjent → opiekun A → kontakt'({open}){
     const patient=await open(),carer=await open('opiekun');
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await patient.click('#demoStart');
     await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
     // The patient's page reads the state on its own schedule (every 0.4 s), so wait for it rather than assume it.
     await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:5000});
@@ -119,15 +123,16 @@ const SCENARIOS={
     const p=await open();
     await p.setViewportSize({width:1440,height:900});
     assert.equal(await p.isVisible('#navAll'),false,'the page is under "Więcej" in the top bar');
-    await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/\/razem$/);
+    // Since 2026-12-29 the family app's menu lists only the phone's places; the presenter page is in the site's menu.
+    await p.goto(p.url().replace(/\/(\?.*)?$/,'/makieta'));await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/\/razem$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=i=>p.frames().find(f=>f.url().includes(['widok=pacjent','widok=opiekun','widok=rezerwowy','widok=dyzur'][i]));
-    for(let i=0;i<4;i++)await col(i).waitForSelector('#statusCard');
+    for(let i=0;i<4;i++)await col(i).waitForSelector(READY);
     for(let i=0;i<4;i++){assert.equal(await col(i).isVisible('.tabs'),false);assert.equal(await col(i).isVisible('#calcCard'),false);}
     const boxes=await Promise.all([0,1,2,3].map(i=>p.locator('iframe').nth(i).boundingBox()));
     assert.equal(new Set(boxes.map(b=>Math.round(b.y))).size,1,'four columns side by side: '+JSON.stringify(boxes));
     const patient=col(0),carer=col(1);
-    await patient.waitForSelector('#primary:not([hidden])');await press(patient,'#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await press(patient,'#demoStart');
     await carer.waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000});
     await press(carer,'#primary');
     for(const i of [0,2,3])await col(i).waitForFunction(()=>document.getElementById('owner').textContent.includes('prowadzi: opiekun A'),null,{timeout:10000});
@@ -136,7 +141,7 @@ const SCENARIOS={
   // loss; the patient's page stays online; when the cut ends, A sees what the server decided meanwhile (alert at B).
   async 'brak serwera u opiekuna A: odczyt oznaczony, serwer działa dalej'({open}){
     const patient=await open(),carer=await open('opiekun');
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await patient.click('#demoStart');
     await carer.waitForFunction(()=>document.getElementById('primary').textContent==='Przejmuję alert'&&!document.getElementById('primary').hidden,null,{timeout:20000});
     await carer.click('#serverLoss');
     await carer.waitForFunction(()=>document.getElementById('networkBadge').textContent==='Brak łączności');
@@ -209,19 +214,22 @@ const SCENARIOS={
   // Safety loop: after the desk records no contact, rounds repeat until someone confirms; B confirms from the phone.
   async 'pętla bezpieczeństwa: rundy aż do potwierdzenia kontaktu'({open}){
     const p=await open(),a=await open('opiekun'),b=await open('rezerwowy'),d=await open('dyzur');
-    await p.waitForSelector('#primary:not([hidden])');await p.click('#primary');
+    await p.waitForSelector('#demoStart:not([hidden])');await p.click('#demoStart');
     const press=async(page,label)=>{await page.waitForFunction(l=>{const x=document.getElementById('primary');return !x.hidden&&!x.disabled&&x.textContent.startsWith(l);},label,{timeout:20000});await page.click('#primary');};
     const fail=async page=>{await page.waitForSelector('#failedContact:not([hidden]):not([disabled])');await page.click('#failedContact');};
     await press(a,'Przejmuję alert');await fail(a);
     await press(b,'Przejmuję alert');await fail(b);
     await press(d,'Przejmuję sprawę');await press(d,'Zapisz próbę kontaktu');await fail(d);
-    await p.waitForSelector('#safety:not([hidden])',{timeout:10000});
+    // The patient's phone is the child's screen (2026-12-30): the loop in one sentence; the alert card stays in the page.
+    await p.waitForSelector('#safety:not([hidden])',{state:'attached',timeout:10000});
+    assert.match(await text(p,'#famMsgText'),/Sprawa zostaje otwarta, GlukoCare ponawia powiadomienia/);
     assert.match(await text(p,'#safety'),/^Pętla bezpieczeństwa: runda 1, następna za \d+ s\. .*\(symulacja, nic nie jest wysyłane\)\.$/);
     assert.equal(await p.getAttribute('#safety','data-state'),'open');
     assert.equal(await p.isVisible('#primary'),false,'the patient view does not record contact');
     await press(b,'Potwierdzam kontakt (pętla bezpieczeństwa)');
     await p.waitForFunction(()=>document.getElementById('safety').dataset.state==='closed',null,{timeout:10000});
     assert.equal(await text(p,'#headline'),'Kontakt potwierdzony w pętli bezpieczeństwa');
+    await p.waitForFunction(()=>/Kontakt potwierdzony w pętli bezpieczeństwa\. To nie jest potwierdzenie pomocy/.test(document.getElementById('famMsgText').textContent),null,{timeout:10000});
     assert.match(await text(p,'#safety'),/To nie jest potwierdzenie udzielenia pomocy\.$/);
     await d.waitForFunction(()=>document.getElementById('primary').hidden,null,{timeout:10000});
   },
@@ -243,16 +251,16 @@ const SCENARIOS={
     // profile stretched to 1440 px, a click inside these frames did not reach the button; cause not established.)
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'razem');await p.goto(base+'/telefon.html');
-    await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/razem\.html$/);
+    await p.goto(base+'/makieta.html');await p.click('#navMore summary');await p.click('#navAll');await p.waitForURL(/razem\.html$/);
     await p.waitForFunction(()=>document.querySelectorAll('iframe').length===4);
     const col=v=>p.frames().find(f=>f.url().endsWith('#'+v));
-    for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector('#statusCard');
+    for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])await col(v).waitForSelector(READY);
     assert.equal(await col('opiekun').isVisible('.tabs'),false);
     // On a timeout, say what each frame shows, whether it was reloaded, and what the shared storage holds.
     const report=async e=>{const seen=[];for(const v of ['pacjent','opiekun','rezerwowy','dyzur'])seen.push(v+': '+await col(v).evaluate(()=>{const b=document.getElementById('primary');return [document.getElementById('headline').textContent,document.getElementById('networkBadge').textContent,
       document.getElementById('network').textContent,'primary '+b.textContent+(b.hidden?' hidden':'')+(b.disabled?' disabled':''),'nav '+performance.getEntriesByType('navigation').map(n=>n.type).join(','),
       'run '+(JSON.parse(localStorage.getItem('glukocare-demo')||'null')?.row?.run??'brak'),location.href].join(' / ');}).catch(x=>x.message));throw new Error(e.message+' | '+seen.join(' | '));};
-    await col('pacjent').waitForSelector('#primary:not([hidden])');await press(col('pacjent'),'#primary');
+    await col('pacjent').waitForSelector('#demoStart:not([hidden])');await press(col('pacjent'),'#demoStart');
     await col('pacjent').waitForFunction(()=>document.getElementById('headline').textContent!=='Gotowi do testu',null,{timeout:10000}).catch(report);
     await col('opiekun').waitForFunction(()=>{const b=document.getElementById('primary');return !b.hidden&&b.textContent==='Przejmuję alert';},null,{timeout:20000}).catch(report);
     await press(col('opiekun'),'#primary');
@@ -262,14 +270,13 @@ const SCENARIOS={
   async 'wersja hostowana (Pages): alert i kalkulator w samej przeglądarce'({ctx,watch}){
     const base=hosted();
     const patient=watch(await ctx.newPage(),'pacjent');await patient.goto(base+'/#pacjent');
-    await patient.waitForSelector('#primary:not([hidden])');await patient.click('#primary');
+    await patient.waitForSelector('#demoStart:not([hidden])');await patient.click('#demoStart');
     await patient.waitForFunction(()=>document.getElementById('headline').textContent==='Czekamy na opiekuna A',null,{timeout:20000});
     await patient.click('#toolsBox summary');await patient.click('#calc-bmi');await patient.fill('#cf-weightKg','70');await patient.fill('#cf-heightCm','175');await patient.click('#calcGo');
     await patient.waitForFunction(()=>/22,9/.test(document.getElementById('calcOut').textContent),null,{timeout:10000});
     const carer=watch(await ctx.newPage(),'opiekun');await carer.goto(base+'/#opiekun');
-    // The tabs are drawn by the page script; count them once drawn (count() does not wait, WebKit was caught at 0).
-    await carer.waitForFunction(()=>document.querySelectorAll('#calcTabs button').length>0,null,{timeout:10000});
-    assert.equal(await carer.locator('#calcTabs button').count(),6);
+    // The tabs are built by the page script after load: wait for them instead of counting at once (WebKit CI 2026-12-29).
+    await carer.waitForFunction(()=>document.querySelectorAll('#calcTabs button').length===6,null,{timeout:10000});
   },
   // Two systems on two devices: the clinic and the SOR each on their own page. The SOR admits, a broken link makes the
   // request fail visibly, a resend recovers, the clinic only takes the lead back with its own explicit step.
@@ -455,21 +462,23 @@ const SCENARIOS={
   },
   // The parent's phone screen: the alert first; calculators and help nearby folded; the demo room below the alert.
   async 'telefon rodzica: najpierw alert, narzędzia zwinięte'({ctx,watch,base}){
-    const a=watch(await ctx.newPage(),'rodzic');await a.goto(base+'/?widok=opiekun');await a.waitForSelector('#headline');
+    // The parent's phone is the mock-up's parent phone (2026-12-29, one look): its own screen first, the old alert card hidden.
+    const a=watch(await ctx.newPage(),'rodzic');await a.goto(base+'/?widok=opiekun');await a.waitForSelector('#famPhone:not([hidden])');
+    assert.equal(await a.isVisible('#statusCard'),false,'one parent phone: no second alert card');assert.equal(await a.isVisible('#primary'),false,'no button before an alarm');
     assert.equal(await a.evaluate(()=>document.getElementById('toolsBox').open),false,'tools folded for the parent');
     assert.equal(await a.isVisible('#calcCard'),false);assert.equal(await a.isVisible('#chatCard'),true,'messages stay in view');
-    assert.ok(await a.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the alert comes before the demo room');
+    assert.ok(await a.evaluate(()=>!!(document.getElementById('famPhone').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'the parent\'s phone comes before the demo room');
     assert.equal(await a.locator('#aiAsk').count(),0,'no AI button in the phone app (2026-12-25)');await a.click('#toolsBox summary');assert.equal(await a.isVisible('#calcCard'),true,'one tap opens the tools');
-    // The role bar: five tabs on one line, each one row of text, the same height.
+    // The role bar: six tabs (with Rodzic) in two rows of three on the phone, none clipped, each one row of text, the same height.
     const tabs=await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].map(x=>{const r=x.getBoundingClientRect();return {top:Math.round(r.top),h:Math.round(r.height),lines:Math.round(r.height/parseFloat(getComputedStyle(x).lineHeight||'16'))}}));
-    assert.equal(new Set(tabs.map(t=>t.top)).size,1,'one row of tabs');assert.equal(new Set(tabs.map(t=>t.h)).size,1,'the same height');
+    assert.equal(tabs.length,6,'six tabs');assert.equal(new Set(tabs.map(t=>t.top)).size,2,'two even rows of three tabs on the phone');assert.equal(new Set(tabs.map(t=>t.h)).size,1,'the same height');
     assert.ok(await a.evaluate(()=>[...document.querySelectorAll('.tabs a')].every(x=>x.scrollWidth<=x.clientWidth+1&&x.getClientRects().length===1)),'no tab label overflows');
     // The patient's ready scenarios: the one that runs is marked.
     {const pt=watch(await ctx.newPage(),'scenariusz');await pt.goto(base+'/');await pt.waitForSelector('#goQuick:not([disabled])');await pt.click('#goDesk');
      await pt.waitForFunction(()=>document.getElementById('goDesk').getAttribute('aria-pressed')==='true',null,{timeout:10000});
      assert.equal(await pt.getAttribute('#goQuick','aria-pressed'),'false','only the running scenario is marked');await pt.close();}
     for(const [w,open] of [['dyzur',true],['',false]])
-     {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector('#headline');
+     {const d=watch(await ctx.newPage(),'widok '+w);await d.goto(base+'/'+(w?'?widok='+w:''));await d.waitForSelector(READY);
       assert.equal(await d.evaluate(()=>document.getElementById('toolsBox').open),open,(w||'pacjent')+(open?': tools open (the desk prepares the ZRM hand-over there)':': tools folded'));
       if(!w){assert.ok(await d.evaluate(()=>!!(document.getElementById('statusCard').compareDocumentPosition(document.getElementById('roomCard'))&Node.DOCUMENT_POSITION_FOLLOWING)),'patient: the alert before the demo room');
        assert.equal(await d.isVisible('#roomCodeInput'),false,'patient: joining a room waits under its line');assert.equal(await d.isVisible('#goSensor'),false,'patient: four scenarios in view, the rest folded');}
@@ -623,14 +632,15 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     // The address in every e-mail opens the landing page; old links (start.html, the phone app by #hash) still work.
     const p=watch(await desk.newPage(),'index.html');await p.goto(base+'/start.html');await p.waitForURL(base+'/');
-    const old=watch(await desk.newPage(),'stary link');await old.goto(base+'/#opiekun');await old.waitForURL(/telefon\.html#opiekun$/);await old.waitForSelector('#statusCard');await old.close();
+    const old=watch(await desk.newPage(),'stary link');await old.goto(base+'/#opiekun');await old.waitForURL(/telefon\.html#opiekun$/);await old.waitForSelector(READY);await old.close();
     await p.goto(base+'/jak-to-dziala.html');await p.waitForURL(/pulpit\.html\?.*tempo=krok/);
     await p.goto(base+'/');assert.match(await p.locator('h1').first().textContent(),/Nowa era\s*szybkiej pomocy\./);
     await p.waitForTimeout(1500);
-    // With WebGL the Three.js scene draws the devices; without it the HTML devices turn instead.
+    // With WebGL the Three.js scene draws the devices; without it the HTML devices turn instead. The film band sits
+    // above the opening (2026-12-26), so the scroll is counted from the opening's own top.
     const gl=await p.evaluate(()=>!!(window.__landing&&window.__landing.gl));
     if(gl){assert.equal(await p.evaluate(()=>getComputedStyle(document.getElementById('gl')).display),'block');
-      await p.evaluate(()=>scrollTo(0,document.getElementById('top').offsetHeight*.42));await p.waitForFunction(()=>window.__landing.state.phase>=2,null,{timeout:15000});
+      await p.evaluate(()=>{const t=document.getElementById('top');scrollTo(0,t.offsetTop+t.offsetHeight*.42);});await p.waitForFunction(()=>window.__landing.state.phase>=2,null,{timeout:15000});
       assert.match(await p.textContent('#chap li.on'),/Poradnia widzi to samo|SOR dostaje/,'the caption follows the one case state');
       await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(800);}
     else assert.ok(await p.evaluate(()=>getComputedStyle(document.querySelector('.rig')).transform!=='none'),'the HTML devices turn');
@@ -662,7 +672,7 @@ const SCENARIOS={
     // The band says it has no real GPS before anyone signs in with it.
     await p.goto(base+'/logowanie?poziom=pacjent');assert.equal(await p.isVisible('#det-pacjent'),true,'?poziom= opens the level');
     assert.equal(await p.isVisible('#det-pacjent .note'),false);await p.click('#en-pacjent-opaska');assert.match(await p.textContent('#det-pacjent .note'),/Bez rzeczywistego GPS/);
-    await p.click('#en-pacjent-telefon');await p.click('#det-pacjent .go');await p.waitForURL(/\/\?widok=pacjent$/);await p.waitForSelector('#statusCard');
+    await p.click('#en-pacjent-telefon');await p.click('#det-pacjent .go');await p.waitForURL(/\/\?widok=pacjent$/);await p.waitForSelector(READY);
     const d=await ctx.browser().newContext({viewport:{width:1440,height:900}});const q=watch(await d.newPage(),'logowanie laptop');
     await q.goto(base+'/logowanie');await q.click('#lv-sor');assert.equal(await q.getAttribute('#mp-sor','class'),'on','the map beside the phone marks the level');
     await q.click('#det-sor .go');await q.waitForURL(/\/pulpit\?rola=sor$/);assert.equal(await q.getAttribute('#tE','aria-selected'),'true','SOR lands on its dashboard');
@@ -692,7 +702,13 @@ const SCENARIOS={
       const box=await p.locator('.gcn-menu').boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.y+box.height<=740+1,'the menu fits the screen');
       await p.keyboard.press('Escape');assert.equal(await p.isVisible('#navTech'),false,'Escape closes the menu');
       assert.equal(await p.evaluate(()=>document.activeElement===document.querySelector('#navMore summary')),true,'focus goes back to "Menu"');
-      await p.click('#navMore summary');await p.mouse.click(width/2,700);assert.equal(await p.isVisible('#navTech'),false,'a click outside closes it');
+      // "Outside" is the strip left of the menu: the phone menu now reaches almost to the bottom of the screen (four
+      // groups, 2026-12-26), so the old fixed point low on the screen landed on one of its links.
+      await p.click('#navMore summary');{const mb=await p.locator('.gcn-menu').boundingBox();
+        assert.ok(mb.x>=6,'the phone menu leaves a strip at the left edge');
+        const x=mb.x/2,y=mb.y+mb.height/2;assert.equal(await p.evaluate(([x,y])=>!document.elementFromPoint(x,y).closest('.gcn-menu,a,button,summary'),[x,y]),true,'the point is outside the menu and on no control');
+        await p.mouse.click(x,y);}
+      assert.equal(await p.isVisible('#navTech'),false,'a click outside closes it');
       await p.click('#navMore summary');await p.locator('.gcn-mob a',{hasText:'Zaloguj'}).click();await p.waitForURL(/\/logowanie$/);
       assert.equal(await p.getAttribute('#navMore','open'),null,'the menu is closed on the new page');
       await c.close();
@@ -729,7 +745,7 @@ const SCENARIOS={
   async 'logowanie (Pages): opiekun A na telefonie, ZRM na pulpicie'({ctx,watch}){
     const base=hosted();const p=watch(await ctx.newPage(),'logowanie.html');
     await p.goto(base+'/logowanie.html');await p.click('#lv-opiekunowie');await p.click('#det-opiekunowie .go');
-    await p.waitForURL(/telefon\.html#opiekun$/);await p.waitForSelector('#statusCard');
+    await p.waitForURL(/telefon\.html#opiekun$/);await p.waitForSelector(READY);
     await p.goto(base+'/logowanie.html?poziom=zrm');await p.click('#det-zrm .go');await p.waitForURL(/pulpit\.html\?rola=zrm$/);
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true');assert.equal(await p.getAttribute('#navLogin','href'),'logowanie.html');
   },

@@ -64,6 +64,10 @@ jobs:
       - run: node tests/start-film.mjs
         env:
           BROWSERS: ${{ matrix.engine }}
+      # App mock-up slides on Start (tests/app-slides.mjs): phone swipe, laptop arrows, dots, no sideways scroll.
+      - run: node tests/app-slides.mjs
+        env:
+          BROWSERS: ${{ matrix.engine }}
 
   popups:
     # Desk pop-up windows (school flow) and "Zapytaj AI" on the dashboards. Own job: with it the browser job went past 15 minutes.
@@ -95,6 +99,7 @@ jobs:
       - run: node tests/alert-sound-browser.mjs
       # The mock-up page /makieta: three devices without scroll, one case, late and lost answers (tests/mockup-browser.mjs).
       - run: node tests/mockup-browser.mjs
+      - run: node tests/ux-audit-browser.mjs
 
   variants:
     # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold
@@ -155,6 +160,8 @@ jobs:
       - run: node tests/read-time.mjs
       - run: node tests/variants.mjs
       - run: node tests/city.mjs
+      - run: node tests/ux-audit.mjs
+      - run: node tests/one-case.mjs
       - run: node tests/login.mjs
       - run: node tests/gdansk.mjs
       - run: node tests/city-site.mjs
