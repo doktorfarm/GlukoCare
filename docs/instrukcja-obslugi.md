@@ -92,9 +92,9 @@ Strona `przychodnia-sor.html` pokazuje poradnię i SOR jako dwa osobne systemy, 
 
 Jeden system na jednym urządzeniu: `?system=przychodnia` albo `?system=sor`.
 
-### Aplikacja telefonu (pacjent, opiekun A, opiekun B, dyżur demo)
+### Aplikacja telefonu (pacjent, opiekun A, opiekun B, dyżur GlukoCare)
 
-Strona `telefon.html` (menu **Więcej → Aplikacja na telefon**) to widok telefonu. Zakładki u góry przełączają rolę: Pacjent, Opiekun A, Opiekun B, Dyżur demo (i Badacz, który nie widzi odczytów).
+Strona `telefon.html` (menu **Więcej → Aplikacja na telefon**) to widok telefonu. Zakładki u góry przełączają rolę: Pacjent, Opiekun A, Opiekun B, Dyżur GlukoCare (i Badacz, który nie widzi odczytów).
 
 1. W widoku pacjenta kliknij **Uruchom symulację** albo w **Trybie pokazu** wybierz gotowy scenariusz, na przykład „Eskalacja do dyżuru” albo „Dyżur bez kontaktu”.
 2. Przełącz się na opiekuna A, B albo dyżur i reaguj na alert.

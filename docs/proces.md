@@ -114,7 +114,7 @@ stateDiagram-v2
 
 ### Pętla bezpieczeństwa
 
-Gdy sprawa zostaje otwarta i nikt nad nią nie pracuje (`unresolved`, `unattended`, `no_result`), zaczyna się pętla bezpieczeństwa: co `SAFETY_REPEAT` (15 s w demo) kolejna runda ponawia powiadomienie. Runda 1 obejmuje opiekuna A, opiekuna B i dyżur demo, od rundy 2 także fikcyjny nadzór dyżuru. Pętla trwa, aż opiekun A, B albo dyżur zapisze kontakt (`/api/safety-confirm`) albo dyżur wpisze spóźnione potwierdzenie. Sama nigdy nie zamyka sprawy.
+Gdy sprawa zostaje otwarta i nikt nad nią nie pracuje (`unresolved`, `unattended`, `no_result`), zaczyna się pętla bezpieczeństwa: co `SAFETY_REPEAT` (15 s w demo) kolejna runda ponawia powiadomienie. Runda 1 obejmuje opiekuna A, opiekuna B i dyżur GlukoCare, od rundy 2 także fikcyjny nadzór dyżuru. Pętla trwa, aż opiekun A, B albo dyżur zapisze kontakt (`/api/safety-confirm`) albo dyżur wpisze spóźnione potwierdzenie. Sama nigdy nie zamyka sprawy.
 
 Rundy wynikają z zapisanych znaczników czasu, tak jak fazy, więc liczą się także wtedy, gdy żadna karta nie jest otwarta: następny odczyt stanu pokazuje wszystkie rundy, które minęły. W prototypie runda to tylko wpis w stanie i w przebiegu sprawy. Nie wysyła SMS, push ani zgłoszenia do służb. Prawdziwe wysyłanie wymaga osobnej decyzji właściciela, a w produkcji także budzika po stronie serwera (np. Cloudflare Durable Objects alarm), który wyśle powiadomienie bez czekania na odczyt. Potwierdzony kontakt nie jest dowodem udzielenia pomocy.
 
@@ -193,7 +193,7 @@ flowchart LR
     P[/"Pacjent"/]
     A[/"Opiekun A"/]
     B[/"Opiekun B"/]
-    D[/"Dyżur demo"/]
+    D[/"Dyżur GlukoCare"/]
     R[/"Badacz"/]
 
     subgraph live["Symulacja na żywo: P, A, B, D"]

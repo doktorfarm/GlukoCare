@@ -36,10 +36,10 @@ assert.equal(openSince({deskPhase:'unattended',deskDeadline:500}),500);
 assert.equal(openSince({deskPhase:'unresolved',deskEnded:900}),900);
 assert.equal(openSince({deskPhase:'unresolved',deskEnded:900,deskMissed:700}),700,'a late "no contact" counts from the deadline');
 let s=safetyLoop({deskPhase:'unresolved',deskEnded:1000},1000);
-assert.equal(s.count,1);assert.deepEqual(s.rounds[0].to,['Opiekun A','Opiekun B','Dyżur demo']);assert.equal(s.nextSeconds,15);assert.equal(s.simulated,true);
+assert.equal(s.count,1);assert.deepEqual(s.rounds[0].to,['Opiekun A','Opiekun B','Dyżur GlukoCare']);assert.equal(s.nextSeconds,15);assert.equal(s.simulated,true);
 s=safetyLoop({deskPhase:'unresolved',deskEnded:1000},1000+10*SAFETY_REPEAT+1);
 assert.equal(s.count,11);assert.equal(s.rounds.length,SAFETY_KEEP);assert.deepEqual(s.rounds.map(r=>r.n),[1,9,10,11]);
-assert.ok(s.rounds[1].to.includes('Nadzór dyżuru demo'),'from round 2 the fictional supervisor too');
+assert.ok(s.rounds[1].to.includes('Nadzór dyżuru GlukoCare'),'from round 2 the fictional supervisor too');
 assert.match(safetyLine(s),/^Pętla bezpieczeństwa: runda 11, następna za 15 s\. .*\(symulacja, nic nie jest wysyłane\)\.$/);
 
 // 2. Manual run to "no contact" at the desk: the loop starts at once, with round 1.
@@ -94,7 +94,7 @@ v=await state();assert.equal(v.deskPhase,'waiting');assert.equal(v.safety,undefi
 assert.equal(v.received,start+6400,'the alert counts from when the server raised it, not from the first read');
 assert.equal(v.backupAt,start+6400+10000,'B was due while no tab was open');
 now+=1;v=await state();assert.equal(v.deskPhase,'unattended');assert.equal(v.safety.count,1);
-now+=SAFETY_REPEAT;v=await state();assert.equal(v.safety.count,2);assert.ok(v.safety.rounds[1].to.includes('Nadzór dyżuru demo'));
+now+=SAFETY_REPEAT;v=await state();assert.equal(v.safety.count,2);assert.ok(v.safety.rounds[1].to.includes('Nadzór dyżuru GlukoCare'));
 assert.equal((await act('safety-confirm',run,'A')).status,200);assert.equal((await state()).safety.closedBy,'Opiekun A');
 
 // 8. Desk attempt without a result: the loop runs from the deadline; a late desk confirmation stops it and keeps the rounds.
@@ -106,7 +106,7 @@ now+=500;await act('desk-accept',run,'D');now+=500;await act('desk-attempt',run,
 now+=20000+2*SAFETY_REPEAT;v=await state('D');
 assert.equal(v.deskPhase,'no_result');assert.equal(v.safety.count,3);
 assert.equal((await act('desk-confirm',run,'D')).status,200);
-v=await state();assert.equal(v.deskPhase,'confirmed');assert.equal(v.safety.count,3);assert.equal(v.safety.closedBy,'Dyżur demo');assert.equal(v.safety.nextAt,null);
+v=await state();assert.equal(v.deskPhase,'confirmed');assert.equal(v.safety.count,3);assert.equal(v.safety.closedBy,'Dyżur GlukoCare');assert.equal(v.safety.nextAt,null);
 
 // 9. Scripted "Dyżur bez kontaktu": the loop follows the scenario's last step too.
 who='loop-script';await call('/api/start',{body:{scenario:'desk_fail'}});
