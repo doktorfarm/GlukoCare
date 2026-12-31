@@ -1,5 +1,5 @@
 // Builds the hosted (GitHub Pages) version of the demo into hosted/dist/:
-//   index.html  the landing page (one way in: "Wejdź do systemu" → pulpit.html)
+//   index.html  the landing page (one way in: "Zacznij pokaz" → pulpit.html)
 //   telefon.html the worker's own page (the phone app), with view tabs on #hash and the glue inlined
 //   worker.js   worker/index.js as a classic script (window.glukoWorker)
 // Usage: node hosted/build.mjs

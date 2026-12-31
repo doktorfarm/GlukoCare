@@ -2,7 +2,7 @@
 //  - on a laptop (1440×900, 1366×768, 1280×800) the three devices fit without any scroll, each whole on screen, with the
 //    dashboards inside the frames (no site bar, no controls, tabs ZRM and SOR only on the tablet);
 //  - on a phone the devices go one under another without sideways scroll;
-//  - "▶ Odtwórz scenariusz" plays one case on all three: the parent's phone and the patient's screen show the same
+//  - "▶ Odtwórz przebieg" plays one case on all three: the parent's phone and the patient's screen show the same
 //    reading as the crew's tablet, the tablet moves from the crew to the SOR by itself, the line "Teraz" follows;
 //  - the parent's phone is the family app's parent screen (one look, 2026-12-29), with who reacts, read-only;
 //  - a late answer to the parent's phone never shows an older step (one request held back on purpose), and a lost server
