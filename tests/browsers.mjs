@@ -356,7 +356,7 @@ const SCENARIOS={
   // "Dalej" after each step and a narrator line says which stage the case is in; "Na żywo" lets it run on by itself.
   async 'pokaz krok po kroku: stary adres opowieści, Dalej, potem na żywo'({ctx,watch,base}){
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
-    const p=watch(await desk.newPage(),'krok po kroku');await p.goto(base+'/jak-to-dziala');await p.waitForURL(/\/pulpit\?.*tempo=krok/);
+    const p=watch(await desk.newPage(),'krok po kroku');await p.goto(base+'/jak-to-dziala');await p.waitForURL(/\/pulpit\?.*tempo=krok/);await p.click('#showGo');
     assert.equal(await p.getAttribute('#tempoStep','aria-pressed'),'true');assert.equal(await p.isVisible('#narr'),true);
     await p.waitForFunction(()=>!document.getElementById('next').hidden&&!document.getElementById('next').disabled,null,{timeout:30000});
     const done=()=>p.locator('#steps li[data-done="1"]').count();const before=await done();const narr=await p.textContent('#narr');
@@ -649,7 +649,14 @@ const SCENARIOS={
     assert.match(await p.textContent('#steps li.on b'),/min/,'the watch lights the step it has reached');
     await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(600);
     await p.click('#enter');await p.waitForURL(/pulpit\.html\?start=1$/);
+    // Owner 2026-12-31: "Pokaz" does not start by itself; a clear "Zacznij pokaz" waits for the person.
+    await p.waitForSelector('#showIntro:not([hidden]) #showGo');await p.waitForTimeout(2000);
+    assert.equal(await p.getAttribute('#auto','data-on'),'0','the show waits for "Zacznij pokaz"');assert.equal(await p.locator('#steps li[data-done="1"]').count(),0,'no stage played before the button');
+    const go=await p.evaluate(()=>{const b=document.getElementById('showGo').getBoundingClientRect(),cs=getComputedStyle(document.getElementById('showGo'));return {top:b.top,bottom:b.bottom,h:b.height,w:b.width,vh:innerHeight,bg:cs.backgroundColor,c:cs.color,txt:document.getElementById('showGo').textContent};});
+    assert.match(go.txt,/Zacznij pokaz/);assert.ok(go.h>=48&&go.w>=160&&go.top>=0&&go.bottom<=go.vh,'"Zacznij pokaz" is big and in view without scrolling: '+JSON.stringify(go));
+    await p.click('#showGo');await p.waitForSelector('#showIntro[hidden]',{state:'attached'});
     await p.waitForFunction(()=>document.getElementById('auto').dataset.on==='1',null,{timeout:15000});
+    await p.waitForFunction(()=>document.querySelectorAll('#steps li[data-done="1"]').length>=1,null,{timeout:30000});
     assert.equal(await p.getAttribute('#navStart','href'),'./','the dashboards lead back');
     await p.goto(base+'/');await p.click('a[href="pulpit.html?rola=zrm&start=1"]');await p.waitForURL(/rola=zrm/);
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true','the crew card opens the ZRM dashboard');
@@ -724,6 +731,60 @@ const SCENARIOS={
     await q.click('#navMore summary');await q.click('#navGdansk');await q.waitForURL(/\/gdansk$/);
     assert.equal(await q.getAttribute('#navMore summary','data-here'),'1','"Menu" marks a page from the menu');
     await d.close();
+  },
+  // Crisper warm look (2026-12-31, owner: "kolorystyka jest straszna, brakuje wyrazistości, czasami jest mdłe"). Measured
+  // before: dashboard cards 1.02:1 against the page, main buttons fading to cream under white text, selected chips with
+  // muted text, white "Zatrzymaj" on cream while a scenario ran, fields with no visible edge, navy panels as lavender.
+  // Now: every main button and selection is a solid fill with white text at 4.5:1 or more (also its small parts), cards
+  // stand out from the page, fields have an edge of 3:1, the running stop button reads, and no lavender panel is left.
+  async 'wyrazisty wygląd: pełne przyciski, widoczne karty i pola, czytelny „Zatrzymaj”'({ctx,watch,base}){
+    const c=await ctx.browser().newContext({viewport:{width:1280,height:900}});const p=watch(await c.newPage(),'wyrazisty wygląd');
+    const check=()=>p.evaluate(()=>{const parse=s=>(s.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+      const out=[],seen=el=>{const cs=getComputedStyle(el),r=el.getBoundingClientRect();return cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>8&&r.height>8&&!el.closest('.gcn,dialog,iframe,.screen,.phone,.tablet,.dev')};
+      const page=parse(getComputedStyle(document.documentElement).backgroundColor);
+      // Main actions and what is chosen now: white text on a solid fill (no gradient that fades to cream).
+      for(const b of document.querySelectorAll('button.primary,button.play,#auto,button[aria-pressed="true"]')){if(!seen(b)||b.closest('.preset-grid,.trend-pick'))continue;const cs=getComputedStyle(b);
+        if(parse(cs.color)[0]<240)continue;const bg=parse(cs.backgroundColor);if((bg[3]??1)<.9){out.push('not solid: '+b.textContent.trim().slice(0,24)+' '+cs.backgroundImage.slice(0,40));continue;}
+        for(const t of [b,...b.querySelectorAll('*')]){if(!seen(t)||!t.textContent.trim()||/^[●•◦○]$/.test(t.textContent.trim()))continue;const r=cr(parse(getComputedStyle(t).color),bg);if(r<4.5)out.push('text '+r.toFixed(2)+': '+t.textContent.trim().slice(0,24));}}
+      // Fields: an edge of 3:1 against their own white.
+      for(const f of document.querySelectorAll('select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden])')){if(!seen(f))continue;const cs=getComputedStyle(f);if(parseFloat(cs.borderTopWidth)<1){out.push('field without edge');continue;}const r=cr(parse(cs.borderTopColor),parse(cs.backgroundColor));if(r<3)out.push('field edge '+r.toFixed(2));}
+      // Cards: visible against the page (fill or edge).
+      for(const k of document.querySelectorAll('.card')){if(!seen(k))continue;const cs=getComputedStyle(k),bg=parse(cs.backgroundColor),edge=parse(cs.borderTopColor);if(cs.backgroundImage==='none'&&(bg[3]??1)>.9&&cr(bg,page)<1.08&&cr(edge,page)<1.25)out.push('card blends in: '+(k.id||k.className));}
+      // No lavender (pale blue-violet) panel: the navy of the dark theme turns warm white.
+      for(const el of document.querySelectorAll('main *, .card')){if(!seen(el))continue;const bg=parse(getComputedStyle(el).backgroundColor);if((bg[3]??1)<.9)continue;const [r,g,b]=bg;if(L(bg)>.75&&b-r>14&&b-g>4&&b>235&&el.getBoundingClientRect().width>200)out.push('lavender '+(el.id||el.className)+' '+bg.join(','));}
+      return [...new Set(out)];});
+    for(const u of ['/','/?widok=opiekun','/makieta','/pulpit','/pulpit?rola=poradnia','/przychodnia-sor','/glukagon','/gdansk','/sciezka']){
+      await p.goto(base+u);await p.waitForTimeout(400);assert.deepEqual(await check(),[],u);
+    }
+    // A running scenario on the dashboard: the stop button is a red fill with white text.
+    await p.goto(base+'/pulpit?rola=sor');await p.click('#auto');await p.waitForSelector('#auto[data-on="1"]');await p.waitForTimeout(800);
+    const stop=await p.$eval('#auto',el=>{const cs=getComputedStyle(el);return [cs.color,cs.backgroundColor];});
+    const rgb=s=>(s.match(/[\d.]+/g)||[]).map(Number);assert.ok(rgb(stop[1])[0]>150&&rgb(stop[1])[1]<80,'stop button is red: '+stop[1]);assert.equal(rgb(stop[0]).slice(0,3).join(),'255,255,255');
+    await p.click('#auto');await c.close();
+  },
+  // Every element, not only text (owner 2026-12-31: "przeanalizuj wszystkie elementy czy są wyraźne"). Before: role dots
+  // in the dashboard tabs 1.6–2.3:1, the case's road between stations 1.2:1, badges ("pilne", "podany") 1.1–1.2:1 against
+  // their card, disabled buttons at 40 %. Now: dots 2.5:1 or more, the road and each station drawn with a clear edge,
+  // every badge with an edge or fill of its own, disabled buttons at 55 % or more.
+  async 'wyraźne elementy: kropki, droga sprawy, plakietki, nieaktywne przyciski'({ctx,watch,base}){
+    const c=await ctx.browser().newContext({viewport:{width:1440,height:900}});const p=watch(await c.newPage(),'wyraźne elementy');
+    const lumJs=`const parse=s=>(s.match(/[\\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)},blend=(f,b)=>{const a=f.length>3?f[3]:1;return [0,1,2].map(i=>f[i]*a+b[i]*(1-a))},under=el=>{let n=el,st=[];while(n&&n.nodeType===1){const v=parse(getComputedStyle(n).backgroundColor);if((v[3]??1)>.02)st.push(v);if((v[3]??1)>=.98)break;n=n.parentElement;}let col=parse(getComputedStyle(document.documentElement).backgroundColor);for(let i=st.length-1;i>=0;i--)col=blend(st[i],col);return col;};`;
+    await p.goto(base+'/pulpit');await p.waitForTimeout(500);
+    const r=await p.evaluate(lumJs+`({dots:[...document.querySelectorAll('.tabs button i')].map(i=>cr(blend(parse(getComputedStyle(i).backgroundColor),under(i.parentElement)),under(i.parentElement))),
+      wire:[...document.querySelectorAll('#xPipe .wire')].map(w=>{const cs=getComputedStyle(w);return cr(blend([...parse(cs.stroke).slice(0,3),+cs.opacity],[255,255,255]),[255,255,255])}),
+      box:[...document.querySelectorAll('#xPipe .pn rect.bx')].map(b=>cr(parse(getComputedStyle(b).stroke),parse(getComputedStyle(b).fill)))})`);
+    assert.ok(r.dots.length>=4&&r.dots.every(x=>x>=2.5),'role dots: '+r.dots.map(x=>x.toFixed(2)));
+    assert.ok(r.wire.length&&r.wire.every(x=>x>=1.6),'road between stations: '+r.wire.map(x=>x.toFixed(2)));
+    assert.ok(r.box.length&&r.box.every(x=>x>=1.5),'station edges: '+r.box.map(x=>x.toFixed(2)));
+    // Badges on a running case and disabled buttons.
+    await p.goto(base+'/pulpit?rola=sor');await p.click('#auto');await p.waitForSelector('main .chip.warn',{state:'attached',timeout:30000});await p.waitForTimeout(6000);
+    const chips=await p.evaluate(lumJs+`[...document.querySelectorAll('main .chip')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{const cs=getComputedStyle(e),par=under(e.parentElement),own=blend(parse(cs.backgroundColor),par);const ring=(cs.boxShadow.match(/rgba?\\([^)]*\\)/)||[''])[0];return [e.textContent.trim().slice(0,16),Math.max(cr(own,par),ring?cr(parse(ring),par):1),cr(parse(cs.color),own)];})`);
+    assert.ok(chips.length>0);for(const [t,edge,ink] of chips){assert.ok(edge>=1.3,'badge "'+t+'" stands out: '+edge.toFixed(2));assert.ok(ink>=4.5,'badge "'+t+'" text: '+ink.toFixed(2));}
+    await p.click('#auto');
+    await p.goto(base+'/sciezka');await p.waitForTimeout(400);
+    const ops=await p.$$eval('button:disabled',bs=>bs.filter(b=>b.getBoundingClientRect().width>0).map(b=>+getComputedStyle(b).opacity));
+    assert.ok(ops.length>0&&ops.every(o=>o>=.55),'disabled buttons readable: '+ops);
+    await c.close();
   },
   // Warm light look (2026-12-30, owner: "jest ciemno, nieprzyjaźnie, smutno", then "nadal tło nie jest jasne"): every
   // page, dashboards included (it replaces the dark-look check of 2026-12-22). On a phone no dark card is left (devices drawn as devices are: the film, the 3D scene,

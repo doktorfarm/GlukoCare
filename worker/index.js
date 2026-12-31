@@ -951,7 +951,7 @@ async function sorSummaryRoute(request,u,who,read,c,owner,env){
 // fetches the manifest and icons without credentials. The service worker's own rules are in pwa/sw.js.
 const MANIFEST=JSON.stringify({name:"GlukoCare (demo, dane fikcyjne)",short_name:"GlukoCare",lang:"pl",dir:"ltr",
   description:"Demonstracja opieki przy cukrzycy na fikcyjnych danych. Nie jest wyrobem medycznym.",
-  start_url:"/",scope:"/",display:"standalone",background_color:"#fbf6ef",theme_color:"#fbf6ef",
+  start_url:"/",scope:"/",display:"standalone",background_color:"#f3f5f9",theme_color:"#f3f5f9",
   icons:[{src:"/icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},
     {src:"/icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]});
 /** @param {string} b64 */

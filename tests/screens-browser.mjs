@@ -34,7 +34,7 @@ try{
   await ctx.close();}
   const ctx=await browser.newContext({...devices['iPhone 13']});
   // The stage strip: once the case is past its first stages, the stage shown in the strip is the current one.
-  const d=await ctx.newPage();d.on('pageerror',e=>errors.push('strip: '+e.message));await d.goto(base+'/pulpit?start=1');
+  const d=await ctx.newPage();d.on('pageerror',e=>errors.push('strip: '+e.message));await d.goto(base+'/pulpit?start=1');await d.click('#showGo');
   await d.waitForFunction(()=>!document.getElementById('pop').hidden,null,{timeout:60000});
   {const g=await d.evaluate(()=>{const c=document.querySelector('.popc').getBoundingClientRect();return {top:c.top,h:innerHeight};});
    assert.ok(g.top>g.h*0.3,'phone: the window of a step is a sheet at the bottom, the dashboard stays in view (top '+Math.round(g.top)+' of '+g.h+')');}
