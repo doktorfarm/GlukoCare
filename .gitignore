@@ -11,3 +11,9 @@ dist/
 tests/.hosted-smoke.tmp.mjs
 hosted/dist/
 .wrangler/
+
+# iOS
+ios/.build/
+ios/GlukoCare.xcodeproj/
+ios/.swiftpm/
+ios/Package.resolved
