@@ -356,7 +356,7 @@ const SCENARIOS={
   // "Dalej" after each step and a narrator line says which stage the case is in; "Na żywo" lets it run on by itself.
   async 'pokaz krok po kroku: stary adres opowieści, Dalej, potem na żywo'({ctx,watch,base}){
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
-    const p=watch(await desk.newPage(),'krok po kroku');await p.goto(base+'/jak-to-dziala');await p.waitForURL(/\/pulpit\?.*tempo=krok/);
+    const p=watch(await desk.newPage(),'krok po kroku');await p.goto(base+'/jak-to-dziala');await p.waitForURL(/\/pulpit\?.*tempo=krok/);await p.click('#showGo');
     assert.equal(await p.getAttribute('#tempoStep','aria-pressed'),'true');assert.equal(await p.isVisible('#narr'),true);
     await p.waitForFunction(()=>!document.getElementById('next').hidden&&!document.getElementById('next').disabled,null,{timeout:30000});
     const done=()=>p.locator('#steps li[data-done="1"]').count();const before=await done();const narr=await p.textContent('#narr');
@@ -649,7 +649,14 @@ const SCENARIOS={
     assert.match(await p.textContent('#steps li.on b'),/min/,'the watch lights the step it has reached');
     await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(600);
     await p.click('#enter');await p.waitForURL(/pulpit\.html\?start=1$/);
+    // Owner 2026-12-31: "Pokaz" does not start by itself; a clear "Zacznij pokaz" waits for the person.
+    await p.waitForSelector('#showIntro:not([hidden]) #showGo');await p.waitForTimeout(2000);
+    assert.equal(await p.getAttribute('#auto','data-on'),'0','the show waits for "Zacznij pokaz"');assert.equal(await p.locator('#steps li[data-done="1"]').count(),0,'no stage played before the button');
+    const go=await p.evaluate(()=>{const b=document.getElementById('showGo').getBoundingClientRect(),cs=getComputedStyle(document.getElementById('showGo'));return {top:b.top,bottom:b.bottom,h:b.height,w:b.width,vh:innerHeight,bg:cs.backgroundColor,c:cs.color,txt:document.getElementById('showGo').textContent};});
+    assert.match(go.txt,/Zacznij pokaz/);assert.ok(go.h>=48&&go.w>=160&&go.top>=0&&go.bottom<=go.vh,'"Zacznij pokaz" is big and in view without scrolling: '+JSON.stringify(go));
+    await p.click('#showGo');await p.waitForSelector('#showIntro[hidden]',{state:'attached'});
     await p.waitForFunction(()=>document.getElementById('auto').dataset.on==='1',null,{timeout:15000});
+    await p.waitForFunction(()=>document.querySelectorAll('#steps li[data-done="1"]').length>=1,null,{timeout:30000});
     assert.equal(await p.getAttribute('#navStart','href'),'./','the dashboards lead back');
     await p.goto(base+'/');await p.click('a[href="pulpit.html?rola=zrm&start=1"]');await p.waitForURL(/rola=zrm/);
     assert.equal(await p.getAttribute('#tM','aria-selected'),'true','the crew card opens the ZRM dashboard');

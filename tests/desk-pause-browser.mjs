@@ -22,7 +22,7 @@ try{
         if(req.method()==='POST'&&/\/api\/loop\/step/.test(req.url())){steps++;if(paused)stepsAfter++;}
         if(slow&&req.method()==='GET'){reading++;await new Promise(z=>setTimeout(z,1500));reading--;}
         await r.continue().catch(()=>{});});
-      await p.goto(origin+'/pulpit?start=1');
+      await p.goto(origin+'/pulpit?start=1');await p.click('#showGo');
       // Let the show run (closing each step window) until it has sent a few steps.
       const t0=Date.now();
       while(steps<3&&Date.now()-t0<120000){await p.evaluate(()=>{const o=document.getElementById('popOk');if(o&&!document.getElementById('pop').hidden)o.click();});await p.waitForTimeout(200);}

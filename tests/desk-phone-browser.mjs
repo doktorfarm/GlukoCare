@@ -45,7 +45,7 @@ try{
       for(const dev of ['iPhone 13 landscape','iPhone 13']){
         const ctx=await browser.newContext({...devices[dev],reducedMotion:'reduce'});const p=await ctx.newPage();
         p.on('pageerror',e=>errors.push(name+' '+dev+' step: '+e.message));
-        await p.goto(origin+'/pulpit?start=1');
+        await p.goto(origin+'/pulpit?start=1');await p.click('#showGo');
         await p.waitForFunction(()=>!document.getElementById('pop').hidden,null,{timeout:60000});await p.waitForTimeout(500);
         const H=await p.evaluate(()=>innerHeight),bar=await box(p,'.gcn'),card=await box(p,'.popc'),ok=await box(p,'#popOk');
         assert.ok(card.top>=bar.bottom-1,`${name} ${dev}: step window below the site bar (card ${Math.round(card.top)}, bar ${Math.round(bar.bottom)})`);
