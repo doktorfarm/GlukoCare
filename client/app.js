@@ -40,7 +40,7 @@ const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
  P:["Moja glikemia","Twój odczyt z czujnika i to, kto reaguje na alarm. Nie musisz niczego potwierdzać.","Telefon pacjenta"],
  A:["Zgłoszenie","Alarm przychodzi najpierw do Ciebie. Przejmij go i zapisz, czy udało się skontaktować.","Telefon opiekuna A (rodzic)"],
  B:["Zgłoszenie","Alarm trafia do Ciebie, gdy opiekun A nie zareaguje.","Telefon opiekuna B (zastępczy)"],
- D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Telefon dyżurny (fikcyjny)"],
+ D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Dyżur GlukoCare, całodobowy (fikcyjny)"],
  R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
 if(document.documentElement?.dataset)document.documentElement.dataset.role=observer?"O":role??"P";
 {const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=role?n:"Mój czujnik";}
@@ -75,13 +75,13 @@ const labels=Object.fromEntries(Object.values(presets));
 let lastTimeline="";
 /** @type {Record<string, [string, string]>} */
 const deskCopy={
- waiting:["Sprawa czeka na dyżur demo","Opiekunowie nie potwierdzili kontaktu. Nikt z dyżuru jeszcze nie przejął sprawy."],
- owned:["Dyżur demo przejął sprawę","Nie odnotowano jeszcze próby kontaktu."],
- attempted:["Dyżur demo zapisał próbę kontaktu","Nie potwierdzono jeszcze wyniku."],
- confirmed:["Kontakt potwierdzony przez dyżur demo","Kończymy obieg alertu. To nie jest potwierdzenie udzielenia pomocy."],
- unresolved:["Dyżur demo nie nawiązał kontaktu","Sprawa pozostaje otwarta. Nie wysłano jej do służb."],
- unattended:["Dyżur demo nie przejął sprawy","Sprawa pozostaje otwarta. Nikt nie potwierdził kontaktu."],
- no_result:["Brak wyniku od dyżuru demo","Sprawa pozostaje otwarta. Nie można uznać, że doszło do kontaktu."]
+ waiting:["Sprawa czeka na dyżur GlukoCare","Opiekunowie nie potwierdzili kontaktu. Nikt z dyżuru jeszcze nie przejął sprawy."],
+ owned:["Dyżur GlukoCare przejął sprawę","Nie odnotowano jeszcze próby kontaktu."],
+ attempted:["Dyżur GlukoCare zapisał próbę kontaktu","Nie potwierdzono jeszcze wyniku."],
+ confirmed:["Kontakt potwierdzony przez dyżur GlukoCare","Kończymy obieg alertu. To nie jest potwierdzenie udzielenia pomocy."],
+ unresolved:["Dyżur GlukoCare nie nawiązał kontaktu","Sprawa pozostaje otwarta. Nie wysłano jej do służb."],
+ unattended:["Dyżur GlukoCare nie przejął sprawy","Sprawa pozostaje otwarta. Nikt nie potwierdził kontaktu."],
+ no_result:["Brak wyniku od dyżuru GlukoCare","Sprawa pozostaje otwarta. Nie można uznać, że doszło do kontaktu."]
 };
 /** @type {Record<string, string>} */
 const deskAction={waiting:"desk-accept",owned:"desk-attempt",attempted:"desk-confirm"};
@@ -117,7 +117,7 @@ function controls(){
  if(graph.dataset.key!==graphKey){
   graph.dataset.key=graphKey;graph.dataset.result=phase;graph.dataset.flow=graphPhase;
   el("flowText").textContent=/** @type {Record<string, string>} */ ({idle:"Uruchom symulację, aby zobaczyć przepływ.",monitoring:"Sensor demo przekazuje odczyt do serwera.",sensor_stale:"Nie docierają nowe odczyty. Ostatnia próbka zachowała swój czas.",alert:"Alert jest widoczny we wszystkich widokach.",backup:model?.deliveryA==="failed"?"Potwierdzony błąd dostawy do A. System próbuje u B.":model?.deliveryA==="unknown"?"Brak potwierdzenia dostawy do A. System próbuje u B.":model?.failedA?"Opiekun A nie nawiązał kontaktu. Teraz alert czeka na B.":"Brak reakcji opiekuna A. Teraz alert czeka na opiekuna B.",no_contact:"Nie potwierdzono kontaktu. Sprawa pozostaje otwarta.",unclaimed:"Żaden opiekun nie przejął alertu.",accepted:"Opiekun przejął alert. Kontakt nie jest jeszcze potwierdzony.",contacted:"Potwierdzenie kontaktu jest już widoczne u pacjenta.",lost:"Brak połączenia. Schemat nie pokazuje aktualnego stanu."})[phase];
-  if(online&&model?.deskPhase==="confirmed")el("flowText").textContent="Dyżur demo potwierdził kontakt. To nie jest potwierdzenie udzielenia pomocy.";
+  if(online&&model?.deskPhase==="confirmed")el("flowText").textContent="Dyżur GlukoCare potwierdził kontakt. To nie jest potwierdzenie udzielenia pomocy.";
   else if(online&&model?.safety)el("flowText").textContent=model.safety.closedAt!=null?"Kontakt potwierdzony w pętli bezpieczeństwa. To nie jest potwierdzenie udzielenia pomocy.":"Sprawa otwarta. Pętla bezpieczeństwa ponawia powiadomienia, aż ktoś potwierdzi kontakt (symulacja).";
  }
  const p=model?.phase;const playing=Boolean(model?.scenario);
@@ -342,10 +342,10 @@ function ownership(v){
  const p=v.phase,d=v.deskPhase;
  if(!p||["idle","monitoring","sensor_stale"].includes(p))return null;
  if(p==="contacted")return ["closed","Sprawa zamknięta: kontakt potwierdzony przez opiekuna "+(v.acceptedBy||"A")];
- if(d==="confirmed")return ["closed","Sprawa zamknięta: kontakt potwierdzony przez dyżur demo"+(v.deskLate?" (po terminie)":"")];
- if(d==="owned"||d==="attempted")return ["open","Sprawa otwarta · prowadzi: dyżur demo"];
+ if(d==="confirmed")return ["closed","Sprawa zamknięta: kontakt potwierdzony przez dyżur GlukoCare"+(v.deskLate?" (po terminie)":"")];
+ if(d==="owned"||d==="attempted")return ["open","Sprawa otwarta · prowadzi: dyżur GlukoCare"];
  if(d==="no_result")return ["open","Sprawa otwarta · dyżur nie podał wyniku w terminie"];
- if(d==="waiting")return ["open","Sprawa otwarta · czeka na dyżur demo"];
+ if(d==="waiting")return ["open","Sprawa otwarta · czeka na dyżur GlukoCare"];
  if(d==="unresolved")return ["open","Sprawa otwarta · dyżur nie nawiązał kontaktu"];
  if(p==="accepted")return ["open","Sprawa otwarta · prowadzi: opiekun "+(v.acceptedBy||"A")];
  if(p==="alert")return ["open","Sprawa otwarta · czeka na opiekuna A"];
@@ -397,7 +397,7 @@ function render(v){
      }
    }else if(role==="D"&&!["idle","contacted"].includes(v.phase)){
      el("headline").textContent="Kolejka dyżuru jest pusta";
-     el("detail").textContent="Dyżur demo dostaje sprawę dopiero wtedy, gdy opiekunowie A i B nie potwierdzą kontaktu w swoim czasie.";
+     el("detail").textContent="Dyżur GlukoCare dostaje sprawę dopiero wtedy, gdy opiekunowie A i B nie potwierdzą kontaktu w swoim czasie.";
    }
  }
  el("statusCard").dataset.desk=v.deskPhase||"";

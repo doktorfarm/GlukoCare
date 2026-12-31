@@ -75,7 +75,7 @@ try{
       await until(async()=>await state(pt)==='alarm',15000,'alarm state');
       await until(async()=>/Niski odczyt\. GlukoCare powiadamia bliskich\. Nie musisz niczego potwierdzać\./.test(await pt.textContent('#famMsgText')),10000,'child: low reading, carers told');
       {const t=(await seen()).split('Panel pokazu')[1].split('Historia zdarzeń')[0];
-        for(const bad of [/symulator/i,/Serwer online/,/próbek/,/Dyżur demo/,/Pętla bezpieczeństwa/,/Kropki/])assert.doesNotMatch(t,bad,'child screen: '+bad);
+        for(const bad of [/symulator/i,/Serwer online/,/próbek/,/Dyżur GlukoCare nie przejął/,/Pętla bezpieczeństwa/,/Kropki/])assert.doesNotMatch(t,bad,'child screen: '+bad);
         assert.match(t,/Przebieg alarmu/);assert.match(t,/Nie musisz niczego potwierdzać/);
         assert.equal(await pt.locator('#famPhone button:visible').count(),0,'no button on the child\'s screen');
         assert.equal(await pt.evaluate(()=>document.getElementById('famSpark').hasAttribute('hidden')),false,'the reading\'s line');}

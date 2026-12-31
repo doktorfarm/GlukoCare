@@ -116,10 +116,10 @@ const catalog={
     [8900,"Opiekun A","Przejmuje alert",{phase:"accepted",acceptedBy:"A",accepted:true}],
     [11300,"Opiekun A","Nie nawiązano kontaktu. Sprawa wraca do kolejki B.",{phase:"backup",acceptedBy:null,accepted:null,failedA:true,backupAt:true}],
     [13700,"Opiekun B","Przejmuje alert",{phase:"accepted",acceptedBy:"B",accepted:true}],
-    [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa trafia do kolejki dyżuru demo.",{phase:"no_contact",failedB:true,deskPhase:"waiting",deskStart:true}],
-    [18500,"Dyżur demo","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
-    [21300,"Dyżur demo","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
-    [24100,"Dyżur demo","Potwierdza kontakt. To nie jest potwierdzenie udzielenia pomocy.",{deskPhase:"confirmed",deskEnded:true}]
+    [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa trafia do kolejki dyżuru GlukoCare.",{phase:"no_contact",failedB:true,deskPhase:"waiting",deskStart:true}],
+    [18500,"Dyżur GlukoCare","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
+    [21300,"Dyżur GlukoCare","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
+    [24100,"Dyżur GlukoCare","Potwierdza kontakt. To nie jest potwierdzenie udzielenia pomocy.",{deskPhase:"confirmed",deskEnded:true}]
   ],
   desk_fail:[
     [0,"System","Uruchomiono fikcyjny sensor"],
@@ -128,10 +128,10 @@ const catalog={
     [8900,"Opiekun A","Przejmuje alert",{phase:"accepted",acceptedBy:"A",accepted:true}],
     [11300,"Opiekun A","Nie nawiązano kontaktu. Sprawa wraca do kolejki B.",{phase:"backup",acceptedBy:null,accepted:null,failedA:true,backupAt:true}],
     [13700,"Opiekun B","Przejmuje alert",{phase:"accepted",acceptedBy:"B",accepted:true}],
-    [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa trafia do kolejki dyżuru demo.",{phase:"no_contact",failedB:true,deskPhase:"waiting",deskStart:true}],
-    [18500,"Dyżur demo","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
-    [21300,"Dyżur demo","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
-    [24100,"Dyżur demo","Nie nawiązano kontaktu. Sprawa pozostaje otwarta.",{deskPhase:"unresolved",deskEnded:true}]
+    [16100,"Opiekun B","Nie nawiązano kontaktu. Sprawa trafia do kolejki dyżuru GlukoCare.",{phase:"no_contact",failedB:true,deskPhase:"waiting",deskStart:true}],
+    [18500,"Dyżur GlukoCare","Przejmuje sprawę",{deskPhase:"owned",deskTaken:true}],
+    [21300,"Dyżur GlukoCare","Zapisuje próbę kontaktu",{deskPhase:"attempted",deskAttempt:true}],
+    [24100,"Dyżur GlukoCare","Nie nawiązano kontaktu. Sprawa pozostaje otwarta.",{deskPhase:"unresolved",deskEnded:true}]
   ],
   sensor_loss:[
     [0,"System","Uruchomiono fikcyjny sensor"],
@@ -1527,7 +1527,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 </div></div>
 <section class="card linkcard" id="caseLink" aria-label="Ta sama sprawa na pulpitach" aria-live="polite" hidden><p class="label">DALSZE KROKI · TA SAMA SPRAWA NA PULPITACH</p><h2 id="linkStage">Dalsze kroki</h2><p class="sub" id="linkText"></p><p class="sub" id="linkVariant"></p></section>
 <section class="card historycard" id="historyCard" aria-label="Historia zdarzeń"><h2>Historia zdarzeń</h2><div id="showTimeline" hidden><ol class="timeline" id="timeline"></ol></div>
-<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru demo</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
+<ul class="steps" id="manualTimeline" aria-label="Historia zdarzenia"><li id="sensorLostRow" hidden><strong>Ostatnie dane z sensora (demo)</strong><time id="sensorLost">—</time></li><li><strong>Alert zapisany na serwerze</strong><time id="received">—</time></li><li id="firstAcceptedRow" hidden><strong>Przejęcie · Opiekun A</strong><time id="firstAccepted">—</time></li><li id="failedARow" hidden><strong>Brak kontaktu · Opiekun A</strong><time id="failedA">—</time></li><li id="timedARow" hidden><strong>A: brak wyniku po przejęciu</strong><time id="timedA">—</time></li><li id="backupRow" hidden><strong>Przekazanie do opiekuna B</strong><time id="backupAt">—</time></li><li><strong id="acceptedLabel">Przejęcie alertu</strong><time id="accepted">—</time></li><li id="failedBRow" hidden><strong>Brak kontaktu · Opiekun B</strong><time id="failedB">—</time></li><li id="timedBRow" hidden><strong>B: brak wyniku po przejęciu</strong><time id="timedB">—</time></li><li><strong>Kontakt potwierdzony · opiekun</strong><time id="contacted">—</time></li><li id="deskStartRow" hidden><strong>Dodano do kolejki dyżuru GlukoCare</strong><time id="deskStart">—</time></li><li id="deskTakenRow" hidden><strong>Dyżur przejął sprawę</strong><time id="deskTaken">—</time></li><li id="deskAttemptRow" hidden><strong>Dyżur zapisał próbę kontaktu</strong><time id="deskAttempt">—</time></li><li id="deskMissedRow" hidden><strong>Dyżur: brak wyniku w terminie</strong><time id="deskMissed">—</time></li><li id="deskEndedRow" hidden><strong id="deskEndedLabel">Wynik dyżuru</strong><time id="deskEnded">—</time></li></ul><p class="testHint" id="testHint" hidden>Aby sprawdzić brak reakcji, uruchom demo i nie klikaj „Przejmuję alert”.</p></section>
 <details class="tools" id="toolsBox"><summary><span>Więcej narzędzi</span><small>kalkulatory bez dawek, pomoc w okolicy (symulacja)</small></summary>
 <section class="card calc" id="calcCard" aria-label="Kalkulatory"><p class="label">KALKULATORY · BEZ DAWEK</p><h2>Obliczenia przy cukrzycy</h2>
 <p class="sub">Wynik opisuje stan lub posiłek. Aplikacja nie podaje dawek insuliny ani leków.</p>
@@ -1563,14 +1563,14 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <div class="actions"><a class="lablink" href="#toolsBox">Narzędzia: kalkulatory bez dawek</a><a class="lablink" href="#demoPanel">Panel pokazu</a></div></section>
 <section class="demo-panel" id="demoPanel" aria-label="Panel pokazu"><div class="demo-head"><p class="label">PANEL POKAZU · NIE JEST CZĘŚCIĄ APLIKACJI</p><button type="button" class="secondary demo-close" id="demoClose">Zamknij panel pokazu</button><h2>Sterowanie pokazem</h2><p class="sub">Tu przełączasz widoki i uruchamiasz scenariusze. W prawdziwej aplikacji tego nie ma: pacjent, rodzic i opiekunowie widzą tylko ekran powyżej.</p></div>
 <h3 class="demo-sub">Przełącz widok</h3>
-<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="parentTab" href="/?widok=rodzic">Rodzic</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur demo">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
+<nav class="tabs" aria-label="Wybór widoku"><a id="patient" href="/?widok=pacjent">Pacjent</a><a id="parentTab" href="/?widok=rodzic">Rodzic</a><a id="carer" href="/?widok=opiekun">Opiekun A</a><a id="backup" href="/?widok=rezerwowy">Opiekun B</a><a id="desk" href="/?widok=dyzur" title="Dyżur GlukoCare">Dyżur</a><a id="researcher" href="/?widok=badacz">Badacz</a></nav>
 <section class="card showcase" id="showcase" aria-label="Tryb pokazu" hidden>
 <p class="label">TRYB POKAZU</p><h2>Wybierz gotowy scenariusz</h2>
 <p class="sub">Uruchamia się jednym kliknięciem. Wszystkie reakcje poniżej są odgrywane, nie wykonują prawdziwych połączeń ani powiadomień.</p>
 <div class="preset-grid">
 <button id="goQuick">Szybka reakcja<small>A odbiera alert, przejmuje go i potwierdza kontakt.</small></button><button id="goDelivery">Alert nie dotarł<small>Błąd dostawy do A. Alert przejmuje B; spóźniony A tylko podgląda sprawę.</small></button>
 <button id="goContact">Przejęty bez kontaktu<small>A, potem B przejmują alert bez kontaktu. Sprawa zostaje otwarta.</small></button>
-<button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur demo przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
+<button id="goDesk">Eskalacja do dyżuru<small>A i B bez kontaktu. Dyżur GlukoCare przejmuje sprawę, zapisuje próbę i potwierdza kontakt.</small></button>
 </div><details class="more" id="moreScenarios"><summary>Więcej scenariuszy (3)</summary><div class="preset-grid">
 <button id="goSensor">Utrata danych z sensora<small>Brak nowych próbek: trend stoi, alert nie powstaje z nieaktualnych danych.</small></button>
 <button id="goDeskFail">Dyżur bez kontaktu<small>A, B i dyżur bez kontaktu. Sprawa zostaje otwarta; dyżur może przygotować zgłoszenie do ZRM (symulacja).</small></button>

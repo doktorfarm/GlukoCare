@@ -29,7 +29,7 @@ assert.match(v({phase:'backup',deliveryA:'failed'}).detail,/błąd dostawy/,'a d
 assert.match(v({phase:'backup',deliveryA:'unknown'}).detail,/Nie potwierdzono dostarczenia/,'an unknown delivery is not a failure');
 {const a=v({phase:'accepted',acceptedBy:'B'});assert.equal(a.owner,'Prowadzi: Opiekun B');assert.match(a.detail,/Przejęcie to nie kontakt/);assert.match(a.detail,/otwarta/);}
 for(const d of ['waiting','owned','attempted','unattended','no_result','unresolved']){const s=v({phase:'no_contact',deskPhase:d});assert.equal(s.tone,'alarm',d);assert.match(s.detail,/Sprawa zostaje otwarta/,d);}
-assert.equal(v({phase:'no_contact',deskPhase:'owned'}).owner,'Prowadzi: Dyżur demo');
+assert.equal(v({phase:'no_contact',deskPhase:'owned'}).owner,'Prowadzi: Dyżur GlukoCare');
 
 // 3. Back to the soft palette only after a confirmed contact, and contact is never presented as help.
 for(const s of [v({phase:'contacted',acceptedBy:'A'}),v({phase:'no_contact',deskPhase:'confirmed'}),
