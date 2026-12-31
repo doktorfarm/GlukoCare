@@ -725,6 +725,36 @@ const SCENARIOS={
     assert.equal(await q.getAttribute('#navMore summary','data-here'),'1','"Menu" marks a page from the menu');
     await d.close();
   },
+  // Crisper warm look (2026-12-31, owner: "kolorystyka jest straszna, brakuje wyrazistości, czasami jest mdłe"). Measured
+  // before: dashboard cards 1.02:1 against the page, main buttons fading to cream under white text, selected chips with
+  // muted text, white "Zatrzymaj" on cream while a scenario ran, fields with no visible edge, navy panels as lavender.
+  // Now: every main button and selection is a solid fill with white text at 4.5:1 or more (also its small parts), cards
+  // stand out from the page, fields have an edge of 3:1, the running stop button reads, and no lavender panel is left.
+  async 'wyrazisty wygląd: pełne przyciski, widoczne karty i pola, czytelny „Zatrzymaj”'({ctx,watch,base}){
+    const c=await ctx.browser().newContext({viewport:{width:1280,height:900}});const p=watch(await c.newPage(),'wyrazisty wygląd');
+    const check=()=>p.evaluate(()=>{const parse=s=>(s.match(/[\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+      const out=[],seen=el=>{const cs=getComputedStyle(el),r=el.getBoundingClientRect();return cs.display!=='none'&&cs.visibility!=='hidden'&&r.width>8&&r.height>8&&!el.closest('.gcn,dialog,iframe,.screen,.phone,.tablet,.dev')};
+      const page=parse(getComputedStyle(document.documentElement).backgroundColor);
+      // Main actions and what is chosen now: white text on a solid fill (no gradient that fades to cream).
+      for(const b of document.querySelectorAll('button.primary,button.play,#auto,button[aria-pressed="true"]')){if(!seen(b)||b.closest('.preset-grid,.trend-pick'))continue;const cs=getComputedStyle(b);
+        if(parse(cs.color)[0]<240)continue;const bg=parse(cs.backgroundColor);if((bg[3]??1)<.9){out.push('not solid: '+b.textContent.trim().slice(0,24)+' '+cs.backgroundImage.slice(0,40));continue;}
+        for(const t of [b,...b.querySelectorAll('*')]){if(!seen(t)||!t.textContent.trim()||/^[●•◦○]$/.test(t.textContent.trim()))continue;const r=cr(parse(getComputedStyle(t).color),bg);if(r<4.5)out.push('text '+r.toFixed(2)+': '+t.textContent.trim().slice(0,24));}}
+      // Fields: an edge of 3:1 against their own white.
+      for(const f of document.querySelectorAll('select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden])')){if(!seen(f))continue;const cs=getComputedStyle(f);if(parseFloat(cs.borderTopWidth)<1){out.push('field without edge');continue;}const r=cr(parse(cs.borderTopColor),parse(cs.backgroundColor));if(r<3)out.push('field edge '+r.toFixed(2));}
+      // Cards: visible against the page (fill or edge).
+      for(const k of document.querySelectorAll('.card')){if(!seen(k))continue;const cs=getComputedStyle(k),bg=parse(cs.backgroundColor),edge=parse(cs.borderTopColor);if(cs.backgroundImage==='none'&&(bg[3]??1)>.9&&cr(bg,page)<1.08&&cr(edge,page)<1.25)out.push('card blends in: '+(k.id||k.className));}
+      // No lavender (pale blue-violet) panel: the navy of the dark theme turns warm white.
+      for(const el of document.querySelectorAll('main *, .card')){if(!seen(el))continue;const bg=parse(getComputedStyle(el).backgroundColor);if((bg[3]??1)<.9)continue;const [r,g,b]=bg;if(L(bg)>.75&&b-r>14&&b-g>4&&b>235&&el.getBoundingClientRect().width>200)out.push('lavender '+(el.id||el.className)+' '+bg.join(','));}
+      return [...new Set(out)];});
+    for(const u of ['/','/?widok=opiekun','/makieta','/pulpit','/pulpit?rola=poradnia','/przychodnia-sor','/glukagon','/gdansk','/sciezka']){
+      await p.goto(base+u);await p.waitForTimeout(400);assert.deepEqual(await check(),[],u);
+    }
+    // A running scenario on the dashboard: the stop button is a red fill with white text.
+    await p.goto(base+'/pulpit?rola=sor');await p.click('#auto');await p.waitForSelector('#auto[data-on="1"]');await p.waitForTimeout(800);
+    const stop=await p.$eval('#auto',el=>{const cs=getComputedStyle(el);return [cs.color,cs.backgroundColor];});
+    const rgb=s=>(s.match(/[\d.]+/g)||[]).map(Number);assert.ok(rgb(stop[1])[0]>150&&rgb(stop[1])[1]<80,'stop button is red: '+stop[1]);assert.equal(rgb(stop[0]).slice(0,3).join(),'255,255,255');
+    await p.click('#auto');await c.close();
+  },
   // Warm light look (2026-12-30, owner: "jest ciemno, nieprzyjaźnie, smutno", then "nadal tło nie jest jasne"): every
   // page, dashboards included (it replaces the dark-look check of 2026-12-22). On a phone no dark card is left (devices drawn as devices are: the film, the 3D scene,
   // framed screens, the app slides' pictures), text reads at 4.5:1 or more against the solid background behind it, and

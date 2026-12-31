@@ -89,6 +89,17 @@ const phone=await get('/');assert.equal(warmPage('phone',phone),phone);assert.eq
  assert.match(phone,/:root\{--red:#c0233f\}/);assert.match(phone,/\.alertcard\[data-phase="alert"\][^{]*\{border:2px solid #e11d48/);
  assert.ok(ratio(hx('#c0233f'),[255,240,242])>=4.5,'alarm heading on the alarm card');
  const red=mapColor([244,63,94],'surface');assert.deepEqual(red[0],[244,63,94],'strong alarm red is kept');}
+// Crisper warm look (owner 2026-12-31 "mdłe"): navy panels turn warm white, not lavender; the deep end of an accent
+// gradient stays deep (white text no longer fades onto cream); state colours used as text keep their hue; every page but
+// Start and the sphere carries the crisp layer once; the dashboard's rescue number has a dark text colour, not pale pink.
+{const hx=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),lum=([r,g,b])=>{const f=c=>{c/=255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4;};return .2126*f(r)+.7152*f(g)+.0722*f(b);},ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((m,n)=>n-m);return (x+.05)/(y+.05);};const warm=s=>warmPage('x','<html><head><style>:root{color-scheme:dark}'+s+'</style></head><body></body></html>');
+ const nv=warm('.p{background:rgba(24,38,76,.72)}.q{background:#16213e}'),navy=[nv.match(/\.p\{background:rgba\((\d+),(\d+),(\d+)/).slice(1).map(Number),hx(nv.match(/\.q\{background:(#[0-9a-f]{6})/)[1])];
+ for(const [r,g,b] of navy)assert.ok(r>=g&&g>=b&&r-b>=6&&r>235,'navy panel → warm white, not lavender: '+[r,g,b]);
+ assert.match(warm('button{background:linear-gradient(140deg,#3b82f6,#1e3a8a);color:#fff}'),/linear-gradient\(140deg,#3b82f6,#1e3a8a\)/,'deep gradient stop kept');
+ assert.match(warm('.x{color:var(--bad)}'),/color-mix\(in oklab,var\(--bad\) 55%,#24170c\)/,'state text mixed with warm dark');
+ for(const path of ['/','/pulpit','/przychodnia-sor','/makieta','/glukagon'])assert.equal((await get(path)).split('GlukoCare wyrazisty').length,2,path+' carries the crisp layer once');
+ for(const path of ['/start','/sfera'])assert.doesNotMatch(await get(path),/GlukoCare wyrazisty/,path+' keeps its own drawing');
+ assert.match(await get('/pulpit'),/--bad-ink:#b3163a/);assert.ok(ratio(hx('#b3163a'),[255,255,255])>=4.5&&ratio(hx('#1d4ed8'),[255,255,255])>=4.5,'dark red text and button blue');}
 // Alarm and sensor palettes of the sphere stay as written: black screen, red or amber edge.
 assert.match(await get('/sfera'),/html\[data-tone=alarm\]\{--text:#fff;[^}]*--screen:#000/);
 // The print view of the case card stays black on white.
