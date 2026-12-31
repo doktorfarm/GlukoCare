@@ -52,7 +52,9 @@ for(const [path,here] of [['/miasto','home'],['/miasto/planer','plan'],['/miasto
 
 // 3. The planner is the Gdańsk tool (same logic block), titled for the site; its link to the single point stays inside.
 {const pl=pages.plan;
- assert.equal(scriptOf(pl,GDANSK_SCRIPT_MARK),scriptOf(GDANSK_PAGE,GDANSK_SCRIPT_MARK),'same planner script as /gdansk');
+ // Same logic; the served page may carry its look's colours (the warm look deepens bright marker colours).
+ const noColours=s=>s.replace(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g,'#');
+ assert.equal(noColours(scriptOf(pl,GDANSK_SCRIPT_MARK)),noColours(scriptOf(GDANSK_PAGE,GDANSK_SCRIPT_MARK)),'same planner script as /gdansk');
  assert.match(pl,/<title>Planer rozmieszczenia • Glukagon w mieście<\/title>/);assert.match(pl,/<h1>Glukagon w Gdańsku<\/h1>/);
  assert.match(pl,/href="\/miasto\/zestaw" id="toCity"/);assert.doesNotMatch(pl,/href="\/glukagon"/);
  const k=pages.kit;
