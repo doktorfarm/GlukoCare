@@ -755,6 +755,30 @@ const SCENARIOS={
     const rgb=s=>(s.match(/[\d.]+/g)||[]).map(Number);assert.ok(rgb(stop[1])[0]>150&&rgb(stop[1])[1]<80,'stop button is red: '+stop[1]);assert.equal(rgb(stop[0]).slice(0,3).join(),'255,255,255');
     await p.click('#auto');await c.close();
   },
+  // Every element, not only text (owner 2026-12-31: "przeanalizuj wszystkie elementy czy są wyraźne"). Before: role dots
+  // in the dashboard tabs 1.6–2.3:1, the case's road between stations 1.2:1, badges ("pilne", "podany") 1.1–1.2:1 against
+  // their card, disabled buttons at 40 %. Now: dots 2.5:1 or more, the road and each station drawn with a clear edge,
+  // every badge with an edge or fill of its own, disabled buttons at 55 % or more.
+  async 'wyraźne elementy: kropki, droga sprawy, plakietki, nieaktywne przyciski'({ctx,watch,base}){
+    const c=await ctx.browser().newContext({viewport:{width:1440,height:900}});const p=watch(await c.newPage(),'wyraźne elementy');
+    const lumJs=`const parse=s=>(s.match(/[\\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)},blend=(f,b)=>{const a=f.length>3?f[3]:1;return [0,1,2].map(i=>f[i]*a+b[i]*(1-a))},under=el=>{let n=el,st=[];while(n&&n.nodeType===1){const v=parse(getComputedStyle(n).backgroundColor);if((v[3]??1)>.02)st.push(v);if((v[3]??1)>=.98)break;n=n.parentElement;}let col=parse(getComputedStyle(document.documentElement).backgroundColor);for(let i=st.length-1;i>=0;i--)col=blend(st[i],col);return col;};`;
+    await p.goto(base+'/pulpit');await p.waitForTimeout(500);
+    const r=await p.evaluate(lumJs+`({dots:[...document.querySelectorAll('.tabs button i')].map(i=>cr(blend(parse(getComputedStyle(i).backgroundColor),under(i.parentElement)),under(i.parentElement))),
+      wire:[...document.querySelectorAll('.wire')].map(w=>cr(parse(getComputedStyle(w).stroke),[255,255,255])),
+      box:[...document.querySelectorAll('.pn rect.bx')].map(b=>cr(parse(getComputedStyle(b).stroke),parse(getComputedStyle(b).fill)))})`);
+    assert.ok(r.dots.length>=4&&r.dots.every(x=>x>=2.5),'role dots: '+r.dots.map(x=>x.toFixed(2)));
+    assert.ok(r.wire.length&&r.wire.every(x=>x>=1.6),'road between stations: '+r.wire.map(x=>x.toFixed(2)));
+    assert.ok(r.box.length&&r.box.every(x=>x>=1.5),'station edges: '+r.box.map(x=>x.toFixed(2)));
+    // Badges on a running case and disabled buttons.
+    await p.goto(base+'/pulpit?rola=sor');await p.click('#auto');await p.waitForSelector('main .chip.warn',{state:'attached',timeout:30000});await p.waitForTimeout(6000);
+    const chips=await p.evaluate(lumJs+`[...document.querySelectorAll('main .chip')].filter(e=>e.getBoundingClientRect().width>0).map(e=>{const cs=getComputedStyle(e),par=under(e.parentElement),own=blend(parse(cs.backgroundColor),par);const ring=(cs.boxShadow.match(/rgba?\\([^)]*\\)/)||[''])[0];return [e.textContent.trim().slice(0,16),Math.max(cr(own,par),ring?cr(parse(ring),par):1),cr(parse(cs.color),own)];})`);
+    assert.ok(chips.length>0);for(const [t,edge,ink] of chips){assert.ok(edge>=1.3,'badge "'+t+'" stands out: '+edge.toFixed(2));assert.ok(ink>=4.5,'badge "'+t+'" text: '+ink.toFixed(2));}
+    await p.click('#auto');
+    await p.goto(base+'/sciezka');await p.waitForTimeout(400);
+    const ops=await p.$$eval('button:disabled',bs=>bs.filter(b=>b.getBoundingClientRect().width>0).map(b=>+getComputedStyle(b).opacity));
+    assert.ok(ops.length>0&&ops.every(o=>o>=.55),'disabled buttons readable: '+ops);
+    await c.close();
+  },
   // Warm light look (2026-12-30, owner: "jest ciemno, nieprzyjaźnie, smutno", then "nadal tło nie jest jasne"): every
   // page, dashboards included (it replaces the dark-look check of 2026-12-22). On a phone no dark card is left (devices drawn as devices are: the film, the 3D scene,
   // framed screens, the app slides' pictures), text reads at 4.5:1 or more against the solid background behind it, and
