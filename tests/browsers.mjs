@@ -764,8 +764,8 @@ const SCENARIOS={
     const lumJs=`const parse=s=>(s.match(/[\\d.]+/g)||[0,0,0]).map(Number),L=([r,g,b])=>{const f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4};return .2126*f(r)+.7152*f(g)+.0722*f(b)},cr=(a,b)=>{const x=L(a),y=L(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)},blend=(f,b)=>{const a=f.length>3?f[3]:1;return [0,1,2].map(i=>f[i]*a+b[i]*(1-a))},under=el=>{let n=el,st=[];while(n&&n.nodeType===1){const v=parse(getComputedStyle(n).backgroundColor);if((v[3]??1)>.02)st.push(v);if((v[3]??1)>=.98)break;n=n.parentElement;}let col=parse(getComputedStyle(document.documentElement).backgroundColor);for(let i=st.length-1;i>=0;i--)col=blend(st[i],col);return col;};`;
     await p.goto(base+'/pulpit');await p.waitForTimeout(500);
     const r=await p.evaluate(lumJs+`({dots:[...document.querySelectorAll('.tabs button i')].map(i=>cr(blend(parse(getComputedStyle(i).backgroundColor),under(i.parentElement)),under(i.parentElement))),
-      wire:[...document.querySelectorAll('.wire')].map(w=>cr(parse(getComputedStyle(w).stroke),[255,255,255])),
-      box:[...document.querySelectorAll('.pn rect.bx')].map(b=>cr(parse(getComputedStyle(b).stroke),parse(getComputedStyle(b).fill)))})`);
+      wire:[...document.querySelectorAll('#xPipe .wire')].map(w=>{const cs=getComputedStyle(w);return cr(blend([...parse(cs.stroke).slice(0,3),+cs.opacity],[255,255,255]),[255,255,255])}),
+      box:[...document.querySelectorAll('#xPipe .pn rect.bx')].map(b=>cr(parse(getComputedStyle(b).stroke),parse(getComputedStyle(b).fill)))})`);
     assert.ok(r.dots.length>=4&&r.dots.every(x=>x>=2.5),'role dots: '+r.dots.map(x=>x.toFixed(2)));
     assert.ok(r.wire.length&&r.wire.every(x=>x>=1.6),'road between stations: '+r.wire.map(x=>x.toFixed(2)));
     assert.ok(r.box.length&&r.box.every(x=>x>=1.5),'station edges: '+r.box.map(x=>x.toFixed(2)));
