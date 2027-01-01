@@ -82,10 +82,12 @@ try{
 // 5. Strona Pokazu: karta Sfery z poziomami, dźwięk wyłączony do dotknięcia, okno „Krok 0” przed krokiem 1.
 for(const id of ['sfCard','sfOrb','sfT','sfD','sndOn','sndMute','sndTest','sndVol','sndNote'])assert.ok(DESK_PAGE.includes('id="'+id+'"'),id);
 assert.ok(DESK_PAGE.includes(EARLY_LOGIC));
-for(const t of ['Uwaga: spadek istotny','Alarm: spadek alarmujący','Bardzo niska glikemia','Prognoza to nie pomiar','Krok 0 · Sfera pacjenta'])assert.ok(DESK_PAGE.includes(t),t);
+for(const t of ['Uwaga: spadek istotny','Alarm: spadek alarmujący','Bardzo niska glikemia','Prognoza to nie pomiar','Krok 0 · Sfera'])assert.ok(DESK_PAGE.includes(t),t);
 assert.ok(DESK_PAGE.indexOf('add("early"')<DESK_PAGE.indexOf('add("det"'),'wczesny alarm w kolejce przed alarmem czujnika');
 assert.ok(DESK_PAGE.indexOf('id="sfCard"')<DESK_PAGE.indexOf('id="xPipe"'),'Sfera na górze przebiegu');
 console.log('PASS: early alarm: hipo30 trend rule (watch <70, alarm <54 forecast) 30 min before <54, no forecast on gaps or stale data, no glucagon call on forecast, case still starts at <54, Pokaz card and step 0');
 // 6. Koncept na stronie Sfery: te same poziomy i odesłanie do Pokazu.
 const {SPHERE_PAGE}=await import('../lib/sphere-page.mjs');
 assert.ok(SPHERE_PAGE.includes('id="earlyConcept"')&&SPHERE_PAGE.includes('href="/pulpit?start=1"')&&SPHERE_PAGE.includes('Prognoza to nie pomiar'));
+// Okno „Krok 0” jest krótkie (readMs najwyżej 7,5 s), żeby pokaz nie czekał na nie długo przed krokiem 1.
+{const {readMs}=await import('../lib/read-time.mjs');assert.ok(readMs('Krok 0 · Sfera Wczesny alarm 97 mg/dl i spada. Prognoza (nie pomiar) za 30 min: 49 mg/dl.')<=7500);assert.ok(DESK_PAGE.includes('add("early","Krok 0 · Sfera","Wczesny alarm",ea.mgdl+" mg/dl i spada. Prognoza (nie pomiar) za 30 min: "+ea.forecast+" mg/dl.")'));}
