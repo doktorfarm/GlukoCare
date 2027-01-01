@@ -617,7 +617,7 @@ const SCENARIOS={
     const base=hosted();
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'pulpit.html');await p.addInitScript(()=>{window.__scrolls=0;addEventListener('scroll',()=>window.__scrolls++);});await p.goto(base+'/');
-    assert.equal(await p.getAttribute('#navShow','href'),'pulpit.html?start=1');await p.goto(base+'/pulpit.html');assert.equal(await p.getAttribute('#tS','aria-selected'),'true','the centre opens first');
+    assert.equal(await p.getAttribute('#navShow','href'),'makieta.html');await p.goto(base+'/pulpit.html');assert.equal(await p.getAttribute('#tS','aria-selected'),'true','the centre opens first');
     await p.evaluate(()=>{document.getElementById('opts').open=true;});await p.click('#newDka');await p.waitForFunction(()=>/Osoba, 14 lat/.test(document.getElementById('sTitle').textContent),null,{timeout:15000});
     await p.click('#tM');await p.waitForFunction(()=>!document.getElementById('mBan').hidden,null,{timeout:10000});
     assert.match(await p.textContent('#mBan'),/ZRM nie jedzie: rodzice/,'no ambulance in the DKA case');
@@ -650,7 +650,11 @@ const SCENARIOS={
     await p.waitForFunction(()=>document.getElementById('clock').textContent!=='0:00',null,{timeout:10000});
     assert.match(await p.textContent('#steps li.on b'),/min/,'the watch lights the step it has reached');
     await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(600);
-    await p.click('#enter');await p.waitForURL(/pulpit\.html\?start=1$/);
+    // Pokaz (2027-01-01): Start leads to the three devices; nothing plays before "Zacznij pokaz"; "Pulpity i integracje"
+    // below them opens the dashboards, which wait for their own button as before.
+    await p.click('#enter');await p.waitForURL(/makieta\.html$/);
+    assert.equal((await p.textContent('#play')).trim(),'▶ Zacznij pokaz');assert.equal(await p.getAttribute('#navShow','aria-current'),'page');
+    await p.click('#deep-flow');await p.waitForURL(/pulpit\.html\?start=1$/);
     // Owner 2026-12-31: "Pokaz" does not start by itself; a clear "Zacznij pokaz" waits for the person.
     await p.waitForSelector('#showIntro:not([hidden]) #showGo');await p.waitForTimeout(2000);
     assert.equal(await p.getAttribute('#auto','data-on'),'0','the show waits for "Zacznij pokaz"');assert.equal(await p.locator('#steps li[data-done="1"]').count(),0,'no stage played before the button');
