@@ -55,7 +55,7 @@ try{
 
   // School on a phone: the whole path, in order, and the window fits the screen.
   const titles=school.pops.map(x=>x.t);
-  const order=[/^Alarm: bardzo niska glikemia/,/^Ratownicy na miejscu/,/^ZRM /,/^SOR przyjmuje/,/^Przyjęcie na oddział/,/^Brak kontaktu z rodziną: wypis niemożliwy/];
+  const order=[/^Wczesny alarm: glukoza spada szybko/,/^Alarm: bardzo niska glikemia/,/^Ratownicy na miejscu/,/^ZRM /,/^SOR przyjmuje/,/^Przyjęcie na oddział/,/^Brak kontaktu z rodziną: wypis niemożliwy/];
   let at=-1;for(const re of order){const i=titles.findIndex((t,j)=>j>at&&re.test(t));assert.ok(i>at,'school: window '+re+' after '+titles.slice(0,at+1).join(' | ')+' (got '+titles.join(' | ')+')');at=i;}
   assert.ok(!titles.some(t=>/Pętla zamknięta|Wypis do domu/.test(t)),'school: no discharge and no closed loop: '+titles.join(' | '));
   for(const x of school.pops){

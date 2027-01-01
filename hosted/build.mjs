@@ -144,7 +144,7 @@ writeFileSync(new URL("komunikator.html", out), '<!doctype html><html lang="pl">
   '<meta http-equiv="refresh" content="0;url=pulpit.html?rola=poradnia"><script>var q=new URLSearchParams(location.search).get("pytanie");location.replace("pulpit.html?rola=poradnia"+(q?"&pytanie="+encodeURIComponent(q.slice(0,300)):""))</script></head>' +
   '<body style="background:#070b16;color:#e8eefc;font-family:system-ui,sans-serif"><p><a href="pulpit.html?rola=poradnia" style="color:#8fb3ff">Pulpit poradni</a></p></body></html>');
 // The sphere reads the live case, so it gets the same worker and glue as the dashboards.
-writeFileSync(new URL("sfera.html", out), swap(nav(lightLook("sphere", SPHERE_PAGE), "sphere"), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
+writeFileSync(new URL("sfera.html", out), swap(swap(nav(lightLook("sphere", SPHERE_PAGE), "sphere"), '<a href="/pulpit?start=1">Zobacz w Pokazie</a>', '<a href="pulpit.html?start=1">Zobacz w Pokazie</a>'), SPHERE_SCRIPT_MARK, '<script src="worker.js"></script>\n<script>\n' + glue + "</script>\n" + SPHERE_SCRIPT_MARK));
 // The mock-up sign-in: its buttons lead to the files beside it (telefon.html#…, pulpit.html?rola=…).
 writeFileSync(new URL("logowanie.html", out), nav(lightLook("login", loginPage("pages")), "login"));
 writeFileSync(new URL("start.html", out), forward("./", "GlukoCare"));
