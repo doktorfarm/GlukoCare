@@ -176,6 +176,7 @@ jobs:
       - run: node tests/start-city.mjs
       - run: node tests/sphere.mjs
       - run: node tests/early-alarm.mjs
+      - run: node tests/phone-sphere.mjs
       - run: node tests/patient-trend.mjs
       - run: node tests/mockup.mjs
       - run: node hosted/build.mjs

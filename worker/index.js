@@ -25,6 +25,7 @@ import {SITE_WORKER,siteHome,sitePage} from "../lib/city-site.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
 import {SPHERE_PAGE} from "../lib/sphere-page.mjs";
 import {earlyAlarm,firstEarly} from "../lib/early-alarm.mjs";
+import {SPHERE_ART_JS} from "../lib/sphere-art.mjs";
 import {LOGIN_PAGE} from "../lib/login.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
@@ -843,9 +844,16 @@ async function linkFamily(db,owner,now){
  * @param {DemoRow|null} row @param {LoopCase|null} k @param {number} now @param {View|null} view @returns {LiveState}
  */
 function liveState(row,k,now,view){
-  const state=stateOf(row,now);
-  if(!row||!k||row.loop_id!==k.id||!k.sensor){const out=summarize(state,now);return {...out,family:familyWords(state,false)};}
-  const c=loopClock(now),st=sensorState(k,c),rs=st.readings,mg=rs.map(r=>r.mgdl),g=DEFINITIONS.thresholds["mg/dL"];
+  let state=stateOf(row,now);
+  // Before the sensor's alarm the family alert is not linked yet, but the dashboards' case already runs: the phones of
+  // the child and the family show that case's readings and Sfera's early alarm (lib/early-alarm.mjs), with no family
+  // alarm (it starts at the reading below 54, as before). Only a case newer than the phone's own run, so a run someone
+  // started on the phone after the case is never covered.
+  const c0=loopClock(now);
+  const preview=!!k&&!!k.sensor&&k.scenario==="hypo"&&k.poz.closed==null&&(!row||(row.loop_id!==k.id&&row.started<k.created))&&!sensorState(k,c0).detected;
+  if(preview)state=stateOf(null,now);
+  if(!k||!k.sensor||(!preview&&(!row||row.loop_id!==k.id))){const out=summarize(state,now);return {...out,family:familyWords(state,false)};}
+  const c=c0,st=sensorState(k,c),rs=st.readings,mg=rs.map(r=>r.mgdl),g=DEFINITIONS.thresholds["mg/dL"];
   const r=/** @type {any} */ (readerView(k,c,"C",patientOf(k)));
   const end=Math.max((rs.at(-1)?.at??k.sensor.start)+LOOP_SENSOR_EVERY,Math.min(now,k.sensor.start+SENSOR_TRACES.hypo.length*LOOP_SENSOR_EVERY));
   return {...state,started:k.sensor.start,samples:mg,sampleMs:LOOP_SENSOR_EVERY,totalSamples:SENSOR_TRACES.hypo.length,sampleObservedAt:rs.at(-1)?.at??state.sampleObservedAt,
@@ -854,7 +862,8 @@ function liveState(row,k,now,view){
     family:familyWords(state,!!variantOf(k).adultPatient),
     // The parent's phone (2026-12-29: one look in the app and in the mock-up) draws the case from these, like the child's view.
     linked:{caseId:k.id,variant:variantOf(k).label,stage:r.stage,open:r.open,text:view==="P"?r.stageText:r.familyText,scenario:k.scenario,stayed:!!r.stayed,
-      name:r.patient?.name??null,adult:!!variantOf(k).adultPatient,reading:r.reading?{mgdl:r.reading.mgdl,stale:!!r.reading.stale,lost:!!r.reading.lost,kind:r.reading.kind??null,kindText:r.reading.kindText??null}:null}};
+      name:r.patient?.name??null,adult:!!variantOf(k).adultPatient,reading:r.reading?{mgdl:r.reading.mgdl,stale:!!r.reading.stale,lost:!!r.reading.lost,kind:r.reading.kind??null,kindText:r.reading.kindText??null}:null,
+      preview,sphere:c.glucose?earlyAlarm(rs,c.glucose,{stale:st.stale,lost:st.lost}):null}};
 }
 /** Who took the family alarm, in words: the same sentence on the parent's phone, the dashboards and the mock-up.
  * Contact is never told as help; without contact the case stays open. @param {LiveState} v @param {boolean} adult */
@@ -1437,6 +1446,7 @@ html[data-fam] :is(.intro,.cols,#caseLink){display:none!important}html[data-embe
 /*pastel:keep*/.famphone .fempty{margin:10px 0 0;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid #c3cddd;border-left:4px solid #2563eb;color:#1b2b4b;font-size:15px;line-height:1.45}.famphone .fempty[hidden]{display:none}.famphone .fgo{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;padding:10px 16px;border-radius:12px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none}.famphone .fgo:focus-visible{outline:3px solid #16213d;outline-offset:2px}/*pastel:end*/
 .famphone .fwho{margin:0;color:var(--muted,#97a4c6);font-size:14px}.famphone .flost{margin:0;color:#fde68a;font-size:14px}
 .famphone .fcard,.famphone .fmsg{border:1px solid rgba(140,170,255,.16);border-radius:20px;padding:14px 16px;background:rgba(16,26,52,.66)}
+.famphone .fcard{position:relative}.famphone .fsphere{position:absolute;right:6px;top:4px;width:92px;height:92px;pointer-events:none}.famphone .fearly{margin:8px 0 0;padding:8px 10px;border-radius:12px;font-size:14px;line-height:1.4;border:1px solid rgba(245,165,36,.5);background:rgba(245,165,36,.12)}.famphone .fearly[data-tone="alarm"]{border-color:rgba(240,82,82,.6);background:rgba(240,82,82,.14)}.famphone .fearly b{font-weight:780}
 .famphone .fglu{display:flex;align-items:baseline;gap:8px}.famphone .fglu b{font-size:58px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.famphone .fglu small{color:var(--muted,#97a4c6);font-size:15px}
 .famphone .fglu[data-old="true"] b{color:#8d9bbd}
 .famphone .fkind{margin:6px 0 0;font-weight:700;font-size:15px}.famphone .fkind:empty{display:none}.famphone .fkind[data-k="bad"]{color:#fda4af}.famphone .fkind[data-k="warn"]{color:#fcd34d}.famphone .fkind[data-k="ok"]{color:#86efac}
@@ -1489,7 +1499,7 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <p class="role-line" id="roleLine"><span id="roleName">Telefon pacjenta</span><a class="lablink" href="#demoPanel">Panel pokazu</a></p>
 <section class="famphone" id="famPhone" aria-label="Telefon rodzica" aria-live="polite" hidden><div class="ftop"><span class="fbrand"><i></i>GlukoCare</span><span class="fpill" id="famPill">Rodzic</span></div>
 <p class="fwho" id="famWho"></p><p class="flost" id="famLost" hidden>Brak połączenia z serwerem: ostatni znany stan. To nie jest utrata danych z czujnika.</p>
-<div class="fcard"><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fsrc" id="famSrc"></p><p class="fempty" id="famEmpty" hidden>To pokaz na danych fikcyjnych. Czujnik jeszcze nic nie przysłał, dlatego widzisz kreski. <a class="fgo" href="#demoPanel">▶ Uruchom przykład w panelu pokazu</a></p>
+<div class="fcard"><canvas class="fsphere" id="famOrb" width="240" height="240" aria-hidden="true"></canvas><div class="fglu" id="famGlu"><b id="famMg">–</b><small>mg/dl</small></div><p class="fkind" id="famKind"></p><p class="fearly" id="famEarly" role="status" hidden><b id="famEarlyT"></b> <span id="famEarlyD"></span></p><p class="fsrc" id="famSrc"></p><p class="fempty" id="famEmpty" hidden>To pokaz na danych fikcyjnych. Czujnik jeszcze nic nie przysłał, dlatego widzisz kreski. <a class="fgo" href="#demoPanel">▶ Uruchom przykład w panelu pokazu</a></p>
 <svg class="fspark" id="famSpark" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true" hidden><line class="f70" id="famL70" x1="0" x2="300"/><line class="f54" id="famL54" x1="0" x2="300"/><polyline id="famLine" points=""/><circle id="famDot" r="4"/></svg></div>
 <div class="fmsg" id="famMsg"><span id="famMsgText"></span><small id="famMsgNote"></small></div>
 <div class="fmsg" id="famReact"><small class="fhead">Kto reaguje</small><span id="famFam"></span><div class="facts" id="famActs"></div></div>
@@ -1626,4 +1636,5 @@ html[data-embedded] :is(.gcn,header,.intro,.tabs,#roomCard,#calcCard,#evCard,#in
 <button class="primary" id="installBtn" hidden>Zainstaluj</button></section>
 <footer>Wyłącznie fikcyjne odczyty i czasy reakcji demo. Demo nie wysyła SMS-ów ani powiadomień i nie jest wyrobem do użytku medycznego. <span id="fhirNote"><a class="lablink" id="fhirLink" href="/api/demo/fhir" target="_blank" rel="noopener">Podgląd danych FHIR demo</a>.</span></footer></main>
 <script>
-`+CLIENT_SCRIPT+String.raw`</script></body></html>`;
+`+CLIENT_SCRIPT+String.raw`</script>
+<script data-sphere>/*pastel:keep*/`+SPHERE_ART_JS+String.raw`/*pastel:end*/</script></body></html>`;

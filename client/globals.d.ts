@@ -1,4 +1,6 @@
 // Globals the page script may find. The hosted copy (hosted/build.mjs) loads the server into the page as glukoWorker.
+/** The sphere of /sfera (lib/sphere-art.mjs), loaded by the page before this script. */
+declare var sphereArt: typeof import("../lib/sphere-art.mjs").sphereArt;
 declare var glukoWorker: { fetch(request: Request, env: unknown): Promise<Response> } | undefined;
 
 // What the server answers, typed from the code that builds it (lib/ and worker/env.d.ts), so the page and the server
