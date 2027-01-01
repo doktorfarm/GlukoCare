@@ -24,6 +24,7 @@ import {LANDING_CITY} from "../lib/landing-city.mjs";
 import {SITE_WORKER,siteHome,sitePage} from "../lib/city-site.mjs";
 import {PATHWAY_PAGE} from "../lib/pathway-page.mjs";
 import {SPHERE_PAGE} from "../lib/sphere-page.mjs";
+import {earlyAlarm,firstEarly} from "../lib/early-alarm.mjs";
 import {LOGIN_PAGE} from "../lib/login.mjs";
 import {PATH_OF_VARIANT} from "../lib/pathway.mjs";
 import {DISTRICT} from "../lib/district.mjs";
@@ -717,7 +718,10 @@ function loopView(k,now,who){
     const st=sensorState(k,c),sev=k.scenario==="dka"?["attd-2019-ranges","ispad-2022-dka"]:["attd-2019-ranges"];ids.push(...sev);
     // Each reading carries its band (the same ATTD thresholds as the detection), so the page draws it without its own rules.
     out.sensor={...st,readings:st.readings.map(r=>({...r,kind:c.glucose?glucoseKind(r.mgdl,c.glucose):null})),total:SENSOR_TRACES[k.scenario].length,kindText:st.kind?SENSOR_KIND_TEXT[st.kind]:null,note:SENSOR_NOTES[k.scenario],evidence:sev,
-      lostSince:st.lost&&k.sensor?k.sensor.gaps.at(-1)?.from??null:null};
+      lostSince:st.lost&&k.sensor?k.sensor.gaps.at(-1)?.from??null:null,
+      // Sfera's early alarm (lib/early-alarm.mjs): trend forecast on the same thresholds; it does not start the case.
+      early:c.glucose?earlyAlarm(st.readings,c.glucose,{stale:st.stale,lost:st.lost}):null,
+      earlyAt:c.glucose&&k.scenario==="hypo"?firstEarly(st.readings,c.glucose):null};
     out.entries=(k.entries??[]).map(e=>{const r=/** @type {{evidence:string[]}} */ (entryResult(e.type,e.input,e.at));ids.push(...r.evidence);
       return {id:e.id,at:e.at,type:e.type,title:ENTRY_TITLES[e.type],input:e.input,result:r};}).reverse();
     out.entryFresh=ENTRY_FRESH_MIN;

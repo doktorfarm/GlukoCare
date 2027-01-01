@@ -358,7 +358,8 @@ const SCENARIOS={
     const desk=await ctx.browser().newContext({viewport:{width:1440,height:900}});
     const p=watch(await desk.newPage(),'krok po kroku');await p.goto(base+'/jak-to-dziala');await p.waitForURL(/\/pulpit\?.*tempo=krok/);await p.click('#showGo');
     assert.equal(await p.getAttribute('#tempoStep','aria-pressed'),'true');assert.equal(await p.isVisible('#narr'),true);
-    await p.waitForFunction(()=>!document.getElementById('next').hidden&&!document.getElementById('next').disabled,null,{timeout:30000});
+    // 45 s: the first step waits for the windows before it; since 2027-01-01 Sfera's early alarm ("Krok 0") is one more.
+    await p.waitForFunction(()=>!document.getElementById('next').hidden&&!document.getElementById('next').disabled,null,{timeout:45000});
     const done=()=>p.locator('#steps li[data-done="1"]').count();const before=await done();const narr=await p.textContent('#narr');
     assert.match(narr,/^Etap \d z 7: /,'the narrator names the stage');
     await p.waitForTimeout(2500);assert.equal(await done(),before,'nothing moves while it waits for Dalej');assert.equal(await p.textContent('#narr'),narr);
@@ -508,7 +509,8 @@ const SCENARIOS={
     await p.click('#tE');assert.equal(await p.locator('#aE button').count(),0,'the SOR waits for the crew\'s decision');assert.match(await p.textContent('#eZ'),/Karta zespołu przyjdzie/);
     await p.click('#tS');assert.match(await p.textContent('#sCore'),/alarm: hipoglikemia/);assert.equal(await p.getAttribute('#fs_sensor','data-on'),'1');assert.equal(await p.getAttribute('#fo_M','data-on'),'1');
     await p.click('#auto');
-    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('lead').textContent),null,{timeout:120000});
+    // 150 s: the whole case with every window read to the end, Sfera's early alarm window included (2027-01-01).
+    await p.waitForFunction(()=>/Pętla zamknięta/.test(document.getElementById('lead').textContent),null,{timeout:150000});
     assert.equal(await p.locator('#steps li[data-done="1"]').count(),7);assert.ok(await p.locator('#sNet .ed[data-s="ok"]').count()>=4,'the network graph shows confirmed links');
     assert.match(await p.textContent('#sHist'),/Nadzór|zamkn/);
     // After glucagon: the crew's findings met the transport criterion (vomiting), the SOR's met none; people decided both.
