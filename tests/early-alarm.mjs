@@ -91,3 +91,10 @@ const {SPHERE_PAGE}=await import('../lib/sphere-page.mjs');
 assert.ok(SPHERE_PAGE.includes('id="earlyConcept"')&&SPHERE_PAGE.includes('href="/pulpit?start=1"')&&SPHERE_PAGE.includes('Prognoza to nie pomiar'));
 // Okno „Krok 0” jest krótkie (readMs najwyżej 7,5 s), żeby pokaz nie czekał na nie długo przed krokiem 1.
 {const {readMs}=await import('../lib/read-time.mjs');assert.ok(readMs('Krok 0 · Sfera Wczesny alarm 97 mg/dl i spada. Prognoza (nie pomiar) za 30 min: 49 mg/dl.')<=7500);assert.ok(DESK_PAGE.includes('add("early","Krok 0 · Sfera","Wczesny alarm",ea.mgdl+" mg/dl i spada. Prognoza (nie pomiar) za 30 min: "+ea.forecast+" mg/dl.")'));}
+// 7. Ta sama animowana sfera co na /sfera (lib/sphere-art.mjs), z żółtą paletą „Uwaga” i czerwoną „Alarm”.
+{const {SPHERE_ART_JS}=await import('../lib/sphere-art.mjs');
+assert.ok(DESK_PAGE.includes(SPHERE_ART_JS)&&SPHERE_PAGE.includes(SPHERE_ART_JS),'jedna sfera na obu stronach');
+assert.match(DESK_PAGE,/<canvas class="sforb" id="sfOrb"/);
+assert.match(SPHERE_ART_JS,/watch: \{ c0: \[255, 248, 200\]/);assert.match(SPHERE_ART_JS,/alarm: \{ c0: \[150, 0, 20\]/);
+assert.doesNotMatch(SPHERE_ART_JS,/fetch\(|localStorage|Notification/);}
+{const {SPHERE_ART_JS}=await import('../lib/sphere-art.mjs');assert.ok(DESK_PAGE.includes('/*pastel:keep*/'+SPHERE_ART_JS+'/*pastel:end*/'),'jasny wygląd nie przemalowuje kolorów sfery');}
