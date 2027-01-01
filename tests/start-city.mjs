@@ -13,7 +13,7 @@ import {readFileSync,existsSync} from 'node:fs';
 // Start: one way in, no communicator.
 assert.doesNotMatch(LANDING_PAGE,/id="przewodnik"|id="toGuide"|id="gDock"|id="gFrame"|<iframe|Przewodnik AI|answerFor|id="sndOn"/,'no AI guide on Start');
 assert.doesNotMatch(LANDING_PAGE,/postMessage|fetch\(|XMLHttpRequest|sendBeacon|localStorage|WebSocket|speechSynthesis|Notification/,'the landing page calls and keeps nothing');
-assert.match(LANDING_PAGE,/id="enter" href="\/pulpit\?start=1"/,'the one way in stays');
+assert.match(LANDING_PAGE,/id="enter" href="\/makieta"/,'the one way in stays: Pokaz on three devices (2027-01-01)');
 assert.ok(LANDING_PAGE.indexOf('id="top"')<LANDING_PAGE.indexOf('id="czas"'),'"Każda minuta" follows the opening directly');
 // The dashboards obey no other page, except the mock-up page /makieta (2026-12-26, lib/mockup.mjs) that frames them with
 // ?osadzony=1: only then they listen, and only to their own parent window from this origin. Start frames nothing.

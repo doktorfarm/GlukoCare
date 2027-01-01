@@ -1,4 +1,4 @@
-// The mock-up page /makieta in a browser (lib/mockup.mjs). Checked:
+// Pokaz (/makieta, lib/mockup.mjs) in a browser: phone, laptop, tablet. Checked:
 //  - on a laptop (1440×900, 1366×768, 1280×800) the three devices fit without any scroll, each whole on screen, with the
 //    dashboards inside the frames (no site bar, no controls, tabs ZRM and SOR only on the tablet);
 //  - on a phone the devices go one under another without sideways scroll;
@@ -26,7 +26,7 @@ await new Promise((ok,fail)=>{const t=setTimeout(()=>fail(new Error('server did 
 const errors=[];
 const watch=(p,label)=>{p.on('pageerror',e=>errors.push(label+': '+e.message));return p;};
 const box=(p,s)=>p.evaluate(s=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,w:r.width,h:r.height};},s);
-const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='parent'?'widok=rodzic':'widok=pacjent')});
+const frame=(p,id)=>p.frame({url:u=>String(u).includes(id==='crew'?'karty=':id==='clinic'?'rola=poradnia':id==='parent'?'widok=rodzic':'widok=pacjent')});
 const until=async(fn,ms,what)=>{const t0=Date.now();for(;;){const v=await fn();if(v)return v;if(Date.now()-t0>ms)throw new Error('timeout: '+what);await new Promise(r=>setTimeout(r,400));}};
 try{
   for(const name of wanted){const browser=await ENGINES[name].launch();
@@ -37,15 +37,20 @@ try{
         await p.goto(origin+'/makieta');await p.waitForTimeout(1500);
         const sc=await p.evaluate(()=>({x:document.documentElement.scrollWidth-innerWidth,y:document.documentElement.scrollHeight-innerHeight}));
         assert.ok(sc.x<=0&&sc.y<=0,`${name} ${w}×${h}: no scroll (${JSON.stringify(sc)})`);
-        for(const d of ['patient','parent','crew']){const b=await box(p,'#dev-'+d+' .body'),c=await box(p,'#dev-'+d+' figcaption');
-          assert.ok(b.top>=0&&b.left>=0&&b.right<=w&&c.bottom<=h,`${name} ${w}×${h}: ${d} whole on screen ${JSON.stringify(b)}`);
-          assert.ok(b.h>=(d==='crew'?250:400),`${name} ${w}×${h}: ${d} large enough (${Math.round(b.h)} px)`);}
-        const crew=await box(p,'#dev-crew .body'),phone=await box(p,'#dev-patient .body');assert.ok(crew.w>phone.w*1.5,'the tablet is wider than a phone');
+        // Pokaz on the owner's three mock-ups (2027-01-01): phone, laptop with its base, tablet, side by side.
+        for(const d of ['phone','clinic','crew']){const b=await box(p,'#dev-'+d+' .body'),c=await box(p,'#dev-'+d+' figcaption'),f=await box(p,'#dev-'+d);
+          assert.ok(f.top>=0&&f.left>=0&&f.right<=w&&c.bottom<=h,`${name} ${w}×${h}: ${d} whole on screen ${JSON.stringify(f)}`);
+          assert.ok(b.h>=(d==='phone'?300:220),`${name} ${w}×${h}: ${d} large enough (${Math.round(b.h)} px)`);}
+        {const a=await box(p,'#dev-phone'),b=await box(p,'#dev-clinic'),c=await box(p,'#dev-crew'),d=await box(p,'#deeper');
+          assert.ok(a.right<=b.left&&b.right<=c.left,'phone, laptop, tablet side by side, not overlapping');assert.ok(d.bottom<=h,'the links to what happens in the system on screen');}
+        const crew=await box(p,'#dev-crew .body'),phone=await box(p,'#dev-phone .body'),lap=await box(p,'#dev-clinic .body');assert.ok(crew.w>phone.w*1.5&&lap.w>crew.w,'laptop wider than the tablet, tablet wider than the phone');
         // The patient's phone is Ola's screen of the phone app (2026-12-30, owner: "tego nie ma w trybach"): only that screen.
         {const f=frame(p,'patient');await f.waitForSelector('#famPhone:not([hidden])');
           assert.equal(await f.textContent('#famPill'),'Ola, 9 lat','Ola on the patient\'s phone');
           assert.equal(await f.evaluate(()=>[...document.querySelectorAll('main>*')].filter(e=>e.id!=='famPhone'&&e.getClientRects().length).map(e=>e.id||e.className).join()),'','only the child\'s screen in the frame');
           assert.equal(await f.evaluate(()=>getComputedStyle(document.querySelector('.gcn')).display),'none','no site bar inside the device');}
+        {const f=frame(p,'clinic');await f.waitForSelector('main');assert.equal(await f.evaluate(()=>document.getElementById('dK').dataset.on),'1','the laptop shows the clinic\'s dashboard');
+          assert.equal(await f.evaluate(()=>getComputedStyle(document.querySelector('.top')).display),'none','the laptop: no tabs');}
         for(const id of ['crew']){const f=frame(p,id);await f.waitForSelector('main');
           const chrome=await f.evaluate(()=>({nav:!!document.querySelector('.gcn')&&getComputedStyle(document.querySelector('.gcn')).display!=='none',ctl:getComputedStyle(document.querySelector('.ctl')).display,
             tabs:[...document.querySelectorAll('.tabs button')].filter(b=>getComputedStyle(b).display!=='none').map(b=>b.textContent.trim()),top:getComputedStyle(document.querySelector('.top')).display}));
@@ -56,7 +61,7 @@ try{
       {const ctx=await browser.newContext({...devices['iPhone 13'],reducedMotion:'reduce'});const p=watch(await ctx.newPage(),name+' iPhone');
         await p.goto(origin+'/makieta');await p.waitForTimeout(1200);
         assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)<=0,name+' iPhone: no sideways scroll');
-        const a=await box(p,'#dev-patient'),b=await box(p,'#dev-parent');assert.ok(b.top>=a.bottom-1,name+' iPhone: devices one under another');await ctx.close();}
+        const a=await box(p,'#dev-phone'),b=await box(p,'#dev-clinic'),c=await box(p,'#dev-crew');assert.ok(b.top>=a.bottom-1&&c.top>=b.bottom-1,name+' iPhone: devices one under another');await ctx.close();}
       // 3. One case on three devices; late and lost answers on the parent's phone, which is the family app's carer screen
       //    in a frame (2026-12-29: one look of the parent's phone in the app and here).
       {const ctx=await browser.newContext({viewport:{width:1440,height:900}});const p=watch(await ctx.newPage(),name+' play');
@@ -73,6 +78,9 @@ try{
         assert.equal(await par().evaluate(()=>document.getElementById('statusCard').getClientRects().length),0,'only the parent\'s phone screen in the frame');
         // Every family message the parent's phone shows, in order.
         await par().evaluate(()=>{window.__msgs=[];new MutationObserver(()=>{const t=document.getElementById('famMsgText').textContent||'';if(t&&window.__msgs.at(-1)!==t)window.__msgs.push(t);}).observe(document.getElementById('famPhone'),{childList:true,subtree:true,characterData:true});});
+        // The switch above the phone: the parent's screen, then back to Ola; both frames keep running.
+        await p.click('#who [data-who="parent"]');assert.equal(await p.isVisible('#fr-parent'),true);assert.equal(await p.isVisible('#fr-patient'),false);
+        assert.match(await p.textContent('#cap-phone-who'),/rodzica/);await p.click('#who [data-who="patient"]');assert.equal(await p.isVisible('#fr-patient'),true);
         await p.click('#chips [data-v="hypo:wf"]');await p.click('#play');
         await until(()=>p.evaluate(()=>/Zatrzymaj/.test(document.getElementById('play').textContent)),8000,'play starts');
         // The alarm: the same reading on the parent's phone, the patient's screen and the crew's tablet.
@@ -85,7 +93,8 @@ try{
         const same=await until(async()=>{const pa=await par().evaluate(()=>document.getElementById('famMg').textContent);
           const pat=await frame(p,'patient').evaluate(()=>document.getElementById('famMg').textContent);
           const crew=await frame(p,'crew').evaluate(()=>{const e=document.getElementById('mG');return e?e.innerText.match(/\d+/)?.[0]||'':''});
-          return pa===pat&&pat===crew&&/^\d+$/.test(pa)?pa:null;},20000,'one reading on three devices');
+          const cli=await frame(p,'clinic').evaluate(()=>{const e=document.getElementById('kG');return e?e.innerText.match(/\d+/)?.[0]||'':''});
+          return pa===pat&&pat===crew&&crew===cli&&/^\d+$/.test(pa)?pa:null;},20000,'one reading on the phone (child and parent), laptop and tablet');
         assert.ok(Number(same)<54,'the alarm reading is a level 2 low ('+same+')');
         assert.match(await p.textContent('#prog'),/Etap \d z \d/);
         // The tablet moves to the SOR by itself once the SOR admits the patient.
@@ -101,7 +110,7 @@ try{
         const lost=await par().textContent('#famLost');assert.match(lost,/Brak połączenia z serwerem/);assert.match(lost,/nie jest utrata danych z czujnika/);
         assert.equal(await par().textContent('#famMg'),before,'the last reading stays');
         down=false;await until(()=>par().evaluate(()=>document.getElementById('famLost').hidden),12000,'server back');
-        await p.click('#play');await until(()=>p.evaluate(()=>/Odtwórz/.test(document.getElementById('play').textContent)),8000,'stop');
+        await p.click('#play');await until(()=>p.evaluate(()=>/Zacznij pokaz/.test(document.getElementById('play').textContent)),8000,'stop');
         await ctx.close();}
     }finally{await browser.close();}
   }

@@ -72,8 +72,8 @@ assert.match(script,/el\("testHint"\)\.hidden=true/);
 for(const id of ['demoStart','demoClose','contactsCard','settingsCard','famSwitch','parentTab'])assert.ok(html.includes('id="'+id+'"'),id);
 assert.ok(html.includes('html:not([data-demo]):not([data-embedded]) #demoPanel{display:none!important}'),'the demo panel only on request');assert.match(script,/const observer=view==="rodzic"/);
 assert.match(script,/el\("famActs"\)\.hidden=observer/,'the watching parent has no buttons');
-assert.match(MOCKUP_PAGE,/inner\.style\.transform="none"/);
-assert.match(MOCKUP_PAGE,/html\[data-flat\] \.dev\.phone \.body::after\{display:none\}/);
-assert.match(MOCKUP_PAGE,/inner\.style\.transform="scale\("\+k\+"\)"/,'wider screens keep the device frames');
+assert.match(MOCKUP_PAGE,/f\.style\.transform="none"/);
+assert.match(MOCKUP_PAGE,/html\[data-flat\] \.dev\.phone \.body::after,html\[data-flat\] \.dev\.laptop \.base\{display:none\}/);
+assert.match(MOCKUP_PAGE,/f\.style\.transform="scale\("\+k\+"\)"/,'wider screens keep the device frames');
 
 console.log('PASS: UX audit: app part first, show tools in one demo panel, no shared-account promise, one reading state, readable timeline, own menu on the phone, no phone inside a phone');

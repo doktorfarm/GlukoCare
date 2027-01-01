@@ -54,7 +54,7 @@ try{
       await s.setViewportSize({width:844,height:390});await until(()=>s.evaluate(()=>document.getElementById('xPipe').dataset.lay==='row'),3000,'two rows sideways');
       assert.equal(await s.locator('#xPipe .pn').count(),7);
       // 4. Names.
-      const m=watch(await phone.newPage(),name+' makieta');await m.goto(origin+'/makieta');assert.equal(await m.textContent('#play'),'▶ Odtwórz przebieg');
+      const m=watch(await phone.newPage(),name+' makieta');await m.goto(origin+'/makieta');assert.equal(await m.textContent('#play'),'▶ Zacznij pokaz','Pokaz is the three devices now (2027-01-01): the same words as on Start');
       const st=watch(await phone.newPage(),name+' start');await st.goto(origin+'/start');await st.waitForTimeout(600);
       assert.equal((await st.textContent('#enter')).trim(),'▶ Zacznij pokaz');assert.equal(await st.getAttribute('#navEnter','aria-label'),'Zacznij pokaz');
       // 5. Start colours: no violet or pink fill on the logo, headline, main buttons and chosen tab.
