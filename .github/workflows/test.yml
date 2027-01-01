@@ -101,6 +101,8 @@ jobs:
       # The mock-up page /makieta: three devices without scroll, one case, late and lost answers (tests/mockup-browser.mjs).
       - run: node tests/mockup-browser.mjs
       - run: node tests/ux-audit-browser.mjs
+      # UI review before the model (2026-12-31): one start button, stations in a column on a phone, empty screen, names, Start colours, tap targets.
+      - run: node tests/ui-review-browser.mjs
 
   variants:
     # Every variant on its own local server, so it runs beside the browser job. About 28 minutes since the shows hold

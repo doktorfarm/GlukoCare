@@ -10,7 +10,8 @@ const el=id=>document.getElementById(id);
 const view=new URL(location.href).searchParams.get("widok");
 // Inside the presenter page /razem each view sits in a frame with ?osadzony=1; the page then drops its own header, tabs
 // and the cards that do not belong to the alert flow (CSS on html[data-embedded]). Nothing else changes.
-if(new URL(location.href).searchParams.get("osadzony")==="1")document.documentElement.dataset.embedded="true";
+const EMBEDDED=new URL(location.href).searchParams.get("osadzony")==="1";
+if(EMBEDDED)document.documentElement.dataset.embedded="true";
 // In the mock-up's phone frame only the phone's own screen shows (2026-12-30: the patient's device there is Ola's screen).
 if(new URL(location.href).searchParams.get("ekran")==="1")document.documentElement.dataset.screen="1";
 // The parent who watches (2026-12-29, second UX audit point 5) is apart from the carer who acts: the same case and the
@@ -43,7 +44,7 @@ const ROLE_TOP=/** @type {Record<string, [string, string, string]>} */ ({
  D:["Dyżur","Sprawy, w których opiekunowie nie potwierdzili kontaktu.","Dyżur GlukoCare, całodobowy (fikcyjny)"],
  R:["Badanie","Metryki pod pseudonimem, bez odczytów na żywo.","Widok badacza"]});
 if(document.documentElement?.dataset)document.documentElement.dataset.role=observer?"O":role??"P";
-{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=role?n:"Mój czujnik";}
+{const [t,x,n]=observer?["Moje dziecko","Podgląd sprawy dziecka. Nic nie musisz potwierdzać.","Telefon rodzica (podgląd)"]:ROLE_TOP[role??"P"];el("introTitle").textContent=t;el("introText").textContent=x;el("roleName").textContent=role?n:"Moja glikemia";}
 // The demo panel is a mode of its own, opened on request (second UX audit point 7): the phone shows only the app until
 // the person asks for the panel ("Panel pokazu"); the choice is kept in this browser. Inside /razem and the mock-up the
 // frames keep their own small part of it.
@@ -209,7 +210,10 @@ function famPhone(v){
  if(kid)famText("famWho","");else famText("famWho",k?(k.adult?(k.name?k.name+" · bliska Ci osoba":"Bliska Ci osoba")+" (dane fikcyjne)":(k.name?k.name+" · Twoje dziecko":"Twoje dziecko")+" (dane fikcyjne)"):KID_NAME+" · Twoje dziecko (dane fikcyjne)");
  el("famLost").hidden=online;
  const mg=r?r.mgdl:vals.at(-1),past=k?.stage==="home"||k?.stage==="closed",onSite=k?.stage==="scene"||k?.stage==="transport"||k?.stage==="hospital";
- famText("famMg",mg!=null?String(mg):"–");el("famGlu").dataset.low=String(mg!=null&&mg<70);
+ famText("famMg",mg!=null?String(mg):"–");
+ // Empty first screen (nothing sent yet, no case): say why there are dashes and where to start. Not when framed (the
+ // mock-up page has its own "Teraz" line), not when the server is lost (that is a different state, said above).
+ const fe=el("famEmpty");if(fe)fe.hidden=!(online&&mg==null&&!k&&idle&&!EMBEDDED);el("famGlu").dataset.low=String(mg!=null&&mg<70);
  el("famGlu").dataset.old=String(!online||mg==null||!!v?.sensorStale||past||onSite);
  const lv=v?.level,kindText=r?.kindText??lv?.text??"";famText("famKind",kindText);
  el("famKind").dataset.k=r?.kind?(/2/.test(r.kind)?"bad":r.kind==="range"?"ok":"warn"):lv?(lv.key==="in_range"?"ok":/very|urgent|severe/.test(lv.key)?"bad":"warn"):"";

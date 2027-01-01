@@ -409,7 +409,7 @@ assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: th
 // Centrum: the seven stations first, then four figures; the rest folds into one "Szczegóły" so a visitor sees one picture.
 assert.ok(deskHtml.indexOf('id="xPipe"')<deskHtml.indexOf('id="sG"')&&deskHtml.indexOf('id="sG"')<deskHtml.indexOf('<details class="card s12 more" id="sMore"'),'stations, figures, then details');
 assert.ok(deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('<canvas id="chaos"')&&deskHtml.indexOf('id="sMore"')<deskHtml.indexOf('id="sFlow"'),'the metaphors are folded away');
-assert.match(deskHtml,/XN=\[(\[\d+,\d+\],?){7}\]/,'seven stations, as on the landing page');assert.match(deskHtml,/>Jedna sprawa, siedem stacji</);assert.doesNotMatch(deskHtml,/cztery systemy|Pomoc już wie|pomoc już wie/);
+assert.match(deskHtml,/XN=tall\?\[0,1,2,3,4,5,6\]\.map\([^\n]*?\):\[(\[\d+,\d+\],?){7}\]/,'seven stations, as on the landing page (one column on a phone)');assert.match(deskHtml,/>Jedna sprawa, siedem stacji</);assert.doesNotMatch(deskHtml,/cztery systemy|Pomoc już wie|pomoc już wie/);
 // "Krok po kroku" replaces the slide story: the same case, waiting for "Dalej" after each step, with a narrator line.
 assert.match(deskHtml,/id="tempoStep" aria-pressed="false">Krok po kroku</);assert.match(deskHtml,/<button id="next" hidden>Dalej ▶<\/button>/);assert.match(deskHtml,/stepMode=q\.get\("tempo"\)==="krok"/);
 assert.match(deskHtml,/function pace\(\)\{if\(!stepMode\)return wait\(1300\);/);assert.match(deskHtml,/<p class="narr" id="narr" aria-live="polite" hidden><\/p>/);
