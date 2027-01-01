@@ -227,6 +227,7 @@ function famPhone(v){
  msg.dataset.tone=k?FAM_TONE[k.stage]??"":v?.family?.tone??"";
  famText("famFam",v?.family?.text??"Brak alarmu.");el("famReact").dataset.tone=v?.family?.tone??"";
  spark(k?[]:vals);
+ famSphere(v,k,past,onSite);
  const list=k?FAM_STEPS[k.scenario==="dka"?"dka":"hypo"]:null,ol=el("famSteps"),alarm=k?null:alarmSteps(v),stepBox=el("famStepBox");
  if(stepBox)stepBox.hidden=!list&&!alarm;famText("famStepsHead",alarm?"Przebieg alarmu":"Przebieg sprawy");
  if(alarm){const key="alarm:"+alarm.map(s=>s[1]).join();
@@ -235,6 +236,27 @@ function famPhone(v){
   const key=list.map(s=>s[0]).join()+":"+k.stage+":"+k.stayed;
   if(ol.dataset.key!==key){ol.dataset.key=key;ol.replaceChildren(...list.map((s,i)=>{const li=document.createElement("li"),skip=k.stayed&&(s[0]==="transport"||s[0]==="hospital");
    li.dataset.s=skip?"skip":i<at||(i===at&&k.stage==="closed")?"done":i===at?"now":"todo";li.append(document.createElement("i"),skip?s[1]+" (nie było potrzeby)":s[1]);return li;}));}}
+}
+// Sfera on the child's and the family's phones (2027-01-01: "a w telefonach rodzica i dziecka nie ma"): the same
+// animated sphere and the same early alarm as in Pokaz. Yellow "Uwaga" and red "Alarm" come from the case's forecast
+// before any family alarm; once the family alarm runs it is red until contact, then calm ("after"); contact is not help.
+// Greyed when the value is old: server lost, stale sensor, or the episode is over.
+/** @type {{tone:string, dim:boolean}} */
+const famLook={tone:"calm",dim:true};let famRedraw=/** @type {null|(()=>void)} */ (null);
+/** @param {LiveState|null} v @param {LiveState["linked"]|null} k @param {boolean} past @param {boolean} onSite */
+function famSphere(v,k,past,onSite){
+ const sp=k?.sphere??null,ph=String(v?.phase??""),dp=v?.deskPhase??null;
+ const closed=ph==="contacted"||dp==="confirmed"||(!!v?.safetyConfirmed&&v?.safety?.closedAt!=null);
+ const open=!closed&&(ALARM_PHASES.includes(ph)||!!dp);
+ famLook.tone=closed?"after":open?"alarm":sp?sp.tone:"calm";
+ famLook.dim=!online||!sp||!!v?.sensorStale||past||onSite;
+ const cv=el("famOrb");if(cv&&!famRedraw&&typeof sphereArt==="function"&&cv.getContext)famRedraw=sphereArt(cv,()=>({tone:famLook.tone,dim:famLook.dim,skip:document.hidden||!cv.offsetParent}),matchMedia("(prefers-reduced-motion: reduce)"));
+ if(famRedraw)famRedraw();
+ // The words of the early alarm, only before the family alarm and only on a fresh value.
+ const show=!!sp&&!open&&!closed&&!past&&!onSite&&online&&(sp.level==="watch"||sp.level==="alarm");
+ const box=el("famEarly");if(!box)return;box.hidden=!show;if(!show)return;
+ box.dataset.tone=sp.tone;famText("famEarlyT",sp.title+".");
+ famText("famEarlyD",sp.forecast!=null&&sp.early?"Prognoza za 30 min: "+sp.forecast+" mg/dl (to prognoza, nie pomiar). "+(kid?"GlukoCare patrzy na czujnik.":"Alarm do bliskich ruszy, jeśli odczyt spadnie poniżej 54."):"");
 }
 /** The reading's line on the family phones, with the 70 and 54 lines, as in the mock-up. @param {number[]} vals */
 function spark(vals){

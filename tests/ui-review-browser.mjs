@@ -32,6 +32,12 @@ try{
   for(const name of wanted){const browser=await ENGINES[name].launch();
     try{
       const phone=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+      // 3. Empty first screen of the phone app, checked before the Pokaz case starts (a running case now shows on the phones, Sfera).
+      const a=watch(await phone.newPage(),name+' app');await a.goto(origin+'/');await a.waitForSelector('#famEmpty',{state:'visible'});
+      assert.match(await a.textContent('#famEmpty'),/fikcyjnych.*kreski/s);assert.equal(await a.textContent('#roleName'),'Moja glikemia');
+      assert.equal(await a.isVisible('#demoPanel'),false);await a.click('#famEmpty .fgo');await until(()=>a.isVisible('#demoPanel'),3000,'demo panel opens');
+      const emb=watch(await phone.newPage(),name+' framed');await emb.goto(origin+'/?osadzony=1');await emb.waitForTimeout(800);
+      assert.equal(await emb.isVisible('#famEmpty'),false,`${name}: framed (mock-up) has its own "Teraz" line`);
       // 1. Pokaz: one start button while the card waits.
       const s=watch(await phone.newPage(),name+' pokaz');await s.goto(origin+'/pulpit?start=1');await s.waitForSelector('#showGo');
       for(const sel of ['#auto','#tempoLive','#opts','.stick'])assert.equal(await s.isVisible(sel),false,`${name}: ${sel} hidden while "Zacznij pokaz" waits`);
@@ -47,12 +53,6 @@ try{
       assert.deepEqual(lay,{lay:'col',n:7,scroll:0,out:0},`${name}: seven stations in one column, none cut off`);
       await s.setViewportSize({width:844,height:390});await until(()=>s.evaluate(()=>document.getElementById('xPipe').dataset.lay==='row'),3000,'two rows sideways');
       assert.equal(await s.locator('#xPipe .pn').count(),7);
-      // 3. Empty first screen of the phone app.
-      const a=watch(await phone.newPage(),name+' app');await a.goto(origin+'/');await a.waitForSelector('#famEmpty',{state:'visible'});
-      assert.match(await a.textContent('#famEmpty'),/fikcyjnych.*kreski/s);assert.equal(await a.textContent('#roleName'),'Moja glikemia');
-      assert.equal(await a.isVisible('#demoPanel'),false);await a.click('#famEmpty .fgo');await until(()=>a.isVisible('#demoPanel'),3000,'demo panel opens');
-      const emb=watch(await phone.newPage(),name+' framed');await emb.goto(origin+'/?osadzony=1');await emb.waitForTimeout(800);
-      assert.equal(await emb.isVisible('#famEmpty'),false,`${name}: framed (mock-up) has its own "Teraz" line`);
       // 4. Names.
       const m=watch(await phone.newPage(),name+' makieta');await m.goto(origin+'/makieta');assert.equal(await m.textContent('#play'),'▶ Odtwórz przebieg');
       const st=watch(await phone.newPage(),name+' start');await st.goto(origin+'/start');await st.waitForTimeout(600);
