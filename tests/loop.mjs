@@ -388,7 +388,7 @@ assert.match(deskHtml,/id="kCust"[^>]*>Dostosuj</);assert.match(deskHtml,/id="kR
  for(const u of uses)assert.match(u,/^localStorage\.(getItem|setItem|removeItem)\(KEY_LAYOUT(\)|,JSON\.stringify\(lay\))$/,'only the layout key: '+u);
  assert.equal((deskHtml.match(/localStorage/g)||[]).length,uses.length,'no other storage use');}
 for(const t of ['Przebieg','Poradnia','SOR','ZRM','Czytnik'])assert.match(deskHtml,new RegExp('role="tab"[^>]*><i></i>'+t+'<'),t+' tab');
-assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'show')),'the dashboards carry the bar');
+assert.equal([...deskHtml.matchAll(/role="tab"/g)].length,5,'five dashboards: the school is the case line inside Centrum');assert.ok(deskHtml.includes(siteNav(NAV_WORKER,'flow')),'the dashboards carry the bar (as "Pulpity i integracje"; Pokaz is the three devices, 2027-01-01)');
 // Simpler role screens (2026-12-22): the extra case buttons sit inside "Więcej"; folded cards keep their ids.
 {const o=deskHtml.indexOf('<details class="opts" id="opts">'),oe=deskHtml.indexOf('</details>',o);
  for(const id of ['newHypo','newDka','newVariant','pathLink','variant']){const i=deskHtml.indexOf('id="'+id+'"');assert.ok(i>o&&i<oe,id+' under "Więcej"');}
@@ -426,7 +426,7 @@ const land=await worker.fetch(new Request(O+'/start',{headers:{'oai-authenticate
 assert.equal(land.status,200);assert.equal(land.headers.get('content-security-policy'),"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; media-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'");
 const landHtml=await land.text();assert.equal(landHtml,themed('landing',LANDING_PAGE,PASTEL_PAGES.landing));assert.ok(landHtml.includes(LANDING_SCENE),'the bundled scene (Three.js, GSAP) is inlined');assert.ok(LANDING_SCENE.length>100000&&!/<\/script/i.test(LANDING_SCENE));
 assert.doesNotMatch(landHtml,/https?:\/\/(?!www\.w3\.org)/,'no external code or calls');assert.doesNotMatch(landHtml,/fetch\(|localStorage|sendBeacon|XMLHttpRequest/);
-assert.match(landHtml,/id="enter" href="\/pulpit\?start=1"/,'the main button opens the dashboards and plays the case');
+assert.match(landHtml,/id="enter" href="\/makieta"/,'the main button opens Pokaz: one case on three devices (2027-01-01)');
 for(const r of ['centrum','poradnia','sor','zrm','pacjent'])assert.match(landHtml,new RegExp('href="/pulpit\\?rola='+r+'&start=1"'),r+' card');
 assert.ok(landHtml.includes(siteNav(NAV_WORKER,'start')),'the landing page carries the bar, with its own button in');assert.match(deskHtml,/id="navStart" href="\/start"/,'the dashboards link back to the landing page');
 assert.doesNotMatch(landHtml,/jak-to-dziala|id="zdanie"|id="wiek"|rola=szkola/,'one way in: no slide story, no extra sections');assert.match(landHtml,/id="enterStep" href="\/pulpit\?start=1&amp;tempo=krok"/);assert.match(landHtml,/seniorów to kierunek rozwoju/);

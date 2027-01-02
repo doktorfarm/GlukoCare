@@ -33,11 +33,21 @@ try{
   const csp=page.headers.get('content-security-policy');
   assert.match(csp,/default-src 'none'/);assert.match(csp,/connect-src 'self'/);assert.match(csp,/frame-src 'self'/);assert.doesNotMatch(csp,/https?:/,'no outside address allowed');
   const html=page.j;
-  assert.deepEqual([...html.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['/?widok=pacjent&amp;osadzony=1&amp;ekran=1','/?widok=rodzic&amp;osadzony=1','/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E'],'the patient is Ola on the phone app screen (2026-12-30), crew/SOR the dashboards, the parent the family app parent screen');
-  // One parent's phone (2026-12-29, owner: "inny telefon rodzica… sam wygląd"): no second drawing of it on this page.
+  assert.deepEqual([...html.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['/?widok=pacjent&amp;osadzony=1&amp;ekran=1','/?widok=rodzic&amp;osadzony=1','/pulpit?rola=poradnia&amp;osadzony=1','/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E'],'Ola and the parent on one phone, the clinic on the laptop, crew/SOR on the tablet');
+  // Pokaz is simple (2027-01-01, owner: "pokaz to powinien być prosty… z użyciem załączonych mockupów"): three drawn
+  // devices (phone, laptop, tablet), one play button, one "Teraz" line; the parent is a switch on the same phone.
+  assert.deepEqual([...html.matchAll(/<figure class="dev (\w+)"/g)].map(m=>m[1]),['phone','laptop','tablet'],'the three mock-ups');
+  assert.ok(/<iframe src="\/\?widok=rodzic[^>]*id="fr-parent" hidden>/.test(html),'the parent\'s screen waits behind the switch');
+  assert.ok(html.includes('data-who="patient" aria-pressed="true"')&&html.includes('data-who="parent" aria-pressed="false"'));
   assert.ok(!html.includes('id="app-parent"')&&!html.includes('paintParent'),'the parent\'s phone is not drawn by the page');
-  assert.deepEqual(MOCKUP_DEVICES.map(d=>d[2]),['Ola, 9 lat (pacjentka)','Rodzic / opiekun','ZRM / SOR']);
-  for(const id of ['dev-patient','dev-parent','dev-crew','play','chips','nowText'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.deepEqual(MOCKUP_DEVICES.map(d=>d[2]),['Ola, 9 lat','Rodzic','Poradnia diabetologiczna','ZRM / SOR']);
+  for(const id of ['dev-phone','dev-clinic','dev-crew','who','play','chips','nowText','deeper'])assert.ok(html.includes('id="'+id+'"'),id);
+  assert.equal([...html.replace(/<nav class="gcn"[\s\S]*?<\/nav>/,'').matchAll(/<button /g)].length,7,'seven buttons: four situations, play, Ola / Rodzic');
+  // What happens in the system lives on subpages now ("przekierowaniem na podstronie"): links, no stations or counters here.
+  assert.deepEqual([...html.matchAll(/class="deep" id="deep-(\w+)" href="([^"]+)"/g)].map(m=>m[1]+' '+m[2]),['flow /pulpit?start=1','sphere /sfera','path /sciezka']);
+  assert.doesNotMatch(html,/id="sfCard"|id="pipe|Siedem stacji|Wiadomości poradnia/,'no stations, counters or Sfera thresholds on Pokaz');
+  const words=html.replace(/<style>[\s\S]*?<\/style>|<script[\s\S]*?<\/script>|<nav class="gcn"[\s\S]*?<\/nav>/g,' ').replace(/<[^>]+>/g,' ').split(/\s+/).filter(Boolean).length;
+  assert.ok(words<=170,'few words on Pokaz ('+words+')');
   assert.doesNotMatch(html,/<script[^>]+src=|https?:\/\/(?!www\.w3\.org)/,'no outside code or addresses');
   assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/g,''),DOSE,'no doses on the page');
   assert.match(html,/nie podaje dawek/);assert.match(html,/kontakt z rodziną nie jest dowodem udzielenia pomocy/);
@@ -49,19 +59,21 @@ try{
   assert.match(DESK_PAGE,/ev\.origin!==location\.origin\|\|ev\.source!==window\.parent/);
   assert.match(DESK_PAGE,/postMessage\(msg,location\.origin\)/);
   assert.match(DESK_PAGE,/g!==apGen/,'a new play ends the autopilot loop that ran before');
-  // The menu leads here from every page.
-  const razem=await call('/razem');assert.ok(razem.j.includes('id="navMock" href="/makieta"'));
-  assert.ok(html.includes('id="navMock" href="/makieta" aria-current="page"'));
+  // "Pokaz" in the bar of every page leads here; the dashboards are "Pulpity i integracje" in the menu.
+  const razem=await call('/razem');assert.ok(razem.j.includes('id="navShow" href="/makieta"'));assert.ok(!razem.j.includes('navMock'),'no second menu item for the same page');
+  assert.ok(html.includes('id="navShow" href="/makieta" aria-current="page"'));
+  const desk=(await call('/pulpit?start=1')).j;assert.ok(desk.includes('id="navFlow" href="/pulpit?start=1" aria-current="page"')&&desk.includes('<a href="/makieta" id="backShow">'),'the dashboards lead back to Pokaz');
   assert.equal((await call('/makieta',{body:{}})).status,405);
 
   // 2. The static copy: makieta.html beside pulpit.html, relative frames, the in-browser server for the parent's phone.
   execFileSync(process.execPath,[new URL('../hosted/build.mjs',import.meta.url).pathname],{stdio:'ignore'});
   const file=new URL('../hosted/dist/makieta.html',import.meta.url);assert.ok(existsSync(file));
   const st=readFileSync(file,'utf8');
-  assert.deepEqual([...st.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['telefon.html?osadzony=1&amp;ekran=1#pacjent','telefon.html?osadzony=1#rodzic','pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E']);
+  assert.deepEqual([...st.matchAll(/<iframe src="([^"]+)"/g)].map(m=>m[1]),['telefon.html?osadzony=1&amp;ekran=1#pacjent','telefon.html?osadzony=1#rodzic','pulpit.html?rola=poradnia&amp;osadzony=1','pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E']);
   assert.ok(st.includes('<script src="worker.js"></script>'),'the page gets the in-browser server');
   assert.ok(!/(src|href)="\//.test(st),'only relative addresses, so it works under a Pages subpath');
-  assert.ok(st.includes('id="navMock" href="makieta.html"'));
+  assert.ok(st.includes('id="navShow" href="makieta.html" aria-current="page"'));assert.ok(st.includes('id="deep-flow" href="pulpit.html?start=1"'));
+  assert.ok(readFileSync(new URL('../hosted/dist/index.html',import.meta.url),'utf8').includes('id="enter" href="makieta.html"'),'Start leads into Pokaz on Pages too');
 
   // 3. The family's words, played through the API like the autopilot does.
   const ALT={zrmDecide:'transport',decide:'discharge',guardian:'ok'};

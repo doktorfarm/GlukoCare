@@ -1,12 +1,12 @@
 // Builds the hosted (GitHub Pages) version of the demo into hosted/dist/:
-//   index.html  the landing page (one way in: "Zacznij pokaz" → pulpit.html)
+//   index.html  the landing page (one way in: "Zacznij pokaz" → makieta.html, the show on three devices)
 //   telefon.html the worker's own page (the phone app), with view tabs on #hash and the glue inlined
 //   worker.js   worker/index.js as a classic script (window.glukoWorker)
 // Usage: node hosted/build.mjs
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from "node:fs";
 import worker from "../worker/index.js";
 import { ALL_ROLES_PAGE } from "../lib/all-roles.mjs";
-import { MOCKUP_PAGE, MOCKUP_SCRIPT_MARK } from "../lib/mockup.mjs";
+import { MOCKUP_PAGE, MOCKUP_SCRIPT_MARK, mockupDeeper } from "../lib/mockup.mjs";
 import { TWO_SYSTEMS_PAGE, LOOP_SCRIPT_MARK } from "../lib/two-systems.mjs";
 import { siteNav, NAV_WORKER, NAV_PAGES } from "../lib/site-nav.mjs";
 import { DESK_PAGE, DESK_SCRIPT_MARK } from "../lib/desk.mjs";
@@ -82,7 +82,9 @@ let razem = nav(ALL_ROLES_PAGE, "all");
 for (const v of ["pacjent", "opiekun", "rezerwowy", "dyzur"]) razem = swap(razem, `src="/?widok=${v}&amp;osadzony=1"`, `src="telefon.html?osadzony=1#${v}"`);
 // The mock-up page /makieta becomes makieta.html: its two frames are pulpit.html (the same worker and glue, so the
 // same in-browser server), and the parent's phone asks that server itself, so the page gets the glue too.
-let mockup = nav(MOCKUP_PAGE, "mock");
+let mockup = nav(MOCKUP_PAGE, "show");
+mockup = swap(mockup, mockupDeeper(NAV_WORKER), mockupDeeper(NAV_PAGES));
+mockup = swap(mockup, 'src="/pulpit?rola=poradnia&amp;osadzony=1"', 'src="pulpit.html?rola=poradnia&amp;osadzony=1"');
 mockup = swap(mockup, 'src="/pulpit?rola=zrm&amp;osadzony=1&amp;karty=M,E"', 'src="pulpit.html?rola=zrm&amp;osadzony=1&amp;karty=M,E"');
 // The parent's phone is the family app's carer screen (2026-12-29: one look), telefon.html with the view by #hash.
 mockup = swap(mockup, 'src="/?widok=rodzic&amp;osadzony=1"', 'src="telefon.html?osadzony=1#rodzic"');
@@ -91,10 +93,12 @@ mockup = swap(mockup, 'src="/?widok=pacjent&amp;osadzony=1&amp;ekran=1"', 'src="
 // talk to the same in-browser server and share its state with the other pages of this browser.
 let twoSystems = nav(TWO_SYSTEMS_PAGE, "tech");
 // The dashboards /pulpit become pulpit.html, with the same worker and glue, so they share the in-browser server.
-let desk = nav(DESK_PAGE, "show");
+let desk = nav(DESK_PAGE, "flow");
+desk = swap(desk, '<a href="/makieta" id="backShow">', '<a href="makieta.html" id="backShow">');
 // The landing page /start becomes index.html, the address in every e-mail; its buttons lead into pulpit.html.
 let landing = nav(LANDING_PAGE, "start");
-landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 8);
+landing = swap(landing, 'href="/pulpit', 'href="pulpit.html', 6);
+landing = swap(landing, 'href="/makieta"', 'href="makieta.html"', 2);
 landing = swap(landing, 'id="toGdansk" href="/gdansk"', 'id="toGdansk" href="gdansk.html"');
 landing = swap(landing, 'id="toCity" href="/glukagon"', 'id="toCity" href="glukagon.html"');
 // An old link to the phone app (./#opiekun, ./?widok=dyzur) still opens the app, now telefon.html.
